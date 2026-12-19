@@ -1,0 +1,25 @@
+{
+  "id": "/eyns-apps/apps.html",
+  "name": "EYNS Apps",
+  "short_name": "EYNS Apps",
+  "start_url": "../../apps.html",
+  "scope": "../../",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFF8EC",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "../icons/apps-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "../icons/apps-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
