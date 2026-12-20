@@ -987,7 +987,7 @@ function empRow(e, i) {
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
     <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td class="clk-ui"><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
-    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
+    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${!e.id ? `<button class="btn" title="Remove this unsaved row" onclick="dropEmpRow(${i})">✕ Remove</button>` : ''}${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
 }
 const EVENT_MULT = 1.5;
 const r2c = x => Math.round((+x || 0) * 100) / 100;
@@ -1014,6 +1014,13 @@ function empSet(i, k, v) {
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = '#fff6cf';
   updateEmpBar();
 }
+// An unsaved row (never sent to the sheet) can simply be taken off the list. Saved staff are switched off with the Active box instead.
+function dropEmpRow(i) {
+  const e = employees[i]; if (!e || e.id) return;
+  if ((e.name || '').trim() && !confirm('Remove the unsaved row for ' + e.name + '?')) return;
+  employees.splice(i, 1); empDraftStore(); renderEmployees(); updateEmpBar();
+}
+function empDraftStore() { try { const d = employees.filter(z => z._dirty && (z.id || (z.name || '').trim())).map(z => JSON.parse(JSON.stringify(z))); if (d.length) localStorage.setItem(EMPDRAFT_KEY, JSON.stringify({ at: Date.now(), emps: d })); else localStorage.removeItem(EMPDRAFT_KEY); } catch (e) {} }
 function addEmpRow() { employees.push({ id: '', name: '', aliases: '', position: '', shift: '', schedule: blankSched(), rateRest: 0, ratePrep: 0, rateEvent: 0, rateStyling: 0, sss: 0, pagibig: 0, philhealth: 0, erSss: 0, erPagibig: 0, erPhilhealth: 0, covered: false, sort: (employees.length + 1), active: true, _dirty: true }); stashEmps(); renderEmployees(); }
 async function saveEmp(i, quiet) {
   const e = employees[i]; if (!e.name.trim()) { toast('Enter the name first.', true); return; }
@@ -2052,7 +2059,7 @@ setInterval(updateSaveState, 400);
 // ---- Employees: what you type is kept on this computer at once, saved to the sheet a moment later, and brought back if the app was closed first
 const EMPDRAFT_KEY = 'eyns_emp_emp_draft'; let EMP_AUTO_T = null;
 function stashEmps() {
-  try { const d = employees.filter(e => e._dirty).map(e => JSON.parse(JSON.stringify(e))); if (d.length) localStorage.setItem(EMPDRAFT_KEY, JSON.stringify({ at: Date.now(), emps: d })); } catch (e) {}   // never wipes the copy here: a page that has not loaded the list yet must not erase what another one kept
+  try { const d = employees.filter(e => e._dirty && (e.id || (e.name || '').trim())).map(e => JSON.parse(JSON.stringify(e))); if (d.length) localStorage.setItem(EMPDRAFT_KEY, JSON.stringify({ at: Date.now(), emps: d })); } catch (e) {}   // never wipes the copy here: a page that has not loaded the list yet must not erase what another one kept
   clearTimeout(EMP_AUTO_T); EMP_AUTO_T = setTimeout(autoSaveEmps, 4000);
 }
 /** Saves the rows that can be saved without asking anything. A changed schedule needs a reason, so that row waits for the Save button. */
@@ -2067,6 +2074,7 @@ async function autoSaveEmps() {
 }
 function offerEmpDraft() {
   let d = null; try { d = JSON.parse(localStorage.getItem(EMPDRAFT_KEY) || 'null'); } catch (e) {}
+  if (d && Array.isArray(d.emps)) d.emps = d.emps.filter(x => x.id || (x.name || '').trim());   // blank new rows are not worth bringing back
   if (!d || !Array.isArray(d.emps) || !d.emps.length) return false;
   if (!confirm('You have changes to employees that were not saved (' + d.emps.map(e => e.name || 'a new row').join(', ') + '). Bring them back?')) { try { localStorage.removeItem(EMPDRAFT_KEY); } catch (e) {} return false; }
   d.emps.forEach(x => { x._dirty = true; const k = x.id ? employees.findIndex(z => z.id === x.id) : -1; if (k >= 0) employees[k] = x; else employees.push(x); });
