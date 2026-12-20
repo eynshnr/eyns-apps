@@ -1878,6 +1878,25 @@ const xsTime = v => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '';
 function xsHrs(r) { const a = xsTime(r.tin), b = xsTime(r.tout); if (!a || !b) return 0; let m = (+b.slice(0, 2) * 60 + +b.slice(3)) - (+a.slice(0, 2) * 60 + +a.slice(3)); if (m <= 0) m += 1440; return Math.round(m / 6) / 10; }   // past midnight counts to the next day
 function xsDates(r) { const a = r.date || cur.start, b = r.dateTo && r.dateTo > a ? r.dateTo : a; return a === b ? dow(a) + ' ' + a.slice(8).replace(/^0/, '') : dow(a) + ' ' + a.slice(8).replace(/^0/, '') + ' to ' + dow(b) + ' ' + b.slice(8).replace(/^0/, ''); }
 function xsT12(v) { v = xsTime(v); if (!v) return ''; let h = +v.slice(0, 2); const ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return h + ':' + v.slice(3) + ' ' + ap; }
+/** Extra staff cost per event: people, days, hours, pay, allowance, total. Event names match without caring about capitals or spaces. */
+function xsByEvent(L) {
+  const m = new Map();
+  (L || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).forEach(r => {
+    const name = String(r.event || '').trim().replace(/\s+/g, ' '), key = name.toLowerCase() || '~';
+    const g = m.get(key) || { event: name || 'No event named', none: !name, people: new Set(), days: 0, hrs: 0, pay: 0, allow: 0, total: 0, paid: 0 };
+    g.people.add(String(r.name || '').trim().toLowerCase() || ('row' + Math.random())); g.days += +r.days || 0; g.hrs += xsHrs(r) * Math.max(1, +r.days || 1);
+    g.pay += r2((+r.days || 0) * (+r.rate || 0)); g.allow += +r.allow || 0; g.total += xsAmt(r); if (r.paid) g.paid += xsAmt(r); m.set(key, g);
+  });
+  return [...m.values()].map(g => ({ ...g, people: g.people.size, total: r2(g.total), paid: r2(g.paid), hrs: Math.round(g.hrs * 10) / 10 })).sort((a, b) => (a.none - b.none) || b.total - a.total);
+}
+function xsEventBox(L, forPrint) {
+  const G = xsByEvent(L); if (!G.length) return '';
+  const row = g => `<tr${g.none ? ' style="color:#9a3412"' : ''}><td><b>${esc(g.event)}</b></td><td class="num">${g.people}</td><td class="num">${+g.days.toFixed(2)}</td><td class="num">${g.hrs ? g.hrs + ' h' : ''}</td><td class="num">${P(g.pay)}</td><td class="num">${g.allow ? P(g.allow) : ''}</td><td class="num"><b>${P(g.total)}</b></td>${forPrint ? '' : `<td class="num">${g.paid ? P(g.paid) : ''}</td>`}</tr>`;
+  const head = `<tr><th>Event</th><th>People</th><th>Person-days</th><th>Hours</th><th>Pay</th><th>Allowance</th><th>Manpower cost</th>${forPrint ? '' : '<th>Already paid</th>'}</tr>`;
+  if (forPrint) return `<h4 style="margin:12px 0 4px">Extra staff by event</h4><table class="pt"><thead>${head}</thead><tbody>${G.map(row).join('')}</tbody></table>`;
+  return `<div data-testid="xs-by-event" style="margin-top:10px;border:1px solid #cfe3d6;border-radius:10px;padding:8px 10px;background:#f6fbf8"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>Manpower cost by event (extra staff this week)</b><span class="note">Use it to judge a bonus or a limit for the next event.</span></div>
+    <table class="t" style="margin-top:6px"><thead>${head}</thead><tbody>${G.map(row).join('')}</tbody></table>${G.some(g => g.none) ? '<div class="note" style="color:#9a3412">Some rows have no event. Type the event so they count under it.</div>' : ''}</div>`;
+}
 function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, dateTo: r.dateTo && r.dateTo > (r.date || cur.start) ? r.dateTo : '', tin: xsTime(r.tin), tout: xsTime(r.tout), event: String(r.event || '').trim().slice(0, 80), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
 function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return; r[f] = f === 'paid' ? !!v : (f === 'days' || f === 'rate' || f === 'allow') ? Math.max(0, +v || 0) : v;
   if (f === 'date' || f === 'dateTo') {   // dates of duty: To is never before From; Days follows the number of dates (can still be typed, e.g. 0.5)
@@ -1885,7 +1904,12 @@ function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return; r[f] = f === 
     const a = r.date || cur.start, b = r.dateTo || a; r.days = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
     dirty = true; stashDraft(); renderExtra(); recalcTotals(); return; }
   if (f === 'tin' || f === 'tout') { const h = document.getElementById('xs-hrs-' + k); if (h) h.textContent = xsHrs(r) ? xsHrs(r) + ' h' : ''; }
-  dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event' && f !== 'tin' && f !== 'tout') recalcTotals(); }
+  dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event' && f !== 'tin' && f !== 'tout') recalcTotals(); xsSumRefresh(); }
+function xsSumRefresh() {   // refresh the by-event box and the event pick-list without redrawing the rows (keeps the cursor where it is)
+  if (!cur) return; const L = cur.extra || [], dl = document.getElementById('xs-events');
+  if (dl) dl.innerHTML = [...new Set(L.map(r => String(r.event || '').trim()).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
+  const b = document.querySelector('[data-testid=xs-by-event]'); if (!b) return; const h = xsEventBox(L);
+  if (h) { const t = document.createElement('div'); t.innerHTML = h; b.replaceWith(t.firstElementChild); } else b.remove(); }
 function xsAdd(n) {
   if (!cur || cur.status === 'Finalized') return; cur.extra = cur.extra || [];
   const last = cur.extra[cur.extra.length - 1] || {}; n = n || 1;
@@ -1903,11 +1927,12 @@ function renderExtra() {
   if (fin && !L.length) { box.innerHTML = ''; return; }
   const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k)), dis = fin ? 'disabled' : '';
   const inp = 'style="width:100%;padding:5px 6px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px"';
+  const evNames = [...new Set(L.map(r => String(r.event || '').trim()).filter(Boolean))];
   const rows = L.map((r, k) => `<tr>
+    <td><input data-testid="xs-event-${k}" list="xs-events" style="width:100%;padding:5px 6px;border:1.5px solid #15803d;border-radius:7px;font-size:13px;font-weight:700;background:#f0fdf4" ${dis} value="${esc(r.event || '')}" placeholder="Which event?" oninput="xsEdit(${k},'event',this.value)"></td>
     <td><input id="xs-name-${k}" ${inp} ${dis} value="${esc(r.name || '')}" placeholder="Full name" oninput="xsEdit(${k},'name',this.value)"></td>
     <td><div style="display:flex;gap:3px;align-items:center"><select data-testid="xs-from-${k}" ${inp} ${dis} title="First day of duty" onchange="xsEdit(${k},'date',this.value)">${days.map(d => `<option value="${d}" ${d === r.date ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select><span class="note">to</span><select data-testid="xs-to-${k}" ${inp} ${dis} title="Last day of duty" onchange="xsEdit(${k},'dateTo',this.value)"><option value="">same day</option>${days.filter(d => d > (r.date || cur.start)).map(d => `<option value="${d}" ${d === r.dateTo ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select></div></td>
     <td><div style="display:flex;gap:3px;align-items:center"><input type="time" data-testid="xs-in-${k}" ${inp} ${dis} value="${esc(xsTime(r.tin))}" title="Time in" onchange="xsEdit(${k},'tin',this.value)"><span class="note">–</span><input type="time" data-testid="xs-out-${k}" ${inp} ${dis} value="${esc(xsTime(r.tout))}" title="Time out" onchange="xsEdit(${k},'tout',this.value)"></div><div class="note" id="xs-hrs-${k}" style="text-align:right">${xsHrs(r) ? xsHrs(r) + ' h' : ''}</div></td>
-    <td><input ${inp} ${dis} value="${esc(r.event || '')}" placeholder="Event" oninput="xsEdit(${k},'event',this.value)"></td>
     <td><select ${inp} ${dis} onchange="xsEdit(${k},'work',this.value)">${Object.keys(XS_WORK).map(w => `<option value="${w}" ${w === (r.work || 'event') ? 'selected' : ''}>${XS_WORK[w]}</option>`).join('')}</select></td>
     <td><input type="number" min="0" step="0.5" ${inp} ${dis} value="${r.days || ''}" oninput="xsEdit(${k},'days',this.value)"></td>
     <td><input type="number" min="0" step="any" ${inp} ${dis} value="${r.rate || ''}" oninput="xsEdit(${k},'rate',this.value)"></td>
@@ -1918,14 +1943,14 @@ function renderExtra() {
   box.innerHTML = `<div class="card" style="margin-top:10px" data-testid="xs-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div><b>Extra staff this week</b> <span class="note">On-call people for an event, paid by the day. No deductions, not on the Employees list.</span></div>
       ${fin ? '' : '<div style="display:flex;gap:6px"><button class="btn" onclick="xsAdd(1)">+ Add a person</button><button class="btn" onclick="xsAddMany()">+ Add several</button></div>'}</div>
-    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th style="width:14%">Event</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
-      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
+    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Event</th><th style="width:14%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
+      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table><datalist id="xs-events">${evNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>${xsEventBox(L)}` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
 }
 function xsPrint() {
   const L = (cur.extra || []).filter(r => xsAmt(r) > 0 || r.name); if (!L.length) return '';
-  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Name</th><th>Dates of duty</th><th>Time in – out</th><th>Event</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
-    ${L.map(r => `<tr><td>${esc(r.name || '')}</td><td>${esc(xsDates(r))}</td><td>${xsTime(r.tin) || xsTime(r.tout) ? esc(xsT12(r.tin) + ' – ' + xsT12(r.tout)) : ''}</td><td>${esc(r.event || '')}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
-    <tr style="font-weight:700"><td colspan="8">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>`;
+  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Event</th><th>Name</th><th>Dates of duty</th><th>Time in – out</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
+    ${L.slice().sort((a, b) => (!String(a.event || '').trim() - !String(b.event || '').trim()) || String(a.event || '').trim().toLowerCase().localeCompare(String(b.event || '').trim().toLowerCase())).map(r => `<tr><td><b>${esc(r.event || '')}</b></td><td>${esc(r.name || '')}</td><td>${esc(xsDates(r))}</td><td>${xsTime(r.tin) || xsTime(r.tout) ? esc(xsT12(r.tin) + ' – ' + xsT12(r.tout)) : ''}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="8">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>${xsEventBox(L, true)}`;
 }
 function recalcTotals() {
   let t = { gross: 0, ded: 0, net: 0, def: 0, adj: 0, pay: 0, bal: 0, rest: 0, prep: 0, ev: 0, sty: 0, ot: 0 };
