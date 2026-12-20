@@ -2007,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-168</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-169</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -9973,6 +9973,7 @@ const eynsPush = (() => {
       const banner = document.getElementById('ci-res-banner');
       if (rec) {
         banner.classList.remove('hidden');
+        if (evrDoc(rec)) { banner.classList.remove('hidden'); banner.textContent = `Room held by event quotation ${evrDoc(rec)}, ${prettyDay(rec.checkInDate)} to ${prettyDay(rec.checkOutDate)}. The room is part of the event package: checking in charges nothing here. Extra nights, extra beds and food are charged as usual.`; } else
         banner.textContent = `Reservation ${rec.id}: ${rec.status}, ${prettyDay(rec.checkInDate)} to ${prettyDay(rec.checkOutDate)}. Deposit held ${formatPHP(rec.depositTotal || 0)}. ${(date || todayStr) <= todayStr ? 'Confirming checks the guest in now and uses the deposit on the bill.' : 'Changing the dates updates this reservation.'}`;
       } else {
         const nx = rsvNextFor(room.number, todayStr);
@@ -10020,12 +10021,17 @@ const eynsPush = (() => {
       const nights = Math.max(1, parseInt(document.getElementById('ci-nights').value) || 1);
       const extraBeds = Math.max(0, parseInt(document.getElementById('ci-extra-beds').value) || 0);
       const total = (room.rate + extraBeds * 400) * nights, scd = ciScDisc(total);
-      document.getElementById('ci-est-total').textContent = formatPHP(total - scd);
+      const evDoc = ciEventDoc();
+      document.getElementById('ci-room-rate').textContent = evDoc ? 'Included in event' : formatPHP(room.rate);
+      document.getElementById('ci-est-total').textContent = evDoc ? `${formatPHP(0)} (in event ${evDoc})` : formatPHP(total - scd);
       { const el = document.getElementById('ci-sc-text'); if (el && scd > 0) el.textContent = `Senior / PWD: ${_ciSc.people.map(p => p.name + ' (' + p.id + ')').join(', ')}. Room ${formatPHP(total)} less ${formatPHP(scd)} (20%).`; else ciScRefresh(); }
       ciSyncPay();
     }
 
     // "Already paid" at check-in. Pay later = the room is charged to the folio. Already paid = sold and paid now. Either way it sits on the folio.
+    // A room held by a confirmed event quotation (reservation EVR-<quote>-<room>) is part of the event package: no room charge at the hotel.
+    function evrDoc(rec) { const id = String(rec && rec.id || ''); return /^EVR-/.test(id) ? id.slice(4, id.lastIndexOf('-')) : ''; }
+    function ciEventDoc() { return evrDoc(rsvFind(document.getElementById('ci-res-id').value)); }
     let _ciPayNow = null;   // null = not chosen yet. The cashier must pick Charge to room or Pay now before checking in.
     function ciRoomDue() {
       const room = appState.rooms.find(r => r.number === document.getElementById('ci-room-number').value); if (!room) return 0;
@@ -10040,6 +10046,10 @@ const eynsPush = (() => {
       const arrival = (document.getElementById('ci-checkin-date') || {}).value || '';
       const future = arrival > getTodayDateStr();
       const box = document.getElementById('ci-pay-box'); if (!box) return;
+      if (ciEventDoc() && !future) {   // nothing to bill at the hotel: the room is in the event package
+        box.classList.add('hidden'); document.getElementById('ci-dep-box').classList.add('hidden'); _ciPayNow = false; document.getElementById('ci-deposit').value = 0;
+        ['ci-paynow-row', 'ci-paynow-note', 'ci-later-note'].forEach(id => document.getElementById(id).classList.add('hidden')); return;
+      }
       box.classList.toggle('hidden', future);
       const on = _ciPayNow === true && !future, later = _ciPayNow === false && !future;
       document.getElementById('ci-paynow-row').classList.toggle('hidden', !on);
@@ -10113,7 +10123,7 @@ const eynsPush = (() => {
 
       // The room is a SALE the day the guest checks in. Paid in full -> paid sale. Otherwise -> charged to the room, settled at check-out.
       // Get the Service Invoice number first, so nothing changes if it cannot be issued.
-      if (!(await ensureNumbers({ os: true }))) { showToast('Could not get an order slip number. Check the connection and try again.', 'error'); return; }
+      if (!evrDoc(rec) && !(await ensureNumbers({ os: true }))) { showToast('Could not get an order slip number. Check the connection and try again.', 'error'); return; }
       if (room.status !== 'Available' || room.guest) { showToast(`Room ${room.number} was already checked in. Nothing was charged twice.`, 'warning'); closeModal('checkin-modal'); renderRoomRack(); return; }
 
       room.status = 'Occupied';
@@ -10138,6 +10148,16 @@ const eynsPush = (() => {
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       closeModal('checkin-modal');
       if (keyAmt > 0) { holdKeyDeposit(room, keyAmt, keyMethod); saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms }); }
+      const evDoc = evrDoc(rec);
+      if (evDoc) {   // event package room: the included nights count as already billed (by the event), so check-out charges only what is extra
+        room.guest.eventIncluded = { doc: evDoc, nights, value: room.rate * nights };
+        room.guest.billedRoom = room.rate * nights;
+        saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+        rsvMarkCheckedIn(rec, null); rsvNote(rec, `No room charge: included in event ${evDoc}`); rsvSave(rec);
+        renderRoomRack(); renderCollectionsTable();
+        showToast(`Checked in ${guestName} to Room ${room.number}. Room included in event ${evDoc}, nothing charged.`);
+        return;
+      }
       const saleTx = await postRoomSale(room, { nights, paidAmount: deposit, method: depositMethod, subType: 'Room Booking', fromDate: today });
       if (rec) rsvMarkCheckedIn(rec, saleTx);
       renderRoomRack();
