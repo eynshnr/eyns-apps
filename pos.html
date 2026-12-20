@@ -67,6 +67,11 @@
     .more-item:hover { background: #EDF2EA; }
     .more-item i { width: 1.1rem; text-align: center; color: #2E7D57; }
     .more-item.hidden { display: none; }
+    details.dd { position: relative; } details.dd > summary { list-style: none; cursor: pointer; } details.dd > summary::-webkit-details-marker { display: none; }
+    details.dd > .dd-panel { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 15rem; background: #fff; border: 1px solid #e7e5e4; border-radius: .8rem; box-shadow: 0 10px 24px rgba(15,23,42,.14); padding: .3rem; }
+    details.dd.dd-right > .dd-panel { left: auto; right: 0; }
+    .dd-item { display: block; width: 100%; text-align: left; padding: .5rem .65rem; border-radius: .55rem; font-size: .75rem; font-weight: 700; color: #1f2937; } .dd-item:hover { background: #f5f5f4; }
+    .dd-item small { display: block; font-weight: 500; color: #64748b; font-size: .68rem; }
     .more-h { padding: .55rem .7rem .15rem; font-size: .62rem; font-weight: 800; letter-spacing: .04em; color: #7A8B80; border-top: 1px solid #EDEAE0; margin-top: .25rem; }
     #app-switch + .more-h { border-top: 0; margin-top: 0; }
     @media (min-width: 640px) { .more-item.dup-pill { display: none; } }
@@ -1993,7 +1998,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-165</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-166</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2385,34 +2390,28 @@
           <div id="ca-client-head"></div>
           <div id="ca-tabs" class="flex gap-1 border-b border-stone-200 pb-0 text-xs font-bold"></div>
           <div id="ca-tab-slips" class="space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span class="text-[10px] font-bold uppercase text-amber-800">Consolidated Account Statement</span>
-              <h4 id="ca-stmt-title" class="text-sm font-extrabold text-slate-900">Select a Client Account above to view itemized transactions</h4>
-            </div>
-            <div id="ca-stmt-actions" class="hidden flex flex-wrap items-center gap-2">
-              <button type="button" onclick="openBillingModal()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-xs shadow-xs">
-                <i class="fa-solid fa-file-invoice-dollar mr-1"></i> Prepare Billing
-              </button>
-              <button type="button" onclick="printConsolidatedClientSOA()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs">
-                <i class="fa-solid fa-print mr-1"></i> Print full account statement
-              </button>
-              <button type="button" onclick="printClientSOADetailed()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs" title="Every unpaid charge with its items, payments and due date, plus how old the balance is">
-                <i class="fa-solid fa-list-check mr-1"></i> Detailed statement
-              </button>
-              <button type="button" onclick="openSiIssue()" class="px-3.5 py-1.5 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold text-xs shadow-xs">
-                <i class="fa-solid fa-file-signature mr-1"></i> Issue Service Invoice for slips
-              </button>
-              <button type="button" id="ca-onacct-btn" onclick="receiveOnAccount()" title="Client pays any amount (sulong). It is applied to the oldest charges first." class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold text-xs shadow-xs">
-                <i class="fa-solid fa-hand-holding-dollar mr-1"></i> Receive payment on account
-              </button>
-              <button type="button" onclick="settleAllClientAr()" class="px-3.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs">
-                <i class="fa-solid fa-check-double mr-1"></i> Pay everything open
-              </button>
-            </div>
+          <h4 id="ca-stmt-title" class="hidden"></h4>
+          <div id="ca-stmt-actions" class="hidden flex flex-wrap items-center gap-2 text-xs">
+            <details class="dd" id="ca-pay-dd">
+              <summary class="px-3.5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i> Receive payment <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
+              <div class="dd-panel">
+                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Pay everything open<small id="ca-pay-all-sub">The whole open balance</small></button>
+                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Payment on account (sulong)<small>Any amount. It goes to the oldest bills first.</small></button>
+                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">To pay only some bills, tick them in the list below.</p>
+              </div>
+            </details>
+            <button type="button" onclick="openSiIssue()" class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i> Service Invoice</button>
+            <details class="dd">
+              <summary class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-print mr-1"></i> Statements <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
+              <div class="dd-panel">
+                <button type="button" class="dd-item" onclick="ddClose();printConsolidatedClientSOA()">Full account statement<small>Every bill and payment</small></button>
+                <button type="button" class="dd-item" onclick="ddClose();printClientSOADetailed()">Detailed statement<small>Unpaid bills with items, due dates and age</small></button>
+                <button type="button" class="dd-item" onclick="ddClose();openBillingModal()">Prepare billing<small>A billing letter for chosen bills</small></button>
+              </div>
+            </details>
           </div>
           <div id="cs-bar" class="hidden space-y-1.5"></div>
-          <div id="cs-selbar" class="hidden rounded-xl bg-sky-50 border border-sky-200 p-2.5 flex flex-wrap items-center gap-2 text-xs"></div>
+          <div id="cs-selbar" class="hidden sticky top-0 z-20 rounded-xl bg-sky-50 border border-sky-200 p-2.5 flex flex-wrap items-center gap-2 text-xs shadow-sm"></div>
           <div class="overflow-x-auto bg-white rounded-xl border border-stone-200">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
@@ -2422,7 +2421,7 @@
                   <th class="py-2 px-2.5">Date</th>
                   <th class="py-2 px-2.5">Items / Details</th>
                   <th class="py-2 px-2.5 text-right">Amount</th>
-                  <th class="py-2 px-2.5 text-center">Status / Settle</th>
+                  <th class="py-2 px-2.5 text-center">Status</th>
                 </tr>
               </thead>
               <tbody id="ca-stmt-tbody" class="divide-y divide-stone-100">
@@ -7976,10 +7975,12 @@ const eynsPush = (() => {
         <div class="text-right"><p class="text-[10px] font-bold uppercase text-slate-500">Open balance</p><p class="font-mono font-extrabold text-xl ${stats.openBalance > 0 ? 'text-amber-800' : 'text-emerald-700'}">${formatPHP(stats.openBalance)}</p><p class="text-[10px] text-slate-400">${stats.unpaidTxs.length} open / ${stats.txs.length} slips${stats.creditTotal > 0 ? ' • credit ' + formatPHP(stats.creditTotal) : ''}</p></div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 mt-2" id="ca-client-actions">
-        ${acc && !acc.unlisted && canStaffEntry() ? btn(g, `caPastFor('${safe}')`, '+ Past A/R entry', 'Type in an old bill for this client') : ''}
-        ${lister && acc && !acc.unlisted ? btn(g, `caEditClient('${acc.id}')`, 'Edit client') + btn(g, `toggleClientHidden('${acc.id}')`, acc.active === false ? 'Unhide' : 'Hide') : ''}
-        ${lister && acc && !acc.unlisted && stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === name.toLowerCase()) ? btn('bg-rose-50 hover:bg-rose-100 text-rose-700', `deleteClientAccount('${acc.id}')`, 'Delete') : ''}
         ${lister && acc && acc.unlisted ? btn('bg-amber-500 text-emerald-950', `listUnlistedClient('${safe}')`, 'Add to list') + btn(g, `mergeUnlistedClient('${safe}')`, 'Same as a listed client…') : ''}
+        ${(() => { const it = (fn, label, sub, cls) => `<button type="button" class="dd-item ${cls || ''}" onclick="ddClose();${fn}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+          const items = (acc && !acc.unlisted && canStaffEntry() ? it(`caPastFor('${safe}')`, '+ Past A/R entry', 'An old bill from before the POS') : '')
+            + (lister && acc && !acc.unlisted ? it(`caEditClient('${acc.id}')`, 'Edit client', 'Name, terms, contact') + it(`toggleClientHidden('${acc.id}')`, acc.active === false ? 'Unhide client' : 'Hide client', acc.active === false ? '' : 'Off the list, history kept') : '')
+            + (lister && acc && !acc.unlisted && stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === name.toLowerCase()) ? it(`deleteClientAccount('${acc.id}')`, 'Delete client', 'Only while it has no bills', 'text-rose-700') : '');
+          return items ? `<details class="dd"><summary class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] ${g}"><i class="fa-solid fa-user-gear mr-1"></i>Client <i class="fa-solid fa-chevron-down text-[9px] ml-0.5"></i></summary><div class="dd-panel">${items}</div></details>` : ''; })()}
       </div>`;
       const nBills = (appState.billings || []).filter(b => String(b.client || '').toLowerCase() === name.toLowerCase()).length;
       const tb = (k, label, n) => `<button type="button" onclick="caSetTab('${k}')" class="px-3 py-2 rounded-t-lg border-b-2 ${caTab === k ? 'border-emerald-800 text-emerald-900 bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${label}${n !== '' ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-stone-200 text-[10px] text-slate-700">${n}</span>` : ''}</button>`;
@@ -8229,8 +8230,9 @@ const eynsPush = (() => {
       document.getElementById('ca-stmt-title').textContent = `${clientName} — Consolidated Balance: ${formatPHP(stats.openBalance)}`;
 
       const actionsEl = document.getElementById('ca-stmt-actions');
-      if (stats.txs.length > 0) actionsEl.classList.remove('hidden');
+      if (stats.unpaidTxs.length > 0) actionsEl.classList.remove('hidden');
       else actionsEl.classList.add('hidden');
+      { const sub = document.getElementById('ca-pay-all-sub'); if (sub) sub.textContent = formatPHP(stats.openBalance) + ' on ' + stats.unpaidTxs.length + ' bill' + (stats.unpaidTxs.length === 1 ? '' : 's'); }
 
       csSetup(clientName, stats);
       { const pp = document.getElementById('cs-people'), none = document.getElementById('cs-people-none'), ap = document.getElementById('ca-addperson'); if (none && pp) none.classList.toggle('hidden', !pp.classList.contains('hidden')); if (ap) ap.classList.toggle('hidden', !canListClients()); }
@@ -8268,6 +8270,20 @@ const eynsPush = (() => {
       const cls = 'px-2 py-1.5 rounded-lg border border-stone-300 bg-white focus:outline-none';
       const sel = (id, label, val, opts) => `<label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">${label}</span><select id="${P}-${id}" onchange="${FN}()" class="${cls} max-w-[11rem]">${opts}</select></label>`;
       const opt = (v, t, cur) => `<option value="${escHtml(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${escHtml(t)}</option>`;
+      if (P === 'cs') {   // the client window: a find box, the other filters folded away
+        const nOn = [F.person, F.dept, F.from, F.to].filter(Boolean).length + (F.sort && F.sort !== 'date-desc' ? 1 : 0);
+        return `<div class="flex flex-wrap items-start gap-2 text-xs">
+          <input id="cs-q" type="search" value="${escHtml(F.q)}" oninput="${FN}()" placeholder="Find an OS no., item or SOA…" class="${cls} flex-1 min-w-[12rem]" />
+          <details class="dd dd-right" ${nOn ? 'open' : ''}><summary class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white font-bold text-slate-700"><i class="fa-solid fa-sliders mr-1"></i>Filters${nOn ? ' (' + nOn + ')' : ''}</summary>
+            <div class="dd-panel" style="min-width:20rem"><div class="flex flex-wrap items-end gap-1.5 p-1.5">
+              ${sel('person', 'Point person', F.person, opt('', 'All point persons', F.person) + people.map(n => opt(n, n, F.person)).join('') + opt(slipNone, 'No point person yet', F.person))}
+              ${sel('dept', 'Department', F.dept, opt('', 'All departments', F.dept) + depts.map(n => opt(n, n, F.dept)).join('') + opt(slipNone, 'No department yet', F.dept))}
+              ${extra || ''}
+              <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">From</span><input id="${P}-from" type="date" value="${escHtml(F.from)}" onchange="${FN}()" class="${cls} font-mono" /></label>
+              <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">To</span><input id="${P}-to" type="date" value="${escHtml(F.to)}" onchange="${FN}()" class="${cls} font-mono" /></label>
+              <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Sort by</span><select id="${P}-sort" onchange="${FN}()" class="${cls}">${opt('date-desc', 'Date, newest first', F.sort)}${opt('date-asc', 'Date, oldest first', F.sort)}${opt('id', 'OS / doc number', F.sort)}${opt('amount-desc', 'Amount, biggest first', F.sort)}${opt('person', 'Point person', F.sort)}</select></label>
+            </div></div></details></div>`;
+      }
       return `<div class="flex flex-wrap items-end gap-1.5 text-xs">
         ${sel('person', 'Point person', F.person, opt('', 'All point persons', F.person) + people.map(n => opt(n, n, F.person)).join('') + opt(slipNone, 'No point person yet', F.person))}
         ${sel('dept', 'Department', F.dept, opt('', 'All departments', F.dept) + depts.map(n => opt(n, n, F.dept)).join('') + opt(slipNone, 'No department yet', F.dept))}
@@ -8300,6 +8316,9 @@ const eynsPush = (() => {
     function csTick(id, on) { if (on) csSel.add(id); else csSel.delete(id); csRender(true); }
     function csTickAll(on) { csList().shown.forEach(t => { if (on) csSel.add(t.id); else csSel.delete(t.id); }); csRender(); }
     function csClear() { csSel = new Set(); csRender(); }
+    // Small drop-down menus (details.dd): close them after a choice, or on a tap outside.
+    function ddClose(except) { document.querySelectorAll('details.dd[open]').forEach(d => { if (d !== except && !d.contains(except)) d.removeAttribute('open'); }); }
+    document.addEventListener('click', e => { const d = e.target.closest && e.target.closest('details.dd'); ddClose(d || null); }, true);
     // Payment coming in today for the slips ticked in the client's window. The amount can be the full total or part of it (applied to the oldest ticked slip first).
     function csPay(ids) {
       if (!requireTill()) return;
@@ -8333,9 +8352,7 @@ const eynsPush = (() => {
             <td class="py-2 px-2.5 text-center">
               ${
                 arRemaining(t) > 0.004
-                  ? `${chargeBadgeHtml(t)}<button type="button" onclick="${evtOfTx(t) ? `printEventSOA('${String(evtOfTx(t).id).replace(/'/g, "\\'")}')` : `printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')`}" class="block mx-auto mb-1 px-2 py-0.5 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[10px]">SOA</button>${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-[10px]">
-                      ${(Number(t.arPaid) || 0) > 0 ? 'Pay Balance' : 'Pay This'}
-                    </button>`
+                  ? `${chargeBadgeHtml(t)}${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<div class="inline-flex items-center gap-1"><button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[10px]">Pay</button><button type="button" title="Print the SOA of this bill" onclick="${evtOfTx(t) ? `printEventSOA('${String(evtOfTx(t).id).replace(/'/g, "\\'")}')` : `printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')`}" class="px-1.5 py-1 rounded-lg text-slate-500 hover:bg-stone-100 text-[11px]"><i class="fa-solid fa-print"></i></button></div>`
                   : arCredit(t) > 0.004
                     ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]">Overpaid ${formatPHP(arCredit(t))}</span>`
                     : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Paid</span>`
@@ -8351,12 +8368,14 @@ const eynsPush = (() => {
       const tot = tk.reduce((a, t) => a + (Number(t.netAmount) || 0), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
       sb.classList.remove('hidden');
       sb.innerHTML = `<span class="font-bold text-sky-900">${tk.length} slip(s) ticked · ${formatPHP(tot)}${owed < tot - 0.004 ? ` · still owed ${formatPHP(owed)}` : ''}</span>
-        <button type="button" onclick="csPay(csIds())" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment for these</button>
-        <button type="button" onclick="printConsolidatedClientSOA(csIds())" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-print mr-1"></i>Print SOA of these</button>
-        <button type="button" onclick="openSiIssue(csIds())" class="px-2.5 py-1.5 rounded-lg bg-sky-800 text-white font-bold"><i class="fa-solid fa-file-signature mr-1"></i>Service Invoice for these</button>
-        <button type="button" onclick="openBillingModal('', csIds())" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-emerald-950 font-bold"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Prepare billing for these</button>
-        ${canListClients() ? `<button type="button" onclick="openMoveOs(csIds())" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-right-left mr-1"></i>Move to another client</button>` : ''}
-        <button type="button" onclick="csClear()" class="px-2 py-1.5 rounded-lg text-slate-600 font-bold underline">Clear</button>`;
+        <button type="button" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment for these</button>
+        <button type="button" onclick="openSiIssue(csIds())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice for these</button>
+        <details class="dd"><summary class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800">More <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary><div class="dd-panel">
+          <button type="button" class="dd-item" onclick="ddClose();printConsolidatedClientSOA(csIds())">Print SOA of these</button>
+          <button type="button" class="dd-item" onclick="ddClose();openBillingModal('', csIds())">Prepare billing for these</button>
+          ${canListClients() ? `<button type="button" class="dd-item" onclick="ddClose();openMoveOs(csIds())">Move to another client</button>` : ''}
+        </div></details>
+        <button type="button" onclick="csClear()" class="ml-auto px-2 py-1.5 rounded-lg text-slate-600 font-bold underline">Clear</button>`;
     }
     function csIds() { return [...csSel]; }
 
