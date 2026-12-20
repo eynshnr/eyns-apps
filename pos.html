@@ -67,6 +67,11 @@
     .more-item:hover { background: #EDF2EA; }
     .more-item i { width: 1.1rem; text-align: center; color: #2E7D57; }
     .more-item.hidden { display: none; }
+    details.dd { position: relative; } details.dd > summary { list-style: none; cursor: pointer; } details.dd > summary::-webkit-details-marker { display: none; }
+    details.dd > .dd-panel { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 15rem; background: #fff; border: 1px solid #e7e5e4; border-radius: .8rem; box-shadow: 0 10px 24px rgba(15,23,42,.14); padding: .3rem; }
+    details.dd.dd-right > .dd-panel { left: auto; right: 0; }
+    .dd-item { display: block; width: 100%; text-align: left; padding: .5rem .65rem; border-radius: .55rem; font-size: .75rem; font-weight: 700; color: #1f2937; } .dd-item:hover { background: #f5f5f4; }
+    .dd-item small { display: block; font-weight: 500; color: #64748b; font-size: .68rem; }
     .more-h { padding: .55rem .7rem .15rem; font-size: .62rem; font-weight: 800; letter-spacing: .04em; color: #7A8B80; border-top: 1px solid #EDEAE0; margin-top: .25rem; }
     #app-switch + .more-h { border-top: 0; margin-top: 0; }
     @media (min-width: 640px) { .more-item.dup-pill { display: none; } }
@@ -1993,7 +1998,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-163</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-166</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2385,34 +2390,28 @@
           <div id="ca-client-head"></div>
           <div id="ca-tabs" class="flex gap-1 border-b border-stone-200 pb-0 text-xs font-bold"></div>
           <div id="ca-tab-slips" class="space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span class="text-[10px] font-bold uppercase text-amber-800">Consolidated Account Statement</span>
-              <h4 id="ca-stmt-title" class="text-sm font-extrabold text-slate-900">Select a Client Account above to view itemized transactions</h4>
-            </div>
-            <div id="ca-stmt-actions" class="hidden flex flex-wrap items-center gap-2">
-              <button type="button" onclick="openBillingModal()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-xs shadow-xs">
-                <i class="fa-solid fa-file-invoice-dollar mr-1"></i> Prepare Billing
-              </button>
-              <button type="button" onclick="printConsolidatedClientSOA()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs">
-                <i class="fa-solid fa-print mr-1"></i> Print full account statement
-              </button>
-              <button type="button" onclick="printClientSOADetailed()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold text-xs" title="Every unpaid charge with its items, payments and due date, plus how old the balance is">
-                <i class="fa-solid fa-list-check mr-1"></i> Detailed statement
-              </button>
-              <button type="button" onclick="openSiIssue()" class="px-3.5 py-1.5 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold text-xs shadow-xs">
-                <i class="fa-solid fa-file-signature mr-1"></i> Issue Service Invoice for slips
-              </button>
-              <button type="button" id="ca-onacct-btn" onclick="receiveOnAccount()" title="Client pays any amount (sulong). It is applied to the oldest charges first." class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold text-xs shadow-xs">
-                <i class="fa-solid fa-hand-holding-dollar mr-1"></i> Receive payment on account
-              </button>
-              <button type="button" onclick="settleAllClientAr()" class="px-3.5 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs">
-                <i class="fa-solid fa-check-double mr-1"></i> Pay everything open
-              </button>
-            </div>
+          <h4 id="ca-stmt-title" class="hidden"></h4>
+          <div id="ca-stmt-actions" class="hidden flex flex-wrap items-center gap-2 text-xs">
+            <details class="dd" id="ca-pay-dd">
+              <summary class="px-3.5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i> Receive payment <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
+              <div class="dd-panel">
+                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Pay everything open<small id="ca-pay-all-sub">The whole open balance</small></button>
+                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Payment on account (sulong)<small>Any amount. It goes to the oldest bills first.</small></button>
+                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">To pay only some bills, tick them in the list below.</p>
+              </div>
+            </details>
+            <button type="button" onclick="openSiIssue()" class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i> Service Invoice</button>
+            <details class="dd">
+              <summary class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-print mr-1"></i> Statements <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
+              <div class="dd-panel">
+                <button type="button" class="dd-item" onclick="ddClose();printConsolidatedClientSOA()">Full account statement<small>Every bill and payment</small></button>
+                <button type="button" class="dd-item" onclick="ddClose();printClientSOADetailed()">Detailed statement<small>Unpaid bills with items, due dates and age</small></button>
+                <button type="button" class="dd-item" onclick="ddClose();openBillingModal()">Prepare billing<small>A billing letter for chosen bills</small></button>
+              </div>
+            </details>
           </div>
           <div id="cs-bar" class="hidden space-y-1.5"></div>
-          <div id="cs-selbar" class="hidden rounded-xl bg-sky-50 border border-sky-200 p-2.5 flex flex-wrap items-center gap-2 text-xs"></div>
+          <div id="cs-selbar" class="hidden sticky top-0 z-20 rounded-xl bg-sky-50 border border-sky-200 p-2.5 flex flex-wrap items-center gap-2 text-xs shadow-sm"></div>
           <div class="overflow-x-auto bg-white rounded-xl border border-stone-200">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
@@ -2422,7 +2421,7 @@
                   <th class="py-2 px-2.5">Date</th>
                   <th class="py-2 px-2.5">Items / Details</th>
                   <th class="py-2 px-2.5 text-right">Amount</th>
-                  <th class="py-2 px-2.5 text-center">Status / Settle</th>
+                  <th class="py-2 px-2.5 text-center">Status</th>
                 </tr>
               </thead>
               <tbody id="ca-stmt-tbody" class="divide-y divide-stone-100">
@@ -3743,7 +3742,8 @@ const eynsPush = (() => {
           (payload.arPayments || []).forEach(pm => { const k = String(pm.txn_id || ''); (byTx[k] = byTx[k] || []).push(pm); });
           appState.backAr = payload.arBacklog.filter(r => r.txn_id).map(r => {
             const id = String(r.txn_id);
-            const pays = (byTx[id] || []).filter(pm => Number(pm.amount) > 0 && !/^OPEN-/.test(String(pm.payment_id))).map(pm => ({ id: String(pm.payment_id), date: formatAnyDate(pm.business_date), amount: Number(pm.amount) || 0, method: String(pm.method || ''), ref: String(pm.cr_number || '') }));
+            const revd = new Set((byTx[id] || []).filter(pm => /^REV-/.test(String(pm.payment_id))).map(pm => String(pm.payment_id).slice(4)));
+            const pays = (byTx[id] || []).filter(pm => Number(pm.amount) > 0 && !/^OPEN-/.test(String(pm.payment_id)) && !revd.has(String(pm.payment_id))).map(pm => ({ id: String(pm.payment_id), date: formatAnyDate(pm.business_date), amount: Number(pm.amount) || 0, method: String(pm.method || ''), ref: String(pm.cr_number || '') }));
             return makeBackRec({ txn_id: id, doc_no: String(r.doc_no || ''), date: formatAnyDate(r.business_date), account_name: String(r.account_name || ''), office: String(r.office || ''), contact: String(r.point_person || ''), kind: String(r.kind || ''),
               description: String(r.description || ''), items_json: String(r.items_json || ''), amount: Number(r.amount) || 0, soa_ref: String(r.soa_ref || ''), soa_date: r.soa_date ? formatAnyDate(r.soa_date) : '', entered_by: String(r.entered_by || '') }, pays, arStatusMap[id]);
           });
@@ -4509,7 +4509,7 @@ const eynsPush = (() => {
         document.getElementById('pm-title').textContent = o.title || 'How was it paid?';
         document.getElementById('pm-text').textContent = o.text || '';
         sel.value = 'Cash'; ref.value = ''; msg.className = 'hidden'; msg.textContent = '';
-        const amtWrap = document.getElementById('pm-amt-wrap'), amtIn = document.getElementById('pm-amt'); amtWrap.classList.toggle('hidden', !o.askAmount); amtIn.value = '';
+        const amtWrap = document.getElementById('pm-amt-wrap'), amtIn = document.getElementById('pm-amt'); amtWrap.classList.toggle('hidden', !o.askAmount); amtIn.value = o.askAmount && o.askAmount.def ? o.askAmount.def : '';
         const sync = () => { const c = sel.value !== 'Cash'; document.getElementById('pm-ref-wrap').classList.toggle('hidden', !c); document.getElementById('pm-ref-lbl').textContent = sel.value === 'Check' ? 'Check number and bank' : 'Bank and reference number'; };
         sel.onchange = sync; sync();
         m.classList.remove('hidden'); setTimeout(() => sel.focus(), 60);
@@ -7975,10 +7975,12 @@ const eynsPush = (() => {
         <div class="text-right"><p class="text-[10px] font-bold uppercase text-slate-500">Open balance</p><p class="font-mono font-extrabold text-xl ${stats.openBalance > 0 ? 'text-amber-800' : 'text-emerald-700'}">${formatPHP(stats.openBalance)}</p><p class="text-[10px] text-slate-400">${stats.unpaidTxs.length} open / ${stats.txs.length} slips${stats.creditTotal > 0 ? ' • credit ' + formatPHP(stats.creditTotal) : ''}</p></div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 mt-2" id="ca-client-actions">
-        ${acc && !acc.unlisted && canStaffEntry() ? btn(g, `caPastFor('${safe}')`, '+ Past A/R entry', 'Type in an old bill for this client') : ''}
-        ${lister && acc && !acc.unlisted ? btn(g, `caEditClient('${acc.id}')`, 'Edit client') + btn(g, `toggleClientHidden('${acc.id}')`, acc.active === false ? 'Unhide' : 'Hide') : ''}
-        ${lister && acc && !acc.unlisted && stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === name.toLowerCase()) ? btn('bg-rose-50 hover:bg-rose-100 text-rose-700', `deleteClientAccount('${acc.id}')`, 'Delete') : ''}
         ${lister && acc && acc.unlisted ? btn('bg-amber-500 text-emerald-950', `listUnlistedClient('${safe}')`, 'Add to list') + btn(g, `mergeUnlistedClient('${safe}')`, 'Same as a listed client…') : ''}
+        ${(() => { const it = (fn, label, sub, cls) => `<button type="button" class="dd-item ${cls || ''}" onclick="ddClose();${fn}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+          const items = (acc && !acc.unlisted && canStaffEntry() ? it(`caPastFor('${safe}')`, '+ Past A/R entry', 'An old bill from before the POS') : '')
+            + (lister && acc && !acc.unlisted ? it(`caEditClient('${acc.id}')`, 'Edit client', 'Name, terms, contact') + it(`toggleClientHidden('${acc.id}')`, acc.active === false ? 'Unhide client' : 'Hide client', acc.active === false ? '' : 'Off the list, history kept') : '')
+            + (lister && acc && !acc.unlisted && stats.txs.length === 0 && !siReg().some(x => String(x.client || '').toLowerCase() === name.toLowerCase()) ? it(`deleteClientAccount('${acc.id}')`, 'Delete client', 'Only while it has no bills', 'text-rose-700') : '');
+          return items ? `<details class="dd"><summary class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] ${g}"><i class="fa-solid fa-user-gear mr-1"></i>Client <i class="fa-solid fa-chevron-down text-[9px] ml-0.5"></i></summary><div class="dd-panel">${items}</div></details>` : ''; })()}
       </div>`;
       const nBills = (appState.billings || []).filter(b => String(b.client || '').toLowerCase() === name.toLowerCase()).length;
       const tb = (k, label, n) => `<button type="button" onclick="caSetTab('${k}')" class="px-3 py-2 rounded-t-lg border-b-2 ${caTab === k ? 'border-emerald-800 text-emerald-900 bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}">${label}${n !== '' ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full bg-stone-200 text-[10px] text-slate-700">${n}</span>` : ''}</button>`;
@@ -8228,8 +8230,9 @@ const eynsPush = (() => {
       document.getElementById('ca-stmt-title').textContent = `${clientName} — Consolidated Balance: ${formatPHP(stats.openBalance)}`;
 
       const actionsEl = document.getElementById('ca-stmt-actions');
-      if (stats.txs.length > 0) actionsEl.classList.remove('hidden');
+      if (stats.unpaidTxs.length > 0) actionsEl.classList.remove('hidden');
       else actionsEl.classList.add('hidden');
+      { const sub = document.getElementById('ca-pay-all-sub'); if (sub) sub.textContent = formatPHP(stats.openBalance) + ' on ' + stats.unpaidTxs.length + ' bill' + (stats.unpaidTxs.length === 1 ? '' : 's'); }
 
       csSetup(clientName, stats);
       { const pp = document.getElementById('cs-people'), none = document.getElementById('cs-people-none'), ap = document.getElementById('ca-addperson'); if (none && pp) none.classList.toggle('hidden', !pp.classList.contains('hidden')); if (ap) ap.classList.toggle('hidden', !canListClients()); }
@@ -8267,6 +8270,20 @@ const eynsPush = (() => {
       const cls = 'px-2 py-1.5 rounded-lg border border-stone-300 bg-white focus:outline-none';
       const sel = (id, label, val, opts) => `<label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">${label}</span><select id="${P}-${id}" onchange="${FN}()" class="${cls} max-w-[11rem]">${opts}</select></label>`;
       const opt = (v, t, cur) => `<option value="${escHtml(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${escHtml(t)}</option>`;
+      if (P === 'cs') {   // the client window: a find box, the other filters folded away
+        const nOn = [F.person, F.dept, F.from, F.to].filter(Boolean).length + (F.sort && F.sort !== 'date-desc' ? 1 : 0);
+        return `<div class="flex flex-wrap items-start gap-2 text-xs">
+          <input id="cs-q" type="search" value="${escHtml(F.q)}" oninput="${FN}()" placeholder="Find an OS no., item or SOA…" class="${cls} flex-1 min-w-[12rem]" />
+          <details class="dd dd-right" ${nOn ? 'open' : ''}><summary class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white font-bold text-slate-700"><i class="fa-solid fa-sliders mr-1"></i>Filters${nOn ? ' (' + nOn + ')' : ''}</summary>
+            <div class="dd-panel" style="min-width:20rem"><div class="flex flex-wrap items-end gap-1.5 p-1.5">
+              ${sel('person', 'Point person', F.person, opt('', 'All point persons', F.person) + people.map(n => opt(n, n, F.person)).join('') + opt(slipNone, 'No point person yet', F.person))}
+              ${sel('dept', 'Department', F.dept, opt('', 'All departments', F.dept) + depts.map(n => opt(n, n, F.dept)).join('') + opt(slipNone, 'No department yet', F.dept))}
+              ${extra || ''}
+              <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">From</span><input id="${P}-from" type="date" value="${escHtml(F.from)}" onchange="${FN}()" class="${cls} font-mono" /></label>
+              <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">To</span><input id="${P}-to" type="date" value="${escHtml(F.to)}" onchange="${FN}()" class="${cls} font-mono" /></label>
+              <label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Sort by</span><select id="${P}-sort" onchange="${FN}()" class="${cls}">${opt('date-desc', 'Date, newest first', F.sort)}${opt('date-asc', 'Date, oldest first', F.sort)}${opt('id', 'OS / doc number', F.sort)}${opt('amount-desc', 'Amount, biggest first', F.sort)}${opt('person', 'Point person', F.sort)}</select></label>
+            </div></div></details></div>`;
+      }
       return `<div class="flex flex-wrap items-end gap-1.5 text-xs">
         ${sel('person', 'Point person', F.person, opt('', 'All point persons', F.person) + people.map(n => opt(n, n, F.person)).join('') + opt(slipNone, 'No point person yet', F.person))}
         ${sel('dept', 'Department', F.dept, opt('', 'All departments', F.dept) + depts.map(n => opt(n, n, F.dept)).join('') + opt(slipNone, 'No department yet', F.dept))}
@@ -8299,6 +8316,25 @@ const eynsPush = (() => {
     function csTick(id, on) { if (on) csSel.add(id); else csSel.delete(id); csRender(true); }
     function csTickAll(on) { csList().shown.forEach(t => { if (on) csSel.add(t.id); else csSel.delete(t.id); }); csRender(); }
     function csClear() { csSel = new Set(); csRender(); }
+    // Small drop-down menus (details.dd): close them after a choice, or on a tap outside.
+    function ddClose(except) { document.querySelectorAll('details.dd[open]').forEach(d => { if (d !== except && !d.contains(except)) d.removeAttribute('open'); }); }
+    document.addEventListener('click', e => { const d = e.target.closest && e.target.closest('details.dd'); ddClose(d || null); }, true);
+    // Payment coming in today for the slips ticked in the client's window. The amount can be the full total or part of it (applied to the oldest ticked slip first).
+    function csPay(ids) {
+      if (!requireTill()) return;
+      const txs = (ids || []).map(id => findTx(id)).filter(t => t && !t.voided && t.paymentMethod === 'Charge / A/R' && arRemaining(t) > 0.004);
+      if (!txs.length) { showToast('Nothing unpaid among the ticked slips.', 'warning'); return; }
+      const onSi = txs.filter(t => siActiveFor(t.id)), sis = Array.from(new Set(onSi.map(t => siActiveFor(t.id).id)));
+      if (onSi.length) {
+        if (onSi.length === txs.length && sis.length === 1) { openSiPay(sis[0]); return; }   // every ticked slip is on one invoice: pay the invoice
+        showToast(`${onSi.length} of the ticked slips ${onSi.length === 1 ? 'is' : 'are'} on Service Invoice ${sis.join(', ')}. Pay ${onSi.length === 1 ? 'it' : 'those'} with Receive payment on the invoice, and tick only the others here.`, 'warning'); return;
+      }
+      const total = r2(txs.reduce((x, t) => x + arRemaining(t), 0));
+      settleArCharges(selectedClientAccountName, txs, null, { onAccount: true, def: total, after: () => { try { csClear(); } catch (e) {} },
+        title: `Payment for ${txs.length} slip${txs.length === 1 ? '' : 's'}: ${selectedClientAccountName}`,
+        text: `${txs.map(t => osOfTx(t)).join(', ')}. Open on these: ${formatPHP(total)}. Type what the client paid today. Part of it goes to the oldest of these first.` });
+    }
+    function osOfTx(t) { return String(t.osNumber || t.docNo || t.id); }
     function csRender(keepBar) {
       if (!selectedClientAccountName) return;
       const { all, shown } = csList(); const tbody = document.getElementById('ca-stmt-tbody');
@@ -8316,9 +8352,7 @@ const eynsPush = (() => {
             <td class="py-2 px-2.5 text-center">
               ${
                 arRemaining(t) > 0.004
-                  ? `${chargeBadgeHtml(t)}<button type="button" onclick="${evtOfTx(t) ? `printEventSOA('${String(evtOfTx(t).id).replace(/'/g, "\\'")}')` : `printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')`}" class="block mx-auto mb-1 px-2 py-0.5 rounded-lg bg-white border border-stone-300 text-slate-700 font-bold text-[10px]">SOA</button>${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-emerald-950 font-bold text-[10px]">
-                      ${(Number(t.arPaid) || 0) > 0 ? 'Pay Balance' : 'Pay This'}
-                    </button>`
+                  ? `${chargeBadgeHtml(t)}${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<div class="inline-flex items-center gap-1"><button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[10px]">Pay</button><button type="button" title="Print the SOA of this bill" onclick="${evtOfTx(t) ? `printEventSOA('${String(evtOfTx(t).id).replace(/'/g, "\\'")}')` : `printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')`}" class="px-1.5 py-1 rounded-lg text-slate-500 hover:bg-stone-100 text-[11px]"><i class="fa-solid fa-print"></i></button></div>`
                   : arCredit(t) > 0.004
                     ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]">Overpaid ${formatPHP(arCredit(t))}</span>`
                     : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Paid</span>`
@@ -8334,11 +8368,14 @@ const eynsPush = (() => {
       const tot = tk.reduce((a, t) => a + (Number(t.netAmount) || 0), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
       sb.classList.remove('hidden');
       sb.innerHTML = `<span class="font-bold text-sky-900">${tk.length} slip(s) ticked · ${formatPHP(tot)}${owed < tot - 0.004 ? ` · still owed ${formatPHP(owed)}` : ''}</span>
-        <button type="button" onclick="printConsolidatedClientSOA(csIds())" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-print mr-1"></i>Print SOA of these</button>
-        <button type="button" onclick="openSiIssue(csIds())" class="px-2.5 py-1.5 rounded-lg bg-sky-800 text-white font-bold"><i class="fa-solid fa-file-signature mr-1"></i>Service Invoice for these</button>
-        <button type="button" onclick="openBillingModal('', csIds())" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-emerald-950 font-bold"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Prepare billing for these</button>
-        ${canListClients() ? `<button type="button" onclick="openMoveOs(csIds())" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-right-left mr-1"></i>Move to another client</button>` : ''}
-        <button type="button" onclick="csClear()" class="px-2 py-1.5 rounded-lg text-slate-600 font-bold underline">Clear</button>`;
+        <button type="button" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment for these</button>
+        <button type="button" onclick="openSiIssue(csIds())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice for these</button>
+        <details class="dd"><summary class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800">More <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary><div class="dd-panel">
+          <button type="button" class="dd-item" onclick="ddClose();printConsolidatedClientSOA(csIds())">Print SOA of these</button>
+          <button type="button" class="dd-item" onclick="ddClose();openBillingModal('', csIds())">Prepare billing for these</button>
+          ${canListClients() ? `<button type="button" class="dd-item" onclick="ddClose();openMoveOs(csIds())">Move to another client</button>` : ''}
+        </div></details>
+        <button type="button" onclick="csClear()" class="ml-auto px-2 py-1.5 rounded-lg text-slate-600 font-bold underline">Clear</button>`;
     }
     function csIds() { return [...csSel]; }
 
@@ -8730,7 +8767,7 @@ const eynsPush = (() => {
       unpaidTxs = unpaidTxs.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
       const fullBalance = r2(unpaidTxs.reduce((s, t) => s + arRemaining(t), 0));
       const pm = await askArPayMethod(opts.onAccount
-        ? { title: `Payment on account: ${clientName}`, text: `Open balance ${formatPHP(fullBalance)} on ${unpaidTxs.length} charge(s). Type what the client paid today. It goes to the oldest charges first.`, askAmount: { max: fullBalance } }
+        ? { title: opts.title || `Payment on account: ${clientName}`, text: opts.text || `Open balance ${formatPHP(fullBalance)} on ${unpaidTxs.length} charge(s). Type what the client paid today. It goes to the oldest charges first.`, askAmount: { max: fullBalance, def: opts.def } }
         : { title: `Payment from ${clientName}`, text: `${formatPHP(fullBalance)} covering ${unpaidTxs.length} unpaid invoice(s)/slip(s), received today.` }); if (!pm) return;
       const openBalance = opts.onAccount ? r2(Math.min(pm.amount, fullBalance)) : fullBalance;   // what is being paid now
       // who gets how much, oldest first
@@ -8794,7 +8831,8 @@ const eynsPush = (() => {
       inspectClientStatement(clientName);
       renderSalesSummary();
       openOrderSlipReceipt(colRecord);
-      showToast(opts.onAccount ? `${formatPHP(openBalance)} received from ${clientName}. Still open: ${formatPHP(r2(fullBalance - openBalance))}.` : `${billing ? billing.id + ': ' : 'Consolidated A/R of '}${formatPHP(openBalance)} settled for ${clientName}!`);
+      if (opts.after) opts.after();
+      showToast(opts.onAccount ? `${formatPHP(openBalance)} received from ${clientName}. Still open on ${opts.title ? 'these slips' : 'the account'}: ${formatPHP(r2(fullBalance - openBalance))}.` : `${billing ? billing.id + ': ' : 'Consolidated A/R of '}${formatPHP(openBalance)} settled for ${clientName}!`);
     }
     function arRemainingAfter(t) { return Math.max(0, receivedNow(t) - (Number(t.arPaid) || 0)); }
     // "Sulong": the client pays in rounds, in amounts that do not match any bill, and clears the balance later (for example by year end).
@@ -13712,10 +13750,22 @@ const eynsPush = (() => {
             </div>
             <span class="font-mono font-extrabold text-slate-900">${formatPHP(t.netAmount)}</span>
             ${isOwnerRole() ? `<button type="button" onclick="paEdit('${sid}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-white font-bold" title="Correct the date, items or amount">Edit</button>` : ''}
-            ${r > 0.004 ? `<button type="button" onclick="paOpenPay=paOpenPay==='${sid}'?'':'${sid}';paRenderList()" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Add money that was already received">+ Paid</button>` : ''}
+            ${r > 0.004 ? `<button type="button" onclick="paOpenPay=paOpenPay==='${sid}'?'':'${sid}';paRenderList()" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Add money received BEFORE today. Money received today: use Client A/R">+ Paid earlier</button>` : ''}
             ${isOwnerRole() ? `<button type="button" onclick="paRemove('${sid}')" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold" title="Remove this entry">Remove</button>` : ''}
-          </div>${form}</div>`;
+          </div>${(t.backPays || []).filter(p => /^PAY-PAST-/.test(p.id)).map(p => `<div class="mt-1 flex items-center gap-2 text-[10px] text-slate-600"><span>Paid ${escHtml(p.date)} · ${formatPHP(p.amount)} · ${escHtml(p.method)}${p.ref ? ' · ' + escHtml(p.ref) : ''}</span>${isOwnerRole() ? `<button type="button" onclick="paUndoPay('${sid}','${String(p.id).replace(/'/g, "")}')" class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold">Undo</button>` : ''}</div>`).join('')}${form}</div>`;
       }).join('');
+    }
+    /** Takes back a payment typed in through "+ Paid earlier" (for example one that was really received today). The sheet keeps a reversal row. */
+    function paUndoPay(id, pid) {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can undo a payment.', 'warning'); return; }
+      const t = backList().find(x => x.id === id); if (!t) return; const p = (t.backPays || []).find(x => x.id === pid); if (!p) return;
+      showConfirmDialog('Undo this payment?', `${formatPHP(p.amount)} on ${id}, dated ${p.date}. The bill goes back to ${formatPHP(r2(arRemaining(t) + p.amount))} unpaid. If the client paid today, take the money in Client A/R next, so it shows in today's collections.`, () => {
+        if (!tapLock('pastundo', 1500)) return;
+        pushToGoogleSheets('AR_Payment_Reverse', { payment_id: pid, date: getTodayDateStr(), reason: 'Past A/R payment undone' });
+        t.backPays = t.backPays.filter(x => x.id !== pid); t.arPaid = paRound(Math.max(0, (Number(t.arPaid) || 0) - p.amount));
+        t.arStatus = t.arPaid >= t.netAmount - 0.004 ? 'Paid' : t.arPaid > 0.004 ? 'Partial' : 'Unpaid';
+        saveAppState(); paRefreshViews(); showToast(`Payment undone. ${id} now has ${formatPHP(arRemaining(t))} unpaid.`);
+      });
     }
     function paSavePay(id) {
       const t = backList().find(x => x.id === id); if (!t) return;
@@ -13723,6 +13773,10 @@ const eynsPush = (() => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date it was received.', 'warning'); return; }
       if (date < t.date) { showToast('It cannot be received before the bill date.', 'warning'); return; }
       if (date > getTodayDateStr()) { showToast('The date cannot be after today.', 'warning'); return; }
+      if (date === getTodayDateStr()) {   // money received today must land in today's collections and cash drawer, so it goes through Client A/R
+        showToast('Money received today is taken in Client A/R, so it shows in today\'s collections and cash. Opening it now.', 'warning');
+        paOpenPay = ''; closeModal('pastar-modal'); collectArAccount(id); return;
+      }
       if (!(a > 0)) { showToast('Type the amount received.', 'warning'); return; }
       if (a > arRemaining(t) + 0.004) { showToast(`Only ${formatPHP(arRemaining(t))} is unpaid on this bill.`, 'warning'); return; }
       if (!tapLock('pastpay', 1200)) return;
