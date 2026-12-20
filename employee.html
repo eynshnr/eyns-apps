@@ -1874,16 +1874,26 @@ function renderWeekSummary() {
 const XS_WORK = { event: 'Event', prep: 'Event prep', styling: 'Styling', rest: 'Restaurant' };
 function xsAmt(r) { return r2((+r.days || 0) * (+r.rate || 0) + (+r.allow || 0)); }
 function xsTotal() { return r2((cur && cur.extra || []).reduce((a, r) => a + xsAmt(r), 0)); }
-function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, event: String(r.event || '').trim().slice(0, 80), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
-function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return; r[f] = f === 'paid' ? !!v : (f === 'days' || f === 'rate' || f === 'allow') ? Math.max(0, +v || 0) : v; dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event') recalcTotals(); }
+const xsTime = v => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '';
+function xsHrs(r) { const a = xsTime(r.tin), b = xsTime(r.tout); if (!a || !b) return 0; let m = (+b.slice(0, 2) * 60 + +b.slice(3)) - (+a.slice(0, 2) * 60 + +a.slice(3)); if (m <= 0) m += 1440; return Math.round(m / 6) / 10; }   // past midnight counts to the next day
+function xsDates(r) { const a = r.date || cur.start, b = r.dateTo && r.dateTo > a ? r.dateTo : a; return a === b ? dow(a) + ' ' + a.slice(8).replace(/^0/, '') : dow(a) + ' ' + a.slice(8).replace(/^0/, '') + ' to ' + dow(b) + ' ' + b.slice(8).replace(/^0/, ''); }
+function xsT12(v) { v = xsTime(v); if (!v) return ''; let h = +v.slice(0, 2); const ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return h + ':' + v.slice(3) + ' ' + ap; }
+function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, dateTo: r.dateTo && r.dateTo > (r.date || cur.start) ? r.dateTo : '', tin: xsTime(r.tin), tout: xsTime(r.tout), event: String(r.event || '').trim().slice(0, 80), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
+function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return; r[f] = f === 'paid' ? !!v : (f === 'days' || f === 'rate' || f === 'allow') ? Math.max(0, +v || 0) : v;
+  if (f === 'date' || f === 'dateTo') {   // dates of duty: To is never before From; Days follows the number of dates (can still be typed, e.g. 0.5)
+    if (r.dateTo && r.dateTo <= r.date) r.dateTo = '';
+    const a = r.date || cur.start, b = r.dateTo || a; r.days = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+    dirty = true; stashDraft(); renderExtra(); recalcTotals(); return; }
+  if (f === 'tin' || f === 'tout') { const h = document.getElementById('xs-hrs-' + k); if (h) h.textContent = xsHrs(r) ? xsHrs(r) + ' h' : ''; }
+  dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event' && f !== 'tin' && f !== 'tout') recalcTotals(); }
 function xsAdd(n) {
   if (!cur || cur.status === 'Finalized') return; cur.extra = cur.extra || [];
   const last = cur.extra[cur.extra.length - 1] || {}; n = n || 1;
   if (n > 1) {
     const ev = (prompt('Event name for these ' + n + ' people (for example: Santos wedding)', last.event || '') || '').trim();
     const rate = +(prompt('Pay per day for each person (₱)', last.rate || '') || 0);
-    for (let k = 0; k < n; k++) cur.extra.push({ name: '', date: last.date || cur.start, event: ev, work: last.work || 'event', days: 1, rate: rate, allow: 0, paid: false });
-  } else cur.extra.push({ name: '', date: last.date || cur.start, event: last.event || '', work: last.work || 'event', days: 1, rate: last.rate || 0, allow: 0, paid: false });
+    for (let k = 0; k < n; k++) cur.extra.push({ name: '', date: last.date || cur.start, dateTo: last.dateTo || '', tin: last.tin || '', tout: last.tout || '', event: ev, work: last.work || 'event', days: last.days || 1, rate: rate, allow: 0, paid: false });
+  } else cur.extra.push({ name: '', date: last.date || cur.start, dateTo: last.dateTo || '', tin: last.tin || '', tout: last.tout || '', event: last.event || '', work: last.work || 'event', days: last.days || 1, rate: last.rate || 0, allow: 0, paid: false });
   dirty = true; stashDraft(); recalcTotals(); setTimeout(() => { const el = document.getElementById('xs-name-' + (cur.extra.length - n)); if (el) el.focus(); }, 30);
 }
 function xsAddMany() { const n = Math.floor(+(prompt('How many extra people?', '8') || 0)); if (n >= 1 && n <= 60) xsAdd(n); }
@@ -1895,7 +1905,8 @@ function renderExtra() {
   const inp = 'style="width:100%;padding:5px 6px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px"';
   const rows = L.map((r, k) => `<tr>
     <td><input id="xs-name-${k}" ${inp} ${dis} value="${esc(r.name || '')}" placeholder="Full name" oninput="xsEdit(${k},'name',this.value)"></td>
-    <td><select ${inp} ${dis} onchange="xsEdit(${k},'date',this.value)">${days.map(d => `<option value="${d}" ${d === r.date ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select></td>
+    <td><div style="display:flex;gap:3px;align-items:center"><select data-testid="xs-from-${k}" ${inp} ${dis} title="First day of duty" onchange="xsEdit(${k},'date',this.value)">${days.map(d => `<option value="${d}" ${d === r.date ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select><span class="note">to</span><select data-testid="xs-to-${k}" ${inp} ${dis} title="Last day of duty" onchange="xsEdit(${k},'dateTo',this.value)"><option value="">same day</option>${days.filter(d => d > (r.date || cur.start)).map(d => `<option value="${d}" ${d === r.dateTo ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select></div></td>
+    <td><div style="display:flex;gap:3px;align-items:center"><input type="time" data-testid="xs-in-${k}" ${inp} ${dis} value="${esc(xsTime(r.tin))}" title="Time in" onchange="xsEdit(${k},'tin',this.value)"><span class="note">–</span><input type="time" data-testid="xs-out-${k}" ${inp} ${dis} value="${esc(xsTime(r.tout))}" title="Time out" onchange="xsEdit(${k},'tout',this.value)"></div><div class="note" id="xs-hrs-${k}" style="text-align:right">${xsHrs(r) ? xsHrs(r) + ' h' : ''}</div></td>
     <td><input ${inp} ${dis} value="${esc(r.event || '')}" placeholder="Event" oninput="xsEdit(${k},'event',this.value)"></td>
     <td><select ${inp} ${dis} onchange="xsEdit(${k},'work',this.value)">${Object.keys(XS_WORK).map(w => `<option value="${w}" ${w === (r.work || 'event') ? 'selected' : ''}>${XS_WORK[w]}</option>`).join('')}</select></td>
     <td><input type="number" min="0" step="0.5" ${inp} ${dis} value="${r.days || ''}" oninput="xsEdit(${k},'days',this.value)"></td>
@@ -1907,14 +1918,14 @@ function renderExtra() {
   box.innerHTML = `<div class="card" style="margin-top:10px" data-testid="xs-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div><b>Extra staff this week</b> <span class="note">On-call people for an event, paid by the day. No deductions, not on the Employees list.</span></div>
       ${fin ? '' : '<div style="display:flex;gap:6px"><button class="btn" onclick="xsAdd(1)">+ Add a person</button><button class="btn" onclick="xsAddMany()">+ Add several</button></div>'}</div>
-    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:860px"><thead><tr><th style="width:20%">Name</th><th>Day</th><th style="width:18%">Event</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
-      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="7">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
+    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th style="width:14%">Event</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
+      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
 }
 function xsPrint() {
   const L = (cur.extra || []).filter(r => xsAmt(r) > 0 || r.name); if (!L.length) return '';
-  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Name</th><th>Day</th><th>Event</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
-    ${L.map(r => `<tr><td>${esc(r.name || '')}</td><td>${esc(r.date || '')}</td><td>${esc(r.event || '')}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
-    <tr style="font-weight:700"><td colspan="7">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>`;
+  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Name</th><th>Dates of duty</th><th>Time in – out</th><th>Event</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
+    ${L.map(r => `<tr><td>${esc(r.name || '')}</td><td>${esc(xsDates(r))}</td><td>${xsTime(r.tin) || xsTime(r.tout) ? esc(xsT12(r.tin) + ' – ' + xsT12(r.tout)) : ''}</td><td>${esc(r.event || '')}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="8">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>`;
 }
 function recalcTotals() {
   let t = { gross: 0, ded: 0, net: 0, def: 0, adj: 0, pay: 0, bal: 0, rest: 0, prep: 0, ev: 0, sty: 0, ot: 0 };
