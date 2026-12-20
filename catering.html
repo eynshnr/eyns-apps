@@ -1922,6 +1922,113 @@
     // ---- Services catalog: what we sell, its price and how it is billed. Owner and manager edit it; everyone signed in can read it. ----
     const CAT_CATEGORIES = ['Rental', 'Suppliers', 'Catering'];
     const CAT_BILLINGS = [['per_piece', 'Per piece'], ['per_pax', 'Per guest'], ['per_day', 'Per day'], ['fixed', 'Fixed / lot']];
+    // ---------------------------------------------------------------- Send the BEO to the staff (moved here from the Staff app)
+    // The owner or manager picks a lead for Kitchen, Styling, Catering (and Equipment) on the confirmed quotation. The leads see the event (no prices)
+    // in the Employee portal, fill in their part, and the owner approves it here. It talks to the Employee script with the POS sign-in.
+    const EMP_BRIDGE_DEFAULT = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
+    const BEO_LEAD_TEAMS = [['kitchen', 'Kitchen'], ['styling', 'Styling'], ['catering', 'Catering']];
+    const BEO_KINDS_TXT = { vip: 'VIP / Presidential', entourage: 'Entourage / Family', sweetheart: 'Celebrant / Sweetheart', guest: 'Guest', other: 'Other' };
+    const BEO_SHAPES_TXT = { long: 'Long rectangular', round: 'Round', square: 'Square', oval: 'Oval', sweetheart: 'Sweetheart / loveseat', other: 'Other' };
+    const BEO_STY_TXT = [['ingressTime', 'Setup starts (ingress)'], ['readyByTime', 'Ready by'], ['egressTime', 'Take down (egress)'], ['colorPalette', 'Colour palette'], ['flowerType', 'Flowers'], ['linenColors', 'Linens'], ['chairType', 'Chairs'], ['stageBackdropDetails', 'Stage / backdrop'], ['entranceTunnelDetails', 'Entrance'], ['ceilingDetails', 'Ceiling'], ['specialtyTablesDetails', 'Special tables'], ['clientSuppliedItems', 'Client-supplied items']];
+    const beoIso = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d) : '';
+    const beoAddDays = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+    function beoEndOf(q) {
+      const a = beoIso(String(q.eventDate || '').slice(0, 10)); if (!a) return '';
+      let e = a; [q.rentalReturnDate].concat(q.seminarDayDates && typeof q.seminarDayDates === 'object' ? Object.values(q.seminarDayDates) : []).forEach(x => { const v = beoIso(String(x || '').slice(0, 10)); if (v > e) e = v; });
+      const n = Number(q.eventDays) || 1; if (q.bookingCategory === 'seminar' && n > 1 && beoAddDays(a, n - 1) > e) e = beoAddDays(a, n - 1);
+      return e;
+    }
+    /** The handout the staff see: no prices. The Employee script also keeps only these fields. Same as the Staff app made it. */
+    function beoCardFromQuote(q) {
+      const date = beoIso(String(q.eventDate || '').slice(0, 10)), end = beoEndOf(q), sp = q.stylingSpecs && typeof q.stylingSpecs === 'object' ? q.stylingSpecs : {}, pax = Number(q.paxCount) || 0;
+      const items = [];
+      (q.selectedMenuLines || []).forEach(l => items.push({ name: 'Menu: ' + (l.name || ''), qty: Math.round(Number(l.customPax) || pax || 1), day: Number(l.day) || 0 }));
+      (q.selectedServiceLines || []).forEach(l => items.push({ name: 'Service: ' + (l.name || ''), qty: 1, day: Number(l.day) || 0 }));
+      const styling = []; BEO_STY_TXT.forEach(([k, lab]) => { const v = String(sp[k] == null ? '' : sp[k]).trim(); if (v) styling.push({ label: lab, value: v }); });
+      let tables = [];
+      if (Array.isArray(sp.tablePlan) && sp.tablePlan.length) tables = sp.tablePlan.map(t => ({ name: t.name || 'Table', kind: BEO_KINDS_TXT[t.kind] || '', shape: BEO_SHAPES_TXT[t.shape] || '', seats: Number(t.seats) || 0, reservedFor: t.reservedFor || '' }));
+      else if (Number(sp.guestTableCount) > 0) styling.push({ label: 'Guest tables', value: sp.guestTableCount + ' tables x ' + (Number(sp.paxPerGuestTable) || 10) + ' seats' });
+      const equip = (q.selectedServiceLines || []).map(l => ({ id: String(l.id || ''), name: String(l.name || ''), qty: l.billingType === 'per_pax' ? Math.max(0, Math.round((Number(l.qty) || 1) * pax)) : Math.max(0, Math.round(Number(l.qty) || 1)) })).filter(x => x.name && x.qty > 0);
+      const tn = q.beoTeamNotes && typeof q.beoTeamNotes === 'object' ? q.beoTeamNotes : {};
+      return { client: q.clientName || '', occasion: q.occasion || '', motif: q.eventMotif || '', category: q.bookingCategory || '', date, endDate: end && end !== date ? end : '', time: q.eventTime || '', venue: q.eventVenue || '', pax, notes: q.specialNotes || '', items, equip, styling, tables, teamNotes: { kitchen: tn.kitchen || '', styling: tn.styling || '', catering: tn.catering || '' } };
+    }
+    async function empCall(action, data, isGet) {
+      const sess = posAuth.get(); const url = EMP_BRIDGE_DEFAULT;
+      const res = isGet
+        ? await fetch(`${url}?action=${action}${sess ? '&token=' + encodeURIComponent(sess.token) : ''}&_ts=${Date.now()}`, { cache: 'no-store' })
+        : await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, data, token: sess ? sess.token : undefined }) });
+      const o = await res.json(); if (!o || o.ok === false) { const e = new Error((o && o.error) || 'The Employee script did not answer.'); e.code = o && o.code; throw e; } return o;
+    }
+    function BeoStaffPanel({ doc, quote, showToast }) {
+      const [st, setSt] = useState({ loading: true, err: '', staff: [], pub: null });
+      const [leads, setLeads] = useState({ kitchen: '', styling: '', catering: '', equipment: '' });
+      const [busy, setBusy] = useState(''); const [showSheets, setShowSheets] = useState(false);
+      const load = async () => {
+        setSt(s => ({ ...s, loading: true, err: '' }));
+        try {
+          const [a, b] = await Promise.all([empCall('beo_staff', null, true), empCall('beo_list', null, true)]);
+          const pub = (b.items || []).find(x => x.doc === doc) || null;
+          setSt({ loading: false, err: '', staff: a.staff || [], pub });
+          if (pub) setLeads({ kitchen: pub.leads.kitchen || '', styling: pub.leads.styling || '', catering: pub.leads.catering || '', equipment: pub.leads.equipment || '' });
+        } catch (e) { setSt(s => ({ ...s, loading: false, err: e.message || String(e) })); }
+      };
+      useEffect(() => { load(); }, [doc]);
+      const card = beoCardFromQuote(quote);
+      const nameOf = id => (st.staff.find(x => x.id === id) || {}).name || '';
+      const act = async (action, data, okMsg) => { setBusy(action); try { await empCall(action, data); showToast(okMsg); await load(); } catch (e) { showToast(e.message || String(e)); } finally { setBusy(''); } };
+      const send = () => { if (!card.date) { showToast('Set the event date first.'); return; } if (!leads.kitchen && !leads.styling && !leads.catering && !window.confirm('No lead is chosen for any team. Send it anyway?')) return; act('beo_publish', { doc, event: card, leads }, st.pub ? 'Sent again. The leads keep what they already filled in.' : 'Sent to the staff. The leads see it in the Employee portal.'); };
+      const pub = st.pub;
+      const sel = (k, label, hint) => (
+        <label key={k} className="block text-[11px] font-bold text-espresso-900">{label} lead{hint ? <span className="font-normal text-espresso-800/70"> {hint}</span> : null}
+          <select data-testid={'beo-lead-' + k} value={leads[k]} onChange={e => setLeads(l => ({ ...l, [k]: e.target.value }))} className="mt-0.5 w-full px-2 py-1.5 rounded-lg border border-cream-200 bg-white text-xs font-normal">
+            <option value="">— nobody yet —</option>
+            {st.staff.map(x => <option key={x.id} value={x.id}>{x.name}{x.position ? ' (' + x.position + ')' : ''}</option>)}
+          </select>
+          {pub && pub.leads[k] && <span className="block text-[10px] font-semibold text-espresso-800/75 mt-0.5">{(() => { const s2 = (pub.status[k] || {}); return s2.state === 'submitted' ? (s2.approved ? 'Sent by the lead, approved' : 'Sent by the lead, waiting for your approval') : (pub.sheets[k] ? 'Working on it' : 'Not started'); })()}</span>}
+        </label>);
+      return (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2" data-testid="beo-staff-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-extrabold text-espresso-950">Staff leads for this event {pub ? <span className="ml-1 px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px]">On the staff portal</span> : <span className="ml-1 px-2 py-0.5 rounded-full bg-cream-200 text-espresso-900 text-[10px]">Not sent yet</span>}</div>
+            <button type="button" onClick={load} className="text-[11px] font-bold underline text-espresso-800">Refresh</button>
+          </div>
+          {st.loading && <div className="text-[11px] text-espresso-800/70">Loading the staff list…</div>}
+          {st.err && <div className="text-[11px] font-semibold text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5" data-testid="beo-staff-err">{st.err}</div>}
+          {!st.loading && !st.err && (<>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {BEO_LEAD_TEAMS.map(([k, lab]) => sel(k, lab))}
+              {card.equip.length > 0 && sel('equipment', 'Equipment', '(counts the equipment out and back)')}
+            </div>
+            <p className="text-[10px] text-espresso-800/75">The leads get a phone notice (if they turned notices on) and see this event, without prices, under My events in the Employee portal. {pub ? 'Sending again refreshes the event details. What the leads already filled in is kept.' : ''}</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" disabled={!!busy} onClick={send} data-testid="beo-send" className="px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50">{busy === 'beo_publish' ? 'Sending…' : pub ? 'Save leads and re-send' : 'Send to the staff'}</button>
+              {pub && <button type="button" onClick={() => setShowSheets(v => !v)} className="px-3 py-1.5 rounded-xl bg-white border border-cream-300 text-xs font-extrabold">{showSheets ? 'Hide' : 'See'} what the leads filled in</button>}
+              {pub && <button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Take this event off the staff portal? What the leads filled in is deleted too.')) act('beo_remove', { doc }, 'Taken off the staff portal.'); }} className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-700 text-xs font-extrabold">Take off the staff portal</button>}
+            </div>
+            {pub && showSheets && (
+              <div className="space-y-2" data-testid="beo-sheets">
+                {BEO_LEAD_TEAMS.map(([k, lab]) => { const sh = pub.sheets[k], s2 = pub.status[k] || {}; if (!pub.leads[k]) return null;
+                  const crew = (sh && sh.crew) || [];
+                  return (
+                    <div key={k} className="bg-white rounded-lg border border-cream-200 p-2.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5"><b>{lab}: {nameOf(pub.leads[k]) || 'lead'}</b>
+                        <span className="flex gap-1">
+                          {s2.state === 'submitted' && <button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Approve this part? Crew linked to a staff account get a phone notice with their job and call time.')) act('beo_approve', { doc, team: k }, 'Approved. The crew are notified.'); }} className="px-2 py-1 rounded-lg bg-emerald-800 text-white font-bold">{s2.approved ? 'Notify new or changed crew' : 'Approve and notify crew'}</button>}
+                          {s2.state === 'submitted' && <button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Let the lead edit this part again?')) act('beo_reopen', { doc, team: k }, 'Reopened. The lead can edit it again.'); }} className="px-2 py-1 rounded-lg bg-white border border-cream-300 font-bold">Reopen for the lead</button>}
+                        </span>
+                      </div>
+                      {!sh ? <div className="text-espresso-800/70">Nothing filled in yet.</div> : (<>
+                        <div className="mt-1"><b>Crew:</b> {crew.length ? crew.map(c => [c.name, c.role, c.call].filter(Boolean).join(' · ')).join('; ') : 'none listed'}</div>
+                        <div><b>Tools:</b> {(sh.tools || []).length ? sh.tools.map(t => t.item + (t.qty ? ' x ' + t.qty : '')).join(', ') : 'none listed'}</div>
+                        <div><b>Checklist:</b> {(sh.checks || []).length ? sh.checks.map(c => (c.done ? '☑ ' : '☐ ') + c.text).join('; ') : 'none listed'}</div>
+                        {sh.notes && <div><b>Lead's notes:</b> {sh.notes}</div>}
+                      </>)}
+                    </div>); })}
+              </div>)}
+          </>)}
+        </div>);
+    }
+
     function CatalogPanel({ rows, sheetRows, eqItems, isMgmt, onSave, onItemSave, onClose }) {
       const [q, setQ] = useState('');
       const [cat, setCat] = useState('All');
@@ -8871,6 +8978,9 @@
                     </div>
                   )}
 
+                  {previewMode === 'beo' && phase === 'hub' && isOwner && docNumber && (
+                    <BeoStaffPanel doc={docNumber} showToast={showToast} quote={{ docNumber, bookingCategory, clientName, occasion, eventMotif, specialNotes, eventVenue, eventDate, rentalReturnDate, eventTime, paxCount, eventDays, seminarDayDates, selectedMenuLines, selectedServiceLines, stylingSpecs, beoTeamNotes }} />
+                  )}
                   {previewMode === 'beo' && (
                     <div className="pt-2 border-t border-cream-200 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
