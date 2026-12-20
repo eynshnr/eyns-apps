@@ -262,6 +262,7 @@
       <div class="kpi" id="pay-kpi"></div>
       <div id="pay-sum"></div>
       <div class="gridwrap"><table class="g" id="grid"></table></div>
+      <div id="xs-box"></div>
       <p class="note" id="grid-hidden" style="margin-top:6px"></p>
       <details class="help"><summary>How to read this sheet</summary><div>Days: 1 = a full day, 1.5 = a day and a half, 0.5 = half day. Net salary = subtotal less deductions less the previous balance. Deferral = the part you choose not to take from this week's pay; it becomes next week's previous balance. Adjusted salary = net salary + deferral. A red mark beside a name means overtime without an approver, or negative pay.</div></details>
       <div class="card" style="margin-top:10px"><b>Notes for this week</b><textarea id="run-notes" oninput="dirty = true; stashDraft()" rows="2" style="width:100%;margin-top:6px;padding:7px;border:1px solid var(--line);border-radius:9px" oninput="dirty=true"></textarea></div>
@@ -1081,7 +1082,7 @@ async function newWeek() {
   const act = employees.filter(e => e.active); if (!act.length) { toast('Add employees first (Employees tab).', true); return; }
   await loadSchedChanges();
   const carry = await apiGet('carry', { before: s }, true); const unfinal = runs.find(r => r.end < s && r.status !== 'Finalized');
-  cur = { id: 'PAY-' + s.replace(/-/g, ''), start: s, end, status: 'Draft', notes: '', lines: act.map(e => blankLine(e, carry.ok ? carry : {}, s)) };   // saves itself from the first entry: no Save press needed
+  cur = { id: 'PAY-' + s.replace(/-/g, ''), start: s, end, status: 'Draft', notes: '', extra: [], lines: act.map(e => blankLine(e, carry.ok ? carry : {}, s)) };   // saves itself from the first entry: no Save press needed
   dirty = true; stashDraft(); renderRun();
   $('pay-msg').innerHTML = (unfinal ? `<div class="warn">The week ${fmtRange(unfinal.start, unfinal.end)} is not finalized. Previous balances come from the last finalized week${carry.from ? ' (' + carry.from + ')' : ''}. Finalize the earlier week first.</div>` : (carry.from ? `<div class="ok">Previous balances and contribution amounts were taken from the week ${esc(carry.from)}.</div>` : '')) + (cur.lines.some(l => isTimed(l.inputs)) ? '<div class="warn"><b>Days are filled in from each person\'s usual schedule.</b> Open Time sheet for anyone who was absent, late, did overtime or worked an event, and change that day. Anyone without a schedule is left empty.</div>' : '') + $('pay-msg').innerHTML;
 }
@@ -1091,7 +1092,7 @@ async function openRun(id) {
   const pend = outGet()['run:' + id];
   if (pend && pend.snap) { cur = JSON.parse(JSON.stringify(pend.snap)); dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun(); return; }
   $('pay-msg').innerHTML = '<div class="note">Opening the week…</div>'; const o = await apiGet('run', { run_id: id }, true); if (!o.ok) { $('pay-msg').innerHTML = ''; toast(o.error || 'Could not open the week.', true); return; }
-  cur = { id: o.run.id, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
+  cur = { id: o.run.id, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, extra: Array.isArray(o.run.extra) ? o.run.extra : [], lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
   // employees added after the week was created
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
   if (cur.status !== 'Finalized') { await loadSchedChanges(); renderRun(); }
@@ -1845,6 +1846,7 @@ function renderWeekSummary() {
     t.rest += c.restSal; t.prep += c.prepSal; t.ev += c.evSal; t.sty += c.stySal; t.otR += z.o.otRest; t.otE += z.o.otEvent; t.otS += z.o.otSty;
     t.bonus += +x.bonus || 0; t.gross += c.gross; t.ded += c.dedSub; t.prev += c.prev; t.pay += c.toPay; t.cR += z.rest; t.cE += z.event; t.cS += z.styling;
   });
+  const xs = { rest: 0, event: 0, styling: 0 }; (cur.extra || []).forEach(r => { const a = xsAmt(r); xs[r.work === 'rest' ? 'rest' : r.work === 'styling' ? 'styling' : 'event'] += a; }); t.xs = xs.rest + xs.event + xs.styling; t.cR += xs.rest; t.cE += xs.event; t.cS += xs.styling; t.gross += t.xs; t.pay += t.xs;
   const norate = [];
   cur.lines.forEach(l => { const x = applyDays(l.inputs), miss = [['rest', 'rateRest', 'restaurant'], ['prep', 'ratePrep', 'prep'], ['sty', 'rateSty', 'styling']].filter(([a, r]) => sum(x[a]) > 0 && !(+x[r] > 0)).map(([a, r, n]) => sum(x[a]) + ' ' + n + ' day(s)'); if (sum(x.ev) > 0 && !(evRate(x) > 0)) miss.push(sum(x.ev) + ' event day(s)'); if (miss.length) norate.push(esc(l.empName) + ': ' + miss.join(', ')); });
   const warn = norate.length ? `<div class="warn" style="margin:8px 0"><b>Days with no rate, so they pay nothing yet:</b> ${norate.join('; ')}. Set the rate on the Employees tab, then press <b>Update rates</b>.</div>` : '';
@@ -1857,19 +1859,67 @@ function renderWeekSummary() {
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;color:#0f172a">${card('Restaurant', t.cR, t.rd + ' day(s) plus restaurant overtime', '#e7f6ec')}${card('Events (prep and event)', t.cE, (t.pd + t.ed) + ' day(s) plus event overtime', '#efe9fb')}${card('Styling (paid from the styling costing)', t.cS, t.sd + ' day(s)', '#fce7f3')}</div>
     <div style="overflow:auto;color:#0f172a"><table class="t" style="max-width:520px">
       ${row('Restaurant days (' + t.rd + ')', P(t.rest))}${row('Event prep days (' + t.pd + ')', P(t.prep))}${row('Event days (' + t.ed + ', at 1.5 times)', P(t.ev))}${row('Styling days (' + t.sd + ')', P(t.sty))}
-      ${row('Overtime' + (otAll ? ' (restaurant ' + P(t.otR) + ', events ' + P(t.otE) + ', styling ' + P(t.otS) + ')' : ''), P(otAll))}${row('Performance bonus', P(t.bonus))}
+      ${row('Overtime' + (otAll ? ' (restaurant ' + P(t.otR) + ', events ' + P(t.otE) + ', styling ' + P(t.otS) + ')' : ''), P(otAll))}${row('Performance bonus', P(t.bonus))}${t.xs ? row('Extra staff (' + (cur.extra || []).filter(r => xsAmt(r) > 0).length + ' entries)', P(t.xs)) : ''}
       ${row('Gross salaries', P(t.gross), true)}${row('Less deductions this week', '-' + P(t.ded))}${row('Less balance from last week', '-' + P(t.prev))}${row('Cash to hand out', P(t.pay), true)}
     </table></div></details>`;
+}
+// ---------------------------------------------------------------- extra staff (on-call people for an event, paid by the day, no deductions)
+const XS_WORK = { event: 'Event', prep: 'Event prep', styling: 'Styling', rest: 'Restaurant' };
+function xsAmt(r) { return r2((+r.days || 0) * (+r.rate || 0) + (+r.allow || 0)); }
+function xsTotal() { return r2((cur && cur.extra || []).reduce((a, r) => a + xsAmt(r), 0)); }
+function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, event: String(r.event || '').trim().slice(0, 80), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
+function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return; r[f] = f === 'paid' ? !!v : (f === 'days' || f === 'rate' || f === 'allow') ? Math.max(0, +v || 0) : v; dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event') recalcTotals(); }
+function xsAdd(n) {
+  if (!cur || cur.status === 'Finalized') return; cur.extra = cur.extra || [];
+  const last = cur.extra[cur.extra.length - 1] || {}; n = n || 1;
+  if (n > 1) {
+    const ev = (prompt('Event name for these ' + n + ' people (for example: Santos wedding)', last.event || '') || '').trim();
+    const rate = +(prompt('Pay per day for each person (₱)', last.rate || '') || 0);
+    for (let k = 0; k < n; k++) cur.extra.push({ name: '', date: last.date || cur.start, event: ev, work: last.work || 'event', days: 1, rate: rate, allow: 0, paid: false });
+  } else cur.extra.push({ name: '', date: last.date || cur.start, event: last.event || '', work: last.work || 'event', days: 1, rate: last.rate || 0, allow: 0, paid: false });
+  dirty = true; stashDraft(); recalcTotals(); setTimeout(() => { const el = document.getElementById('xs-name-' + (cur.extra.length - n)); if (el) el.focus(); }, 30);
+}
+function xsAddMany() { const n = Math.floor(+(prompt('How many extra people?', '8') || 0)); if (n >= 1 && n <= 60) xsAdd(n); }
+function xsDel(k) { if (!cur || cur.status === 'Finalized') return; const r = cur.extra[k]; if ((r.name || xsAmt(r)) && !confirm('Remove ' + (r.name || 'this row') + '?')) return; cur.extra.splice(k, 1); dirty = true; stashDraft(); recalcTotals(); }
+function renderExtra() {
+  const box = $('xs-box'); if (!box || !cur) return; const fin = cur.status === 'Finalized', L = cur.extra || [];
+  if (fin && !L.length) { box.innerHTML = ''; return; }
+  const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k)), dis = fin ? 'disabled' : '';
+  const inp = 'style="width:100%;padding:5px 6px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px"';
+  const rows = L.map((r, k) => `<tr>
+    <td><input id="xs-name-${k}" ${inp} ${dis} value="${esc(r.name || '')}" placeholder="Full name" oninput="xsEdit(${k},'name',this.value)"></td>
+    <td><select ${inp} ${dis} onchange="xsEdit(${k},'date',this.value)">${days.map(d => `<option value="${d}" ${d === r.date ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select></td>
+    <td><input ${inp} ${dis} value="${esc(r.event || '')}" placeholder="Event" oninput="xsEdit(${k},'event',this.value)"></td>
+    <td><select ${inp} ${dis} onchange="xsEdit(${k},'work',this.value)">${Object.keys(XS_WORK).map(w => `<option value="${w}" ${w === (r.work || 'event') ? 'selected' : ''}>${XS_WORK[w]}</option>`).join('')}</select></td>
+    <td><input type="number" min="0" step="0.5" ${inp} ${dis} value="${r.days || ''}" oninput="xsEdit(${k},'days',this.value)"></td>
+    <td><input type="number" min="0" step="any" ${inp} ${dis} value="${r.rate || ''}" oninput="xsEdit(${k},'rate',this.value)"></td>
+    <td><input type="number" min="0" step="any" ${inp} ${dis} value="${r.allow || ''}" placeholder="0" oninput="xsEdit(${k},'allow',this.value)"></td>
+    <td class="num" id="xs-amt-${k}" style="font-weight:700">${P(xsAmt(r))}</td>
+    <td style="text-align:center"><input type="checkbox" ${r.paid ? 'checked' : ''} ${dis} onchange="xsEdit(${k},'paid',this.checked)"></td>
+    <td>${fin ? '' : `<button class="btn" style="padding:2px 8px" title="Remove" onclick="xsDel(${k})">✕</button>`}</td></tr>`).join('');
+  box.innerHTML = `<div class="card" style="margin-top:10px" data-testid="xs-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div><b>Extra staff this week</b> <span class="note">On-call people for an event, paid by the day. No deductions, not on the Employees list.</span></div>
+      ${fin ? '' : '<div style="display:flex;gap:6px"><button class="btn" onclick="xsAdd(1)">+ Add a person</button><button class="btn" onclick="xsAddMany()">+ Add several</button></div>'}</div>
+    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:860px"><thead><tr><th style="width:20%">Name</th><th>Day</th><th style="width:18%">Event</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
+      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="7">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
+}
+function xsPrint() {
+  const L = (cur.extra || []).filter(r => xsAmt(r) > 0 || r.name); if (!L.length) return '';
+  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Name</th><th>Day</th><th>Event</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
+    ${L.map(r => `<tr><td>${esc(r.name || '')}</td><td>${esc(r.date || '')}</td><td>${esc(r.event || '')}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="7">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>`;
 }
 function recalcTotals() {
   let t = { gross: 0, ded: 0, net: 0, def: 0, adj: 0, pay: 0, bal: 0, rest: 0, prep: 0, ev: 0, sty: 0, ot: 0 };
   cur.lines.forEach(l => { const c = calc(l.inputs); t.gross += c.gross; t.ded += c.dedSub; t.net += c.net; t.def += c.deferral; t.adj += c.adjusted; t.pay += c.toPay; t.bal += c.balanceOut; t.rest += c.restSal; t.prep += c.prepSal; t.ev += c.evSal; t.sty += c.stySal; t.ot += c.ot; });
+  const xsT = xsTotal(); t.gross += xsT; t.pay += xsT;   // extra staff: paid in full, no deductions
+  renderExtra();
   const f = n => r2(n).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const dg = GRID_CMP ? '<td></td>' : '<td colspan="7"></td><td></td>';
   const row = $('tot-row'); if (row) row.innerHTML = `<td class="nm">TOTAL</td>${GROUPS.filter(grpOn).map(g => dg + `<td class="num">${f(t[g.k])}</td>`).join('')}${GRID_CMP ? '<td></td><td></td>' : '<td colspan="8"></td>'}<td class="num">${f(t.ot)}</td><td></td><td class="num">${f(t.gross)}</td><td colspan="13"></td><td class="num">${f(t.ded)}</td><td></td><td class="num">${f(t.net)}</td><td class="num">${f(t.def)}</td><td class="num">${f(t.adj)}</td><td></td>`;
   renderWeekSummary();
   const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).length;
-  $('pay-kpi').innerHTML = `<div><b>${P(t.gross)}</b><span>Gross salaries (subtotal)</span></div><div><b>${P(t.ded)}</b><span>Deductions this week</span></div><div><b>${P(t.pay)}</b><span>Cash to hand out</span></div><div><b>${P(t.bal)}</b><span>Balances carried to next week</span></div>` + (neg ? `<div style="background:#fde8ea"><b>${neg}</b><span>employee(s) with negative pay (balance carries over)</span></div>` : '');
+  $('pay-kpi').innerHTML = `<div><b>${P(t.gross)}</b><span>Gross salaries (subtotal)${xsT ? ', with ' + P(xsT) + ' for extra staff' : ''}</span></div><div><b>${P(t.ded)}</b><span>Deductions this week</span></div><div><b>${P(t.pay)}</b><span>Cash to hand out</span></div><div><b>${P(t.bal)}</b><span>Balances carried to next week</span></div>` + (neg ? `<div style="background:#fde8ea"><b>${neg}</b><span>employee(s) with negative pay (balance carries over)</span></div>` : '');
 }
 
 // ============================================================ saved on this device first, sent to the sheet in the background
@@ -1940,7 +1990,7 @@ async function saveRun(quiet) {
   if (!cur) return false;
   cur.notes = $('run-notes').value; if (!cur.id) cur.id = 'PAY-' + cur.start.replace(/-/g, '');
   const snap = JSON.parse(JSON.stringify(cur));
-  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines }, snap);
+  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines, extra: xsClean() }, snap);
   dirty = false; clearDraft(); if (!runs.some(r => r.id === cur.id)) { runs.unshift({ id: cur.id, start: cur.start, end: cur.end, status: 'Draft' }); }
   fillRunSel(); renderRun(); if (!quiet) await settle('Saving the week…'); return true;
 }
@@ -1950,6 +2000,7 @@ async function finalizeRun() {
   if (!cur) return;
   { const miss = cur.lines.map((l, i) => ({ l, i, m: missingTimes(l.inputs) })).filter(z => z.m.length);
     if (miss.length) { toast('Time in and Time out are missing for: ' + miss.slice(0, 4).map(z => z.l.empName + ' (' + z.m.map(j => dow(addDays(cur.start, j))).join(', ') + ')').join('; ') + (miss.length > 4 ? ' and ' + (miss.length - 4) + ' more' : '') + '. Fill them in, or mark the day off or absent in the Schedule.', true); openTimes(miss[0].i); return; }
+    { const nn = (cur.extra || []).filter(r => xsAmt(r) > 0 && !String(r.name || '').trim()).length; if (nn) { toast(nn + ' extra staff ' + (nn === 1 ? 'row has' : 'rows have') + ' pay but no name. Type the names first, so each person can sign.', true); return; } }
     const pi = cur.lines.findIndex(l => otPending(l.inputs).length); if (pi >= 0) { toast('Overtime needs the admin\'s approval first: ' + cur.lines[pi].empName + '.', true); openOtApproval(pi); return; } }
   busy(true, 'Checking that everything is saved on the sheet…', true); let synced; try { synced = await syncNow(); } finally { busy(false, '', true); } if (!synced) return;
   const neg = cur.lines.filter(l => calc(l.inputs).adjusted < 0).map(l => l.empName);
@@ -2042,7 +2093,7 @@ function printSheet() {
   const T = cur.lines.map(l => calc(l.inputs)); const tot = k => T.reduce((a, c) => a + c[k], 0);
   $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant: Payroll</h3><p style="margin:2px 0 8px">${esc(fmtRange(cur.start, cur.end))} · ${esc(cur.status)}${approvedLine() ? ' · ' + esc(approvedLine()) : ''}</p>
     <table class="pt"><thead><tr><th>Employee</th><th>Rest. days</th><th>Prep days</th><th>Event days</th><th>Styling days</th><th>OT hrs</th><th>Gross</th><th>Cash adv.</th><th>Charge</th><th>Late / under</th><th>SSS</th><th>Pag-IBIG</th><th>PhilHealth</th><th>Loan</th><th>Prev. bal.</th><th>Net</th><th>Deferral</th><th>To pay</th><th>Signature</th></tr></thead><tbody>${rows}
-    <tr style="font-weight:700"><td>TOTAL</td><td></td><td></td><td></td><td></td><td></td><td>${P(tot('gross'))}</td><td colspan="7"></td><td></td><td>${P(tot('net'))}</td><td>${P(tot('deferral'))}</td><td>${P(tot('toPay'))}</td><td></td></tr></tbody></table></div>`;
+    <tr style="font-weight:700"><td>TOTAL</td><td></td><td></td><td></td><td></td><td></td><td>${P(tot('gross'))}</td><td colspan="7"></td><td></td><td>${P(tot('net'))}</td><td>${P(tot('deferral'))}</td><td>${P(tot('toPay'))}</td><td></td></tr></tbody></table>${xsPrint()}</div>`;
   window.print();
 }
 // One payslip as plain rows: [text, amount, bold]. Used by the A4 print and by the 80 mm receipt print, so both always show the same figures.
