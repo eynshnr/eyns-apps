@@ -2007,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-169</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-170</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4214,8 +4214,15 @@ const eynsPush = (() => {
       if (!local) local = hadAppDataAtLoad ? 'E0' : null;
       if (local === null || local === serverEpoch) { try { localStorage.setItem(EPOCH_KEY, serverEpoch); } catch (e) {} return; }
       _wiping = true;
-      try { [STORAGE_KEY, OUTBOX_KEY, FAILED_KEY, 'eyns_pos_last_saved'].forEach(k => localStorage.removeItem(k)); localStorage.setItem(EPOCH_KEY, serverEpoch); } catch (e) {}
-      alert('The owner started fresh. This device has cleared its saved copy and will reload from the sheet.');
+      // Keep anything made AFTER the reset (a device that was offline during it may already have real sales); drop what was made before.
+      const epMs = Number(String(serverEpoch).slice(1)) || 0; let kept = 0;
+      try {
+        const after = epMs ? readOutbox().filter(x => (Date.parse(x.ts) || 0) > epMs) : [];
+        kept = after.length;
+        [STORAGE_KEY, OUTBOX_KEY, FAILED_KEY, 'eyns_pos_last_saved'].forEach(k => localStorage.removeItem(k)); localStorage.setItem(EPOCH_KEY, serverEpoch);
+        if (after.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(after));
+      } catch (e) {}
+      alert('The owner started fresh. This device has cleared its saved copy and will reload from the sheet.' + (kept ? ` ${kept} change${kept === 1 ? '' : 's'} made after the reset ${kept === 1 ? 'is' : 'are'} kept and will be sent.` : ''));
       location.reload();
     }
     function applyControl(c) {
@@ -4371,7 +4378,7 @@ const eynsPush = (() => {
           <div class="flex flex-wrap items-baseline justify-between gap-2"><p class="font-extrabold text-slate-900">${escHtml(x.kind)} ${escHtml(x.no)}${x.who ? ' · ' + escHtml(x.who) : ''}</p>${x.amt ? `<p class="font-mono font-extrabold">${formatPHP(x.amt)}</p>` : ''}</div>
           <p class="text-[11px] text-slate-600">${escHtml(x.date)}${x.time ? ' ' + escHtml(x.time) : ''}${x.items ? ' · ' + escHtml(x.items) : ''}</p>
           <p class="mt-1 text-[11px] text-rose-800"><b>Why:</b> ${escHtml(String(f.error || 'Refused by the sheet'))}</p>
-          <p class="mt-1 text-[11px] text-slate-700"><b>What to do:</b> ${clash ? 'Another device already saved a different record under this number, so this one never reached the sheet. Ring this sale up again on the POS (it gets a new number), take no extra money, and write the new number on the customer\'s slip. Then remove it from this list.' : 'Fix what the reason says, then enter it again on the POS and remove it from this list.'}</p>
+          <p class="mt-1 text-[11px] text-slate-700"><b>What to do:</b> ${/started fresh/i.test(String(f.error || '')) ? 'This was made before the owner pressed Start fresh, so it was trial data. If it was a real sale, ring it up again. Then remove it from this list.' : clash ? 'Another device already saved a different record under this number, so this one never reached the sheet. Ring this sale up again on the POS (it gets a new number), take no extra money, and write the new number on the customer\'s slip. Then remove it from this list.' : 'Fix what the reason says, then enter it again on the POS and remove it from this list.'}</p>
           <div class="mt-2 flex flex-wrap gap-1.5">
             <button type="button" onclick="failedCopy(${i})" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold">Copy details</button>
             ${own ? `<button type="button" onclick="failedRemove(${i})" class="px-2.5 py-1.5 rounded-lg bg-rose-700 text-white font-bold">Done, remove from this list</button>` : '<span class="text-[10px] text-slate-500 self-center">Only the owner or manager can remove it from this list.</span>'}
@@ -9485,6 +9492,7 @@ const eynsPush = (() => {
     function addReservationDeposit(resId) {
       if (!requireTill()) return;
       const rec = rsvFind(resId); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
+      if (evrDoc(rec)) { showToast(`This room is part of event ${evrDoc(rec)}. Take event money on the Events board, not as a room deposit.`, 'warning'); return; }
       const a = parseFloat(window.prompt(`Deposit received from ${rec.name} (Room ${rec.roomNumber}). Amount in pesos:`) || '');
       if (!(a > 0)) return;
       const pm = askPayMethod('Paid by?', rec.depositMethod === 'GCash' ? 'GCash' : 'Cash', false); if (!pm) return;
@@ -9687,8 +9695,8 @@ const eynsPush = (() => {
           <td class="py-2 text-right whitespace-nowrap space-x-1">
             ${r.status === 'Tentative' ? `<button onclick="confirmReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">Confirm</button>` : ''}
             <button onclick="checkInReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Check in</button>
-            <button onclick="editReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold">Edit</button>
-            <button onclick="addReservationDeposit('${id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold">+ Deposit</button>
+            ${evrDoc(r) ? `<span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold text-[10px]" title="Change the dates or room in the Events Builder">In event ${escHtml(evrDoc(r))}</span>` : `<button onclick="editReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold">Edit</button>
+            <button onclick="addReservationDeposit('${id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold">+ Deposit</button>`}
             ${d < 0 ? `<button onclick="cancelReservation('${id}','No-show')" class="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">No-show</button>` : ''}
             <button onclick="cancelReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800 font-bold">Cancel</button>
           </td></tr>`;
@@ -9719,6 +9727,7 @@ const eynsPush = (() => {
     }
     function editReservation(resId) {
       const rec = rsvFind(resId); if (!rec) return;
+      if (evrDoc(rec)) { showToast(`This room is held by event ${evrDoc(rec)}. Change its dates or room in the Events Builder.`, 'warning'); return; }
       const room = appState.rooms.find(r => r.number === rec.roomNumber); if (!room) return;
       openCheckInModal(room, rec, rec.checkInDate);
     }

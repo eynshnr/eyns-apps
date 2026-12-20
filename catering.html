@@ -4715,9 +4715,13 @@
               if (!local) localStorage.setItem(EK, d.control.epoch);
               else if (local !== d.control.epoch) {
                 localStorage.setItem(EK, d.control.epoch);
-                localStorage.removeItem(STORAGE_KEYS.SAVED_QUOTES); localStorage.removeItem(STORAGE_KEYS.ACTIVE_DRAFT);
-                window.alert('The owner started fresh. This device cleared its saved quotes and will reload.');
-                window.location.reload(); return;
+                // Quotations live in the shared Quotes_Log, which "Start fresh" leaves alone unless the owner ticked "clear quotes".
+                // Only then does this device drop its own copies; otherwise they stay (they are real quotations).
+                if (d.control.quotesResetEpoch && d.control.quotesResetEpoch === d.control.epoch) {
+                  localStorage.removeItem(STORAGE_KEYS.SAVED_QUOTES); localStorage.removeItem(STORAGE_KEYS.ACTIVE_DRAFT);
+                  window.alert('The owner started fresh and cleared the quotations. This device cleared its saved quotes and will reload.');
+                  window.location.reload(); return;
+                }
               }
             } catch (e) {}
           }
