@@ -1993,7 +1993,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-164</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-165</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4510,7 +4510,7 @@ const eynsPush = (() => {
         document.getElementById('pm-title').textContent = o.title || 'How was it paid?';
         document.getElementById('pm-text').textContent = o.text || '';
         sel.value = 'Cash'; ref.value = ''; msg.className = 'hidden'; msg.textContent = '';
-        const amtWrap = document.getElementById('pm-amt-wrap'), amtIn = document.getElementById('pm-amt'); amtWrap.classList.toggle('hidden', !o.askAmount); amtIn.value = '';
+        const amtWrap = document.getElementById('pm-amt-wrap'), amtIn = document.getElementById('pm-amt'); amtWrap.classList.toggle('hidden', !o.askAmount); amtIn.value = o.askAmount && o.askAmount.def ? o.askAmount.def : '';
         const sync = () => { const c = sel.value !== 'Cash'; document.getElementById('pm-ref-wrap').classList.toggle('hidden', !c); document.getElementById('pm-ref-lbl').textContent = sel.value === 'Check' ? 'Check number and bank' : 'Bank and reference number'; };
         sel.onchange = sync; sync();
         m.classList.remove('hidden'); setTimeout(() => sel.focus(), 60);
@@ -8300,6 +8300,22 @@ const eynsPush = (() => {
     function csTick(id, on) { if (on) csSel.add(id); else csSel.delete(id); csRender(true); }
     function csTickAll(on) { csList().shown.forEach(t => { if (on) csSel.add(t.id); else csSel.delete(t.id); }); csRender(); }
     function csClear() { csSel = new Set(); csRender(); }
+    // Payment coming in today for the slips ticked in the client's window. The amount can be the full total or part of it (applied to the oldest ticked slip first).
+    function csPay(ids) {
+      if (!requireTill()) return;
+      const txs = (ids || []).map(id => findTx(id)).filter(t => t && !t.voided && t.paymentMethod === 'Charge / A/R' && arRemaining(t) > 0.004);
+      if (!txs.length) { showToast('Nothing unpaid among the ticked slips.', 'warning'); return; }
+      const onSi = txs.filter(t => siActiveFor(t.id)), sis = Array.from(new Set(onSi.map(t => siActiveFor(t.id).id)));
+      if (onSi.length) {
+        if (onSi.length === txs.length && sis.length === 1) { openSiPay(sis[0]); return; }   // every ticked slip is on one invoice: pay the invoice
+        showToast(`${onSi.length} of the ticked slips ${onSi.length === 1 ? 'is' : 'are'} on Service Invoice ${sis.join(', ')}. Pay ${onSi.length === 1 ? 'it' : 'those'} with Receive payment on the invoice, and tick only the others here.`, 'warning'); return;
+      }
+      const total = r2(txs.reduce((x, t) => x + arRemaining(t), 0));
+      settleArCharges(selectedClientAccountName, txs, null, { onAccount: true, def: total, after: () => { try { csClear(); } catch (e) {} },
+        title: `Payment for ${txs.length} slip${txs.length === 1 ? '' : 's'}: ${selectedClientAccountName}`,
+        text: `${txs.map(t => osOfTx(t)).join(', ')}. Open on these: ${formatPHP(total)}. Type what the client paid today. Part of it goes to the oldest of these first.` });
+    }
+    function osOfTx(t) { return String(t.osNumber || t.docNo || t.id); }
     function csRender(keepBar) {
       if (!selectedClientAccountName) return;
       const { all, shown } = csList(); const tbody = document.getElementById('ca-stmt-tbody');
@@ -8335,6 +8351,7 @@ const eynsPush = (() => {
       const tot = tk.reduce((a, t) => a + (Number(t.netAmount) || 0), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
       sb.classList.remove('hidden');
       sb.innerHTML = `<span class="font-bold text-sky-900">${tk.length} slip(s) ticked · ${formatPHP(tot)}${owed < tot - 0.004 ? ` · still owed ${formatPHP(owed)}` : ''}</span>
+        <button type="button" onclick="csPay(csIds())" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment for these</button>
         <button type="button" onclick="printConsolidatedClientSOA(csIds())" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-print mr-1"></i>Print SOA of these</button>
         <button type="button" onclick="openSiIssue(csIds())" class="px-2.5 py-1.5 rounded-lg bg-sky-800 text-white font-bold"><i class="fa-solid fa-file-signature mr-1"></i>Service Invoice for these</button>
         <button type="button" onclick="openBillingModal('', csIds())" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-emerald-950 font-bold"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Prepare billing for these</button>
@@ -8731,7 +8748,7 @@ const eynsPush = (() => {
       unpaidTxs = unpaidTxs.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
       const fullBalance = r2(unpaidTxs.reduce((s, t) => s + arRemaining(t), 0));
       const pm = await askArPayMethod(opts.onAccount
-        ? { title: `Payment on account: ${clientName}`, text: `Open balance ${formatPHP(fullBalance)} on ${unpaidTxs.length} charge(s). Type what the client paid today. It goes to the oldest charges first.`, askAmount: { max: fullBalance } }
+        ? { title: opts.title || `Payment on account: ${clientName}`, text: opts.text || `Open balance ${formatPHP(fullBalance)} on ${unpaidTxs.length} charge(s). Type what the client paid today. It goes to the oldest charges first.`, askAmount: { max: fullBalance, def: opts.def } }
         : { title: `Payment from ${clientName}`, text: `${formatPHP(fullBalance)} covering ${unpaidTxs.length} unpaid invoice(s)/slip(s), received today.` }); if (!pm) return;
       const openBalance = opts.onAccount ? r2(Math.min(pm.amount, fullBalance)) : fullBalance;   // what is being paid now
       // who gets how much, oldest first
@@ -8795,7 +8812,8 @@ const eynsPush = (() => {
       inspectClientStatement(clientName);
       renderSalesSummary();
       openOrderSlipReceipt(colRecord);
-      showToast(opts.onAccount ? `${formatPHP(openBalance)} received from ${clientName}. Still open: ${formatPHP(r2(fullBalance - openBalance))}.` : `${billing ? billing.id + ': ' : 'Consolidated A/R of '}${formatPHP(openBalance)} settled for ${clientName}!`);
+      if (opts.after) opts.after();
+      showToast(opts.onAccount ? `${formatPHP(openBalance)} received from ${clientName}. Still open on ${opts.title ? 'these slips' : 'the account'}: ${formatPHP(r2(fullBalance - openBalance))}.` : `${billing ? billing.id + ': ' : 'Consolidated A/R of '}${formatPHP(openBalance)} settled for ${clientName}!`);
     }
     function arRemainingAfter(t) { return Math.max(0, receivedNow(t) - (Number(t.arPaid) || 0)); }
     // "Sulong": the client pays in rounds, in amounts that do not match any bill, and clears the balance later (for example by year end).
