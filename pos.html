@@ -1998,7 +1998,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-166</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-167</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2305,8 +2305,8 @@
     </div>
   </div>
 
-  <div id="client-accounts-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200 flex flex-col max-h-[92vh]">
+  <div id="client-accounts-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-2 sm:p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-[1500px] w-full overflow-hidden border border-stone-200 flex flex-col h-[96vh]">
       <div class="bg-emerald-950 text-white px-5 py-4 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
           <i class="fa-solid fa-building-user text-amber-400 text-lg"></i>
@@ -2397,7 +2397,7 @@
               <div class="dd-panel">
                 <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Pay everything open<small id="ca-pay-all-sub">The whole open balance</small></button>
                 <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Payment on account (sulong)<small>Any amount. It goes to the oldest bills first.</small></button>
-                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">To pay only some bills, tick them in the list below.</p>
+                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">To pay only some bills (or just one), tick them in the list below.</p>
               </div>
             </details>
             <button type="button" onclick="openSiIssue()" class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i> Service Invoice</button>
@@ -2410,6 +2410,7 @@
               </div>
             </details>
           </div>
+          <div id="cs-persons" class="hidden"></div>
           <div id="cs-bar" class="hidden space-y-1.5"></div>
           <div id="cs-selbar" class="hidden sticky top-0 z-20 rounded-xl bg-sky-50 border border-sky-200 p-2.5 flex flex-wrap items-center gap-2 text-xs shadow-sm"></div>
           <div class="overflow-x-auto bg-white rounded-xl border border-stone-200">
@@ -2569,8 +2570,8 @@
   </div>
 
   <!-- Events board: events confirmed in the Events Builder (read-only here) -->
-  <div id="evb-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200">
+  <div id="evb-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-2 sm:p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-[1500px] w-full overflow-hidden border border-stone-200 flex flex-col h-[96vh]">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
         <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
           <p class="text-[11px] text-emerald-300">Confirmed events from the Events Builder. Take the reservation fee here and bill the event with Pull up. To change an event, open it in the Events Builder.</p></div>
@@ -2579,7 +2580,7 @@
           <button type="button" data-close onclick="closeModal('evb-modal')" class="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
         </div>
       </div>
-      <div class="p-4 space-y-3 text-xs">
+      <div class="p-4 space-y-3 text-xs flex-1 min-h-0 flex flex-col">
         <div class="flex flex-wrap items-center gap-2">
           <span class="inline-flex rounded-lg overflow-hidden border border-stone-300 font-bold">
             <button type="button" id="evb-m-list" onclick="evbMode('list')" class="px-3 py-2">List</button><button type="button" id="evb-m-cal" onclick="evbMode('cal')" class="px-3 py-2 border-l border-stone-300">Calendar</button>
@@ -2588,7 +2589,7 @@
           <input type="search" id="evb-q" oninput="renderEventsBoard()" placeholder="Search client, occasion, venue, quote no." class="flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-stone-300" />
         </div>
         <div id="evb-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
-        <div id="evb-body"></div>
+        <div id="evb-body" class="flex-1 min-h-0 flex flex-col"></div>
       </div>
     </div>
   </div>
@@ -8271,10 +8272,10 @@ const eynsPush = (() => {
       const sel = (id, label, val, opts) => `<label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">${label}</span><select id="${P}-${id}" onchange="${FN}()" class="${cls} max-w-[11rem]">${opts}</select></label>`;
       const opt = (v, t, cur) => `<option value="${escHtml(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${escHtml(t)}</option>`;
       if (P === 'cs') {   // the client window: a find box, the other filters folded away
-        const nOn = [F.person, F.dept, F.from, F.to].filter(Boolean).length + (F.sort && F.sort !== 'date-desc' ? 1 : 0);
+        const nOn = [F.from, F.to].filter(Boolean).length + (F.sort && F.sort !== 'date-desc' ? 1 : 0) + (F.status && F.status !== 'all' ? 1 : 0);   // point person and department show on the chips above
         return `<div class="flex flex-wrap items-start gap-2 text-xs">
           <input id="cs-q" type="search" value="${escHtml(F.q)}" oninput="${FN}()" placeholder="Find an OS no., item or SOA…" class="${cls} flex-1 min-w-[12rem]" />
-          <details class="dd dd-right" ${nOn ? 'open' : ''}><summary class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white font-bold text-slate-700"><i class="fa-solid fa-sliders mr-1"></i>Filters${nOn ? ' (' + nOn + ')' : ''}</summary>
+          <details class="dd dd-right"><summary class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white font-bold text-slate-700"><i class="fa-solid fa-sliders mr-1"></i>Filters${nOn ? ' (' + nOn + ')' : ''}</summary>
             <div class="dd-panel" style="min-width:20rem"><div class="flex flex-wrap items-end gap-1.5 p-1.5">
               ${sel('person', 'Point person', F.person, opt('', 'All point persons', F.person) + people.map(n => opt(n, n, F.person)).join('') + opt(slipNone, 'No point person yet', F.person))}
               ${sel('dept', 'Department', F.dept, opt('', 'All departments', F.dept) + depts.map(n => opt(n, n, F.dept)).join('') + opt(slipNone, 'No department yet', F.dept))}
@@ -8301,7 +8302,7 @@ const eynsPush = (() => {
       const key = String(clientName || '').toLowerCase().trim();
       if (key !== csClientKey) { csClientKey = key; csF = { person: '', dept: '', q: '', status: 'all', from: '', to: '', sort: 'date-desc' }; csSel = new Set(); }
       const bar = document.getElementById('cs-bar');
-      if (!stats.txs.length) { bar.classList.add('hidden'); bar.innerHTML = ''; document.getElementById('cs-people').classList.add('hidden'); document.getElementById('cs-selbar').classList.add('hidden'); document.getElementById('ca-stmt-tbody').innerHTML = `<tr><td colspan="6" class="py-5 text-center text-slate-400">No A/R charges recorded under "${escHtml(clientName)}" yet.</td></tr>`; return; }
+      if (!stats.txs.length) { bar.classList.add('hidden'); bar.innerHTML = ''; { const cp = document.getElementById('cs-persons'); if (cp) { cp.classList.add('hidden'); cp.innerHTML = ''; } } document.getElementById('cs-people').classList.add('hidden'); document.getElementById('cs-selbar').classList.add('hidden'); document.getElementById('ca-stmt-tbody').innerHTML = `<tr><td colspan="6" class="py-5 text-center text-slate-400">No A/R charges recorded under "${escHtml(clientName)}" yet.</td></tr>`; return; }
       const stSel = `<label class="block"><span class="block text-[10px] font-bold text-slate-500 mb-0.5">Show</span><select id="cs-status" onchange="csChanged()" class="px-2 py-1.5 rounded-lg border border-stone-300 bg-white"><option value="all" ${csF.status === 'all' ? 'selected' : ''}>All slips</option><option value="open" ${csF.status === 'open' ? 'selected' : ''}>Unpaid only</option><option value="paid" ${csF.status === 'paid' ? 'selected' : ''}>Paid only</option></select></label>`;
       bar.classList.remove('hidden'); bar.innerHTML = slipBarHtml('cs', csF, stats.txs, 'csChanged', stSel) + '<p id="cs-count" class="text-[10px] text-slate-500"></p>';
       csPeopleRender(clientName, stats);
@@ -8339,6 +8340,7 @@ const eynsPush = (() => {
       if (!selectedClientAccountName) return;
       const { all, shown } = csList(); const tbody = document.getElementById('ca-stmt-tbody');
       const allIds = new Set(all.map(t => t.id)); csSel = new Set([...csSel].filter(id => allIds.has(id)));
+      try { csPersonsRender(); } catch (e) {}
       tbody.innerHTML = shown.length ? shown.map(t => {
         const itemsText = (t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail, q = String(t.id).replace(/'/g, "\\'");
         const si = (t.laterSi && t.laterSi.number) || t.siNumber;
@@ -8352,7 +8354,7 @@ const eynsPush = (() => {
             <td class="py-2 px-2.5 text-center">
               ${
                 arRemaining(t) > 0.004
-                  ? `${chargeBadgeHtml(t)}${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<div class="inline-flex items-center gap-1"><button type="button" onclick="collectArAccount('${t.id}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[10px]">Pay</button><button type="button" title="Print the SOA of this bill" onclick="${evtOfTx(t) ? `printEventSOA('${String(evtOfTx(t).id).replace(/'/g, "\\'")}')` : `printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')`}" class="px-1.5 py-1 rounded-lg text-slate-500 hover:bg-stone-100 text-[11px]"><i class="fa-solid fa-print"></i></button></div>`
+                  ? `${chargeBadgeHtml(t)}${(Number(t.arPaid) || 0) > 0 ? `<span class="block text-[10px] text-slate-500 mb-0.5">Paid ${formatPHP(t.arPaid)} • Left ${formatPHP(arRemaining(t))}</span>` : ''}<div class="inline-flex items-center gap-1"><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">${(Number(t.arPaid) || 0) > 0 ? 'Part paid' : 'Unpaid'}</span><button type="button" title="Print the SOA of this bill" onclick="${evtOfTx(t) ? `printEventSOA('${String(evtOfTx(t).id).replace(/'/g, "\\'")}')` : `printTransactionSOA('${String(t.id).replace(/'/g, "\\'")}')`}" class="px-1.5 py-1 rounded-lg text-slate-500 hover:bg-stone-100 text-[11px]"><i class="fa-solid fa-print"></i></button></div>`
                   : arCredit(t) > 0.004
                     ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]">Overpaid ${formatPHP(arCredit(t))}</span>`
                     : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Paid</span>`
@@ -8361,7 +8363,7 @@ const eynsPush = (() => {
           </tr>
         `;
       }).join('') : `<tr><td colspan="6" class="py-5 text-center text-slate-400">No slips match. Clear the filters above to see all ${all.length}.</td></tr>`;
-      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).`;
+      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).${shown.some(t => arRemaining(t) > 0.004) ? ' Tick the bills the client is paying, then press Receive payment for these.' : ''}`;
       const ca = document.getElementById('cs-all'); if (ca) ca.checked = shown.length > 0 && shown.every(t => csSel.has(t.id));
       const sb = document.getElementById('cs-selbar'), tk = all.filter(t => csSel.has(t.id));
       if (!tk.length) { sb.classList.add('hidden'); sb.innerHTML = ''; return; }
@@ -8467,6 +8469,30 @@ const eynsPush = (() => {
         try { document.querySelectorAll('.pp-box').forEach(b => { if (PP[b.id] && PP[b.id].client === acc.name) ppRender(b.id, acc.name); }); } catch (e) {}
         inspectClientStatement(acc.name); showToast(`${g.name} removed from the list.`);
       });
+    }
+    // Each point person is a sub-account: pick one to see only their bills, their balance, their SOA and their payment.
+    function csGroupIdx() { return csGroups.findIndex(g => (g.name || slipNone) === csF.person && (g.dept || '') === (csF.dept === slipNone ? '' : csF.dept)); }
+    function csPick(i) {
+      const g = csGroups[i];
+      if (!g) { csF.person = ''; csF.dept = ''; }
+      else { csF.person = g.name || slipNone; csF.dept = g.dept || (csGroups.some(o => o !== g && o.name === g.name && o.dept) ? slipNone : ''); }
+      csSel = new Set(); csSetupBar(getClientConsolidatedSummary(selectedClientAccountName)); csRender();
+    }
+    function csPersonsRender() {
+      const box = document.getElementById('cs-persons'); if (!box) return;
+      const list = csGroups.filter(g => g.ids.length);
+      if (!list.length || (list.length === 1 && !list[0].name)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      const cur = csF.person ? csGroupIdx() : -1, P = formatPHP, total = csGroups.reduce((x, g) => x + g.owed, 0);
+      const chip = (i, label, sub, owed, on) => `<button type="button" onclick="csPick(${i})" class="shrink-0 text-left px-3 py-1.5 rounded-xl border ${on ? 'bg-emerald-900 border-emerald-900 text-white' : 'bg-white border-stone-300 text-slate-800 hover:bg-stone-50'}"><span class="block font-bold text-xs leading-tight">${label}</span><span class="block text-[10px] ${on ? 'text-emerald-200' : 'text-slate-500'}">${sub ? sub + ' · ' : ''}<b class="font-mono">${P(owed)}</b></span></button>`;
+      let html = `<div class="flex gap-1.5 overflow-x-auto pb-1">${chip(-1, 'All point persons', '', total, cur < 0 && !csF.person)}${csGroups.map((g, i) => g.ids.length ? chip(i, g.name ? escHtml(g.name) : 'No point person', escHtml(g.dept || ''), g.owed, i === cur) : '').join('')}</div>`;
+      const g = csGroups[cur];
+      if (g) html += `<div class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+          <div class="flex-1 min-w-[180px]"><p class="font-extrabold text-slate-900">${g.name ? escHtml(g.name) : 'Bills with no point person'}${g.dept ? ` <span class="font-semibold text-slate-500">· ${escHtml(g.dept)}</span>` : ''}</p><p class="text-[11px] text-slate-600">Owes <b class="font-mono text-amber-800">${P(g.owed)}</b> on ${g.open.length} open bill${g.open.length === 1 ? '' : 's'} (${g.ids.length} in all)</p></div>
+          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csPay(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment</button>
+          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csGroupSoa(${cur})" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800 ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-print mr-1"></i>Print SOA</button>
+          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="openSiIssue(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800 ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice</button>
+        </div>`;
+      box.innerHTML = html; box.classList.remove('hidden');
     }
     function csGroupSoa(i) { const g = csGroups[i]; if (g && g.open.length) printConsolidatedClientSOA(g.open.slice()); }
     function csSetupBar(stats) {
@@ -12930,7 +12956,7 @@ const eynsPush = (() => {
       sum.innerHTML = `<span>${rows.length} event${rows.length === 1 ? '' : 's'}${live.length ? ' · ' + formatPHP(tot) + ' booked' : ''}</span><span class="font-mono text-sky-800">${hold > 0 ? formatPHP(hold) + ' collected' : ''}</span>`;
       if (!rows.length) { body.innerHTML = `<p class="p-6 text-center text-slate-400 border border-stone-200 rounded-xl">${all.length ? 'No events match.' : 'No events yet. They appear here once a quotation is confirmed in the Events Builder.'}</p>`; evbBadge(); return; }
       let last = '';
-      body.innerHTML = `<div class="max-h-[52vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl">${rows.map(e => {
+      body.innerHTML = `<div class="flex-1 min-h-0 overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl">${rows.map(e => {
         const head = e.dateFrom !== last ? `<div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600 sticky top-0">${escHtml(new Date(e.dateFrom + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</div>` : '';
         last = e.dateFrom; return head + evbCard(e, act);
       }).join('')}</div>`;
