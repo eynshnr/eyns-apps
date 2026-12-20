@@ -255,7 +255,16 @@
     </div>
   </div>
   <div id="outbox-bar" class="fixed bottom-3 left-3 z-[250] flex items-center gap-2 no-print">
-    <div id="outbox-pill" class="px-3 py-1.5 rounded-full bg-emerald-700 text-white text-[11px] font-extrabold shadow-lg cursor-pointer" onclick="flushOutbox(true)"></div>
+    <div id="outbox-pill" class="px-3 py-1.5 rounded-full bg-emerald-700 text-white text-[11px] font-extrabold shadow-lg cursor-pointer" onclick="failedCount() ? openFailedList() : flushOutbox(true)"></div>
+    <div id="failed-modal" class="hidden fixed inset-0 z-[260] bg-slate-900/70 backdrop-blur-xs items-center justify-center p-4 no-print">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-stone-200 text-xs">
+        <div class="bg-rose-700 text-white px-5 py-3.5 flex items-start justify-between gap-3 rounded-t-2xl">
+          <div><h3 class="text-base font-extrabold">Not saved to the sheet</h3><p class="text-[11px] text-rose-100">The sheet refused these records, so they are only on this device. Each one says why and what to do.</p></div>
+          <button type="button" data-close onclick="closeModal('failed-modal')" class="px-3 py-2 rounded-xl bg-rose-800 hover:bg-rose-900 font-bold">Close</button>
+        </div>
+        <div id="failed-list" class="p-4 space-y-2"></div>
+      </div>
+    </div>
     <button type="button" onclick="downloadBackup()" class="px-2.5 py-1.5 rounded-full bg-stone-800 text-white text-[11px] font-bold shadow-lg" title="Save a copy of everything not yet sent, plus today's records, to a file">Backup</button>
   </div>
 
@@ -1998,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-167</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-168</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4336,12 +4345,52 @@ const eynsPush = (() => {
       let f = 0; try { f = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]').length; } catch (e) {}
       const base = 'px-3 py-1.5 rounded-full text-[11px] font-extrabold shadow-lg cursor-pointer ';
       const stale = n > 0 && Date.now() - lastSavedMs() > 5 * 60000;
-      if (f) { pill.className = base + 'bg-rose-600 text-white'; pill.textContent = `${f} sale${f > 1 ? 's' : ''} NOT saved (number clash) — tell the owner`; }
+      if (f) { pill.className = base + 'bg-rose-600 text-white'; pill.textContent = `${f} record${f > 1 ? 's' : ''} NOT saved to the sheet — tap to see${n ? ` (${n} more waiting to send)` : ''}`; }
       else if (n && flushing) { pill.className = base + 'bg-amber-500 text-emerald-950'; pill.innerHTML = `<i class="fa-solid fa-arrows-rotate fa-spin mr-1"></i>Saving ${n} change${n > 1 ? 's' : ''} to the sheet… wait before you leave this screen`; }
       else if (n) { pill.className = base + (stale ? 'bg-rose-600 text-white' : 'bg-amber-500 text-emerald-950'); pill.textContent = `${n} change${n > 1 ? 's' : ''} NOT yet saved to the sheet — tap to retry · last saved ${lastSavedLabel()}`; }
       else { pill.className = base + 'bg-emerald-700 text-white'; pill.textContent = `✓ All saved to the sheet · ${lastSavedLabel()}`; }
       pill.title = persistGranted === false ? 'Warning: the browser may clear this device\'s saved data. Use Backup regularly.' : '';
       try { renderOfflineBar(); } catch (e) {}
+    }
+    // The records the sheet refused (number clash, a rule, a role): show what each one is and why, so the owner can deal with it.
+    function failedRead() { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]') || []; } catch (e) { return []; } }
+    function failedLabel(f) {
+      const d = f.data || {}, k = f.sheet || '';
+      const no = d.id || d.txn_id || d.payment_id || d.collection_id || d.doc_number || '';
+      const amt = Number(d.netAmount != null ? d.netAmount : d.total != null ? d.total : d.amount) || 0;
+      const who = d.detail || d.customerName || d.customer_name || d.arAccount || d.account_name || d.client_name || d.clientName || d.name || '';
+      const items = Array.isArray(d.items) ? d.items.map(i => `${i.qty || 1}x ${i.name}`).join(', ') : '';
+      const kind = { POS_Transactions: 'Sale', AR_Payment: 'A/R payment', Collection: 'Event payment', Cash_Out: 'Cash out', Cash_In: 'Cash in', Client_Save: 'Client', Supplier_Save: 'Supplier' }[k] || k.replace(/_/g, ' ');
+      return { no, amt, who, items, kind, date: d.date || d.business_date || String(f.ts || f.at || '').slice(0, 10), time: d.time || '' };
+    }
+    function openFailedList() {
+      const L = failedRead(), box = document.getElementById('failed-list'); if (!box) return;
+      const own = typeof isOwnerRole === 'function' && isOwnerRole();
+      box.innerHTML = L.length ? L.map((f, i) => { const x = failedLabel(f), clash = /clash|already|used|ID_CONFLICT/i.test(String(f.error || ''));
+        return `<div class="rounded-xl border border-rose-200 bg-rose-50/50 p-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2"><p class="font-extrabold text-slate-900">${escHtml(x.kind)} ${escHtml(x.no)}${x.who ? ' · ' + escHtml(x.who) : ''}</p>${x.amt ? `<p class="font-mono font-extrabold">${formatPHP(x.amt)}</p>` : ''}</div>
+          <p class="text-[11px] text-slate-600">${escHtml(x.date)}${x.time ? ' ' + escHtml(x.time) : ''}${x.items ? ' · ' + escHtml(x.items) : ''}</p>
+          <p class="mt-1 text-[11px] text-rose-800"><b>Why:</b> ${escHtml(String(f.error || 'Refused by the sheet'))}</p>
+          <p class="mt-1 text-[11px] text-slate-700"><b>What to do:</b> ${clash ? 'Another device already saved a different record under this number, so this one never reached the sheet. Ring this sale up again on the POS (it gets a new number), take no extra money, and write the new number on the customer\'s slip. Then remove it from this list.' : 'Fix what the reason says, then enter it again on the POS and remove it from this list.'}</p>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            <button type="button" onclick="failedCopy(${i})" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold">Copy details</button>
+            ${own ? `<button type="button" onclick="failedRemove(${i})" class="px-2.5 py-1.5 rounded-lg bg-rose-700 text-white font-bold">Done, remove from this list</button>` : '<span class="text-[10px] text-slate-500 self-center">Only the owner or manager can remove it from this list.</span>'}
+          </div></div>`; }).join('') : '<p class="text-center text-slate-500 py-6">Nothing here. Every record reached the sheet.</p>';
+      openModal('failed-modal');
+    }
+    function failedCopy(i) {
+      const f = failedRead()[i]; if (!f) return; const x = failedLabel(f);
+      const txt = `${x.kind} ${x.no} ${x.who}\n${x.date} ${x.time}\n${x.items}\n${x.amt ? formatPHP(x.amt) : ''}\nWhy: ${f.error || ''}`;
+      try { navigator.clipboard.writeText(txt); showToast('Copied.'); } catch (e) { prompt('Copy this:', txt); }
+    }
+    function failedRemove(i) {
+      if (!(typeof isOwnerRole === 'function' && isOwnerRole())) { showToast('Only the owner or manager can remove it.', 'warning'); return; }
+      const L = failedRead(), f = L[i]; if (!f) return; const x = failedLabel(f);
+      showConfirmDialog('Remove from the list?', `${x.kind} ${x.no}${x.amt ? ' (' + formatPHP(x.amt) + ')' : ''} will no longer show here. Do this only after it was entered again or checked. It stays in any Backup file already downloaded.`, () => {
+        L.splice(i, 1); try { localStorage.setItem(FAILED_KEY, JSON.stringify(L)); } catch (e) {}
+        try { audit && audit('FAILED_REMOVED', x.no, { kind: x.kind, amount: x.amt, error: String(f.error || '').slice(0, 120) }); } catch (e) {}
+        updateOutboxPill(); openFailedList();
+      });
     }
     function downloadBackup() {
       const day = getTodayDateStr();
