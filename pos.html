@@ -1993,7 +1993,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-163</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-164</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3743,7 +3743,8 @@ const eynsPush = (() => {
           (payload.arPayments || []).forEach(pm => { const k = String(pm.txn_id || ''); (byTx[k] = byTx[k] || []).push(pm); });
           appState.backAr = payload.arBacklog.filter(r => r.txn_id).map(r => {
             const id = String(r.txn_id);
-            const pays = (byTx[id] || []).filter(pm => Number(pm.amount) > 0 && !/^OPEN-/.test(String(pm.payment_id))).map(pm => ({ id: String(pm.payment_id), date: formatAnyDate(pm.business_date), amount: Number(pm.amount) || 0, method: String(pm.method || ''), ref: String(pm.cr_number || '') }));
+            const revd = new Set((byTx[id] || []).filter(pm => /^REV-/.test(String(pm.payment_id))).map(pm => String(pm.payment_id).slice(4)));
+            const pays = (byTx[id] || []).filter(pm => Number(pm.amount) > 0 && !/^OPEN-/.test(String(pm.payment_id)) && !revd.has(String(pm.payment_id))).map(pm => ({ id: String(pm.payment_id), date: formatAnyDate(pm.business_date), amount: Number(pm.amount) || 0, method: String(pm.method || ''), ref: String(pm.cr_number || '') }));
             return makeBackRec({ txn_id: id, doc_no: String(r.doc_no || ''), date: formatAnyDate(r.business_date), account_name: String(r.account_name || ''), office: String(r.office || ''), contact: String(r.point_person || ''), kind: String(r.kind || ''),
               description: String(r.description || ''), items_json: String(r.items_json || ''), amount: Number(r.amount) || 0, soa_ref: String(r.soa_ref || ''), soa_date: r.soa_date ? formatAnyDate(r.soa_date) : '', entered_by: String(r.entered_by || '') }, pays, arStatusMap[id]);
           });
@@ -13712,10 +13713,22 @@ const eynsPush = (() => {
             </div>
             <span class="font-mono font-extrabold text-slate-900">${formatPHP(t.netAmount)}</span>
             ${isOwnerRole() ? `<button type="button" onclick="paEdit('${sid}')" class="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-500 text-amber-900 hover:text-white font-bold" title="Correct the date, items or amount">Edit</button>` : ''}
-            ${r > 0.004 ? `<button type="button" onclick="paOpenPay=paOpenPay==='${sid}'?'':'${sid}';paRenderList()" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Add money that was already received">+ Paid</button>` : ''}
+            ${r > 0.004 ? `<button type="button" onclick="paOpenPay=paOpenPay==='${sid}'?'':'${sid}';paRenderList()" class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-900 text-slate-700 hover:text-white font-bold" title="Add money received BEFORE today. Money received today: use Client A/R">+ Paid earlier</button>` : ''}
             ${isOwnerRole() ? `<button type="button" onclick="paRemove('${sid}')" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold" title="Remove this entry">Remove</button>` : ''}
-          </div>${form}</div>`;
+          </div>${(t.backPays || []).filter(p => /^PAY-PAST-/.test(p.id)).map(p => `<div class="mt-1 flex items-center gap-2 text-[10px] text-slate-600"><span>Paid ${escHtml(p.date)} · ${formatPHP(p.amount)} · ${escHtml(p.method)}${p.ref ? ' · ' + escHtml(p.ref) : ''}</span>${isOwnerRole() ? `<button type="button" onclick="paUndoPay('${sid}','${String(p.id).replace(/'/g, "")}')" class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold">Undo</button>` : ''}</div>`).join('')}${form}</div>`;
       }).join('');
+    }
+    /** Takes back a payment typed in through "+ Paid earlier" (for example one that was really received today). The sheet keeps a reversal row. */
+    function paUndoPay(id, pid) {
+      if (!isOwnerRole()) { showToast('Only the owner or manager can undo a payment.', 'warning'); return; }
+      const t = backList().find(x => x.id === id); if (!t) return; const p = (t.backPays || []).find(x => x.id === pid); if (!p) return;
+      showConfirmDialog('Undo this payment?', `${formatPHP(p.amount)} on ${id}, dated ${p.date}. The bill goes back to ${formatPHP(r2(arRemaining(t) + p.amount))} unpaid. If the client paid today, take the money in Client A/R next, so it shows in today's collections.`, () => {
+        if (!tapLock('pastundo', 1500)) return;
+        pushToGoogleSheets('AR_Payment_Reverse', { payment_id: pid, date: getTodayDateStr(), reason: 'Past A/R payment undone' });
+        t.backPays = t.backPays.filter(x => x.id !== pid); t.arPaid = paRound(Math.max(0, (Number(t.arPaid) || 0) - p.amount));
+        t.arStatus = t.arPaid >= t.netAmount - 0.004 ? 'Paid' : t.arPaid > 0.004 ? 'Partial' : 'Unpaid';
+        saveAppState(); paRefreshViews(); showToast(`Payment undone. ${id} now has ${formatPHP(arRemaining(t))} unpaid.`);
+      });
     }
     function paSavePay(id) {
       const t = backList().find(x => x.id === id); if (!t) return;
@@ -13723,6 +13736,10 @@ const eynsPush = (() => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showToast('Pick the date it was received.', 'warning'); return; }
       if (date < t.date) { showToast('It cannot be received before the bill date.', 'warning'); return; }
       if (date > getTodayDateStr()) { showToast('The date cannot be after today.', 'warning'); return; }
+      if (date === getTodayDateStr()) {   // money received today must land in today's collections and cash drawer, so it goes through Client A/R
+        showToast('Money received today is taken in Client A/R, so it shows in today\'s collections and cash. Opening it now.', 'warning');
+        paOpenPay = ''; closeModal('pastar-modal'); collectArAccount(id); return;
+      }
       if (!(a > 0)) { showToast('Type the amount received.', 'warning'); return; }
       if (a > arRemaining(t) + 0.004) { showToast(`Only ${formatPHP(arRemaining(t))} is unpaid on this bill.`, 'warning'); return; }
       if (!tapLock('pastpay', 1200)) return;
