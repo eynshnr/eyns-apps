@@ -1582,7 +1582,13 @@
       return Array.isArray(data.quotes) ? data.quotes : [];
     }
 
+    // Two devices on one quotation: each save says which version it started from. If someone else saved in between, the sheet says so
+    // instead of silently overwriting their changes. The version each device started from is kept here, per quotation.
+    const QREV_KEY = 'eyns_quote_base_rev';
+    function qrevGet(doc) { try { const m = JSON.parse(localStorage.getItem(QREV_KEY) || '{}'); const v = m[String(doc || '').trim()]; return v === undefined ? undefined : Number(v) || 0; } catch (e) { return undefined; } }
+    function qrevSet(doc, rev) { try { const m = JSON.parse(localStorage.getItem(QREV_KEY) || '{}'); m[String(doc || '').trim()] = Number(rev) || 0; const k = Object.keys(m); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete m[x]); localStorage.setItem(QREV_KEY, JSON.stringify(m)); } catch (e) {} }
     async function postCloudQuoteAction(scriptUrl, payload) {
+      if (payload && payload.action === 'upsert' && payload.baseRev === undefined && !payload.force) { const b = qrevGet(payload.docNumber); if (b !== undefined) payload = Object.assign({}, payload, { baseRev: b }); }
       const cleanUrl = String(scriptUrl || '').trim();
       if (!cleanUrl) return { ok: false, skipped: true };
       const qSess = posAuth.get();
@@ -1597,9 +1603,10 @@
           const data = await res.json().catch(() => ({ ok: true }));
           if (data && data.ok === false) {
             const rej = new Error(data.error || 'The sheet refused to save this');
-            rej.rejected = true;
+            rej.rejected = true; rej.code = data.code; rej.current = data.current;
             throw rej;
           }
+          if (payload && payload.action === 'upsert' && data && data.rev !== undefined) qrevSet(payload.docNumber, data.rev);
           return { ok: true, data };
         }
         const bad = new Error(`HTTP ${res.status}: the sheet did not accept it`);
@@ -4567,8 +4574,9 @@
           let sent = 0;
           try {
             for (const item of todo) {
-              const clean = { ...item, _pendingCloudSync: false }; delete clean._bkSig;
-              await postCloudQuoteAction(quotesSheetUrl, { action: 'upsert', docNumber: item.docNumber, quote: clean });
+              const clean = { ...item, _pendingCloudSync: false }; delete clean._bkSig; delete clean._conflict;
+              try { await postCloudQuoteAction(quotesSheetUrl, { action: 'upsert', docNumber: item.docNumber, quote: clean }); }
+              catch (e1) { if (e1 && e1.code === 'CONFLICT') { setSavedQuotes(prev => prev.map(q => (q.docNumber === item.docNumber ? { ...q, _pendingCloudSync: false, _conflict: true } : q))); showToast(`${item.docNumber} was changed on another device while this one was offline. Open it and press Save to choose which version to keep.`); continue; } throw e1; }
               sent++; justSentRef.current[String(item.docNumber || '').trim()] = { at: Date.now() };
               setSavedQuotes(prev => prev.map(q => (q.docNumber === item.docNumber && q.savedAt === item.savedAt ? { ...q, _pendingCloudSync: false } : q)));
             }
@@ -5885,7 +5893,14 @@
           }));
           showToast(`Saved & synced ${docNumber} (${record.clientName}) to Quotes_Log!`);
         } catch (err) {
-          showToast(`Saved ${docNumber} locally (cloud sync retry pending: ${err.message}).`);
+          if (err && err.code === 'CONFLICT') {
+            const cur = err.current || {}, who = cur.lastSavedBy ? ` by ${cur.lastSavedBy}` : '';
+            setSavedQuotes(prev => prev.map(q => (q.docNumber === docNumber ? { ...q, _pendingCloudSync: false, _conflict: true } : q)));
+            if (window.confirm(`Someone else saved ${docNumber}${who}${cur.savedAt ? ' at ' + cur.savedAt : ''} while you were editing it.\n\nOK = keep YOUR version (it replaces theirs).\nCancel = open THEIR version (your changes on this device are dropped).`)) {
+              try { await postCloudQuoteAction(quotesSheetUrl, { action: 'upsert', docNumber, quote: record, force: true }); setSavedQuotes(prev => prev.map(q => (q.docNumber === docNumber ? { ...record, _pendingCloudSync: false } : q))); showToast(`Saved your version of ${docNumber}.`); }
+              catch (e2) { showToast(`Could not save: ${e2.message}`); }
+            } else if (cur && cur.docNumber) { setSavedQuotes(prev => [{ ...cur, _pendingCloudSync: false }, ...prev.filter(q => q.docNumber !== docNumber)]); handleLoadSavedQuote(cur); showToast(`Opened the newer version of ${docNumber}.`); }
+          } else showToast(`Saved ${docNumber} locally (cloud sync retry pending: ${err.message}).`);
         } finally {
           setIsSavingCloudQuote(false);
         }
@@ -5947,6 +5962,7 @@
       };
 
       const handleLoadSavedQuote = (q, asDuplicate = false) => {
+        if (!asDuplicate && q && q.docNumber) qrevSet(q.docNumber, Number(q.rev) || 0);
         setBookingCategory(q.bookingCategory || 'celebration');
         setDocType(q.docType || 'Quotation');
         setQuoteStatus(asDuplicate ? 'Draft' : q.quoteStatus || 'Draft');
