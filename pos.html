@@ -433,6 +433,9 @@
             <p class="text-[11px] text-emerald-200/80" id="order-timestamp-preview">Ready for order</p>
           </div>
           <div class="flex items-center gap-1.5">
+            <button type="button" id="olr-btn" onclick="openOlr()" class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-emerald-950 font-bold transition flex items-center gap-1.5 shadow-xs" title="Booking requests from the website" data-testid="olr-btn">
+              <i class="fa-solid fa-globe text-[11px]"></i><span>Online requests</span><span id="olr-badge" class="hidden px-1.5 rounded-full bg-sky-600 text-white font-mono text-[10px]">0</span>
+            </button>
             <button type="button" id="floor-btn" onclick="openFloor()" class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-white hover:bg-amber-50 text-emerald-950 font-bold transition flex items-center gap-1.5 shadow-xs" title="Orders sent from staff phones (Order pad)" data-testid="floor-btn">
               <i class="fa-solid fa-mobile-screen-button text-[11px]"></i><span>Floor orders</span><span id="floor-badge" class="hidden px-1.5 rounded-full bg-rose-600 text-white font-mono text-[10px]">0</span>
             </button>
@@ -2011,7 +2014,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-179</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-180</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2715,6 +2718,21 @@
   </div>
 
   <!-- Find a bill: search every sale ever recorded -->
+  <!-- ONLINE REQUESTS: guests' requests from the public website. Staff call or text the guest, then book it here or decline. -->
+  <div id="olr-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200 text-xs flex flex-col max-h-[92vh]">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 shrink-0">
+        <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-globe text-amber-400 mr-1.5"></i>Online requests</h3>
+          <p class="text-[11px] text-emerald-300">From the website. Nothing is booked yet: call or text the guest, then press <b>Book it</b> to open the form already filled in. Saving the form marks the request booked.</p></div>
+        <button type="button" onclick="closeModal('olr-modal')" class="px-3 py-2 rounded-xl bg-white text-emerald-950 font-bold text-xs shrink-0">Close</button>
+      </div>
+      <div class="flex gap-1.5 px-4 pt-3 shrink-0" role="group" aria-label="Show">
+        <button type="button" data-olr-v="open" onclick="olrView('open')" class="px-3 py-1.5 rounded-lg font-bold">To do</button>
+        <button type="button" data-olr-v="done" onclick="olrView('done')" class="px-3 py-1.5 rounded-lg font-bold">Done, last 3 weeks</button>
+      </div>
+      <div id="olr-list" class="p-4 space-y-2.5 overflow-y-auto"></div>
+    </div>
+  </div>
   <!-- ORDER PAD QUEUE: orders sent from staff phones (order.html). Only the till accepts them into a tab, a room or a take-out. -->
   <div id="floor-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-stone-200 text-xs">
@@ -9578,6 +9596,7 @@ const eynsPush = (() => {
         createdBy: appState.cashier || '', createdAt: new Date().toISOString(), checkedInOn: '', endedReason: '', notes: o.notes || '', history: [] };
       rsvNote(rec, `Reserved Room ${room.number}, ${prettyDay(o.arrival)} to ${prettyDay(rec.checkOutDate)}, ${o.nights} night(s)`);
       rsvSave(rec);
+      try { olrSaved('room', rec.id); } catch (e) {}
       return rec;
     }
     // A deposit already recorded in the collections log (COL number): attach it to the reservation. A deposit makes it Confirmed.
@@ -12901,6 +12920,7 @@ const eynsPush = (() => {
       const i = appState.tableRes.findIndex(x => x.id === rec.id);
       if (i >= 0) appState.tableRes[i] = rec; else appState.tableRes.push(rec);
       saveAppState();
+      try { olrSaved(rec.kind === 'order' ? 'tray' : 'table', rec.id); } catch (e) {}
       pushToGoogleSheets('Table_Res_Save', rec);
       if (rec.kind === 'order') { try { const m = document.getElementById('ao-modal'); if (m && !m.classList.contains('hidden')) renderAo(); aoBadge(); } catch (e) {} }
     }
@@ -13165,6 +13185,111 @@ const eynsPush = (() => {
       w.document.close();
     }
 
+    // =========================================================================
+    // ONLINE REQUESTS from the public website (rooms, tables, party trays). Any signed-in POS device sees them.
+    // "Book it" opens the right form filled in; saving that form marks the request Booked on the requests sheet.
+    // =========================================================================
+    const OLR = { list: [], off: true, busy: false, pending: null, seen: new Set(), view: 'open', first: true };
+    const OLR_KIND = { room: 'Room', table: 'Table', tray: 'Party trays' };
+    function olrOpen() { return OLR.list.filter(r => r.status === 'New' || r.status === 'Called'); }
+    async function olrPoll() {
+      if (OLR.busy || navigator.onLine === false || !authSession.get()) return;
+      OLR.busy = true;
+      try {
+        const r = await fetch(`${DEFAULT_WEBHOOK_URL}?action=online_requests${authTokenParam()}&_t=${Date.now()}`, { cache: 'no-store' }); const o = await r.json();
+        if (!o || !o.ok) return;
+        OLR.off = !!o.off; OLR.list = (o.requests || []).filter(x => x && x.ref);
+        const fresh = OLR.list.filter(x => x.status === 'New' && !OLR.seen.has(x.ref)); fresh.forEach(x => OLR.seen.add(x.ref));
+        if (fresh.length && !OLR.first) showToast(`New online request${fresh.length > 1 ? 's' : ''}: ${fresh.map(x => `${OLR_KIND[x.type] || ''} for ${x.name}`).join(', ')}`, 'warning');
+        OLR.first = false;
+        olrBadge(); if (!document.getElementById('olr-modal').classList.contains('hidden')) renderOlr();
+      } catch (e) {} finally { OLR.busy = false; }
+    }
+    function olrBadge() {
+      const btn = document.getElementById('olr-btn'), b = document.getElementById('olr-badge'); if (!btn) return;
+      btn.classList.toggle('hidden', OLR.off); const n = OLR.list.filter(r => r.status === 'New').length;
+      b.textContent = n; b.classList.toggle('hidden', !n);
+    }
+    function openOlr() { renderOlr(); openModal('olr-modal'); olrPoll(); }
+    function olrView(v) { OLR.view = v; renderOlr(); }
+    function olrWhen(r) {
+      if (r.type === 'room') { const n = Math.max(1, Math.round((new Date(r.dateTo + 'T00:00:00') - new Date(r.date + 'T00:00:00')) / 86400000)); return `${prettyDay(r.date)} to ${prettyDay(r.dateTo)} (${n} night${n > 1 ? 's' : ''}) · ${r.pax} guest${r.pax > 1 ? 's' : ''} · ${r.rooms} room${r.rooms > 1 ? 's' : ''}`; }
+      if (r.type === 'table') return `${prettyDay(r.date)} at ${tresClock(r.time)} · ${r.pax} people`;
+      return `${prettyDay(r.date)} at ${tresClock(r.time)} · ${r.fulfil === 'delivery' ? 'Deliver' : 'Pick up'}`;
+    }
+    function olrSms(r) { return `sms:${r.phone}?body=${encodeURIComponent(`Hi ${String(r.name).split(' ')[0]}, this is EYNS Hotel & Restaurant about your request ${r.ref}. `)}`; }
+    function renderOlr() {
+      document.querySelectorAll('[data-olr-v]').forEach(b => { const on = b.dataset.olrV === OLR.view; b.className = `px-3 py-1.5 rounded-lg font-bold ${on ? 'bg-emerald-900 text-white' : 'bg-stone-100 text-slate-600'}`; });
+      const box = document.getElementById('olr-list'); if (!box) return;
+      const rows = (OLR.view === 'open' ? olrOpen().sort((a, b) => String(a.at).localeCompare(String(b.at))) : OLR.list.filter(r => r.status === 'Booked' || r.status === 'Declined').sort((a, b) => String(b.handledAt || b.at).localeCompare(String(a.handledAt || a.at))));
+      if (!rows.length) { box.innerHTML = `<p class="p-6 text-center text-slate-400">${OLR.view === 'open' ? 'No requests waiting. Guests send them from the website.' : 'Nothing handled in the last 3 weeks.'}</p>`; return; }
+      box.innerHTML = rows.map(r => { const q = String(r.ref).replace(/[^\w-]/g, ''), open = r.status === 'New' || r.status === 'Called';
+        const tone = r.type === 'room' ? 'bg-sky-100 text-sky-900' : r.type === 'table' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-900';
+        return `<div class="rounded-xl border ${r.status === 'New' ? 'border-amber-300 bg-amber-50/50' : 'border-stone-200'} p-3" data-testid="olr-row">
+          <div class="flex items-start justify-between gap-2"><div class="min-w-0">
+            <p class="flex items-center gap-1.5 flex-wrap"><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${tone}">${escHtml(OLR_KIND[r.type] || r.type)}</span><b class="text-sm text-slate-900">${escHtml(r.name)}</b>
+              <a class="font-mono font-bold text-emerald-800 underline" href="tel:${escHtml(r.phone)}">${escHtml(r.phone)}</a>${r.email ? `<span class="text-slate-500">${escHtml(r.email)}</span>` : ''}</p>
+            <p class="mt-1 text-[12.5px] font-bold text-slate-800">${escHtml(olrWhen(r))}</p>
+            ${r.type === 'room' ? `<p class="text-slate-700">Wants: ${escHtml(r.roomType || 'Any room')}</p>` : ''}
+            ${r.type === 'tray' ? `<p class="text-slate-700">${(r.items || []).map(i => `<b>${Number(i.qty) || 1}x</b> ${escHtml(i.dish)} <span class="text-slate-500">(${escHtml(i.size)})</span>`).join(' · ')}</p>${r.address ? `<p class="text-slate-700">Address: ${escHtml(r.address)}</p>` : ''}` : ''}
+            ${r.notes ? `<p class="text-slate-600 italic">"${escHtml(r.notes)}"</p>` : ''}
+            <p class="text-[10px] text-slate-400 mt-1">${escHtml(r.ref)} · sent ${escHtml(new Date(r.at).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}${r.handledBy ? ` · ${escHtml(r.status === 'Called' ? 'called' : r.status.toLowerCase())} by ${escHtml(r.handledBy)}` : ''}${r.link ? ` · ${escHtml(r.link)}` : ''}${r.staffNote ? ` · ${escHtml(r.staffNote)}` : ''}</p>
+          </div><span class="shrink-0 text-[10px] font-extrabold ${r.status === 'Booked' ? 'text-emerald-700' : r.status === 'Declined' ? 'text-rose-700' : r.status === 'Called' ? 'text-sky-700' : 'text-amber-700'}">${escHtml(r.status === 'Called' ? 'Called, waiting' : r.status)}</span></div>
+          ${open ? `<div class="flex gap-1.5 mt-2 flex-wrap"><button type="button" data-testid="olr-book" onclick="olrBook('${q}')" class="px-3 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold">Book it</button>
+            <a href="${escHtml(olrSms(r))}" class="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold text-slate-700">Text guest</a>
+            ${r.status === 'New' ? `<button type="button" onclick="olrMark('${q}','Called')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold">Called, waiting for reply</button>` : ''}
+            <button type="button" onclick="olrDecline('${q}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold">Decline</button></div>` : ''}
+        </div>`; }).join('');
+    }
+    function olrMark(ref, status, extra) {
+      const r = OLR.list.find(x => x.ref === ref); if (!r) return;
+      r.status = status; r.handledBy = appState.cashier || ''; r.handledAt = new Date().toISOString(); if (extra && extra.link) r.link = extra.link; if (extra && extra.note) r.staffNote = extra.note;
+      pushToGoogleSheets('Online_Request_Update', { ref, status, link: (extra && extra.link) || '', note: (extra && extra.note) || '' });
+      olrBadge(); renderOlr();
+    }
+    function olrDecline(ref) {
+      const note = (window.prompt('Why is it declined? This is for your records. Text the guest yourself.', 'Fully booked on those dates') || '').trim(); if (!note) return;
+      olrMark(ref, 'Declined', { note }); showToast('Declined. Remember to text the guest.');
+    }
+    // Opens the usual form, filled in. Saving it marks the request Booked (see olrSaved).
+    function olrBook(ref) {
+      const r = OLR.list.find(x => x.ref === ref); if (!r) return;
+      const tag = `Online request ${r.ref}`;
+      closeModal('olr-modal');
+      if (r.type === 'room') {
+        OLR.pending = { ref, type: 'room', before: new Set((appState.reservations || []).map(x => x.id)), at: Date.now() };
+        switchTab('hotel'); newReservationShortcut();
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        set('col-client-name', r.name); set('col-contact', r.phone); set('col-pax', r.pax || 1);
+        set('col-target-date', r.date < getTodayDateStr() ? getTodayDateStr() : r.date); set('col-checkout', r.dateTo);
+        try { onCollectionDatesChanged('out'); } catch (e) {}
+        set('col-notes', `${tag}. Wants: ${r.roomType || 'any room'}${r.rooms > 1 ? `, ${r.rooms} rooms (save one reservation per room)` : ''}.${r.notes ? ' Guest: ' + r.notes : ''}`.slice(0, 300));
+        showToast(`Choose the room for ${r.name}, then save. ${r.rooms > 1 ? `They asked for ${r.rooms} rooms: save one at a time.` : ''}`, 'warning');
+      } else if (r.type === 'table') {
+        OLR.pending = { ref, type: 'table', before: new Set((appState.tableRes || []).map(x => x.id)), at: Date.now() };
+        tresOpenForm(null);
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        set('tf-name', r.name); set('tf-contact', r.phone); set('tf-pax', r.pax || 2); set('tf-date', r.date); set('tf-time', r.time); set('tf-notes', `${tag}.${r.notes ? ' ' + r.notes : ''}`.slice(0, 300));
+        try { tresFormHint(); } catch (e) {}
+      } else {
+        OLR.pending = { ref, type: 'tray', before: new Set((appState.tableRes || []).map(x => x.id)), at: Date.now() };
+        aoOpenForm(null);
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        set('aof-name', r.name); set('aof-contact', r.phone); set('aof-date', r.date); set('aof-time', r.time); set('aof-addr', r.address || '');
+        document.querySelectorAll('input[name="aof-ful"]').forEach(x => { x.checked = x.value === (r.fulfil === 'delivery' ? 'delivery' : 'pickup'); }); try { aoFul(); } catch (e) {}
+        const trays = (r.items || []).map(i => `${Number(i.qty) || 1} x ${i.dish} (${i.size})`).join('; ');
+        set('aof-notes', `${tag}. Trays asked: ${trays}.${r.notes ? ' ' + r.notes : ''}`.slice(0, 400));
+        // each tray as a line, price 0 for now: type the price you agreed with the guest
+        const first = (r.items || [])[0]; if (first) { set('aof-cname', `${first.dish} tray, ${String(first.size).replace(/ \(.*\)/, '').toLowerCase()}`); set('aof-cqty', Number(first.qty) || 1); }
+        showToast('Add each tray with the price you agreed with the guest, then save.', 'warning');
+      }
+    }
+    // Called after a room reservation or a table/tray booking is saved.
+    function olrSaved(kind, id) {
+      const p = OLR.pending; if (!p || p.type !== kind || p.before.has(id) || Date.now() - p.at > 3 * 3600000) return;
+      OLR.pending = null; olrMark(p.ref, 'Booked', { link: id }); showToast(`Online request ${p.ref} marked booked.`);
+    }
+    setInterval(olrPoll, 60000); setTimeout(olrPoll, 5000);
     // =========================================================================
     // ORDER PAD QUEUE. Staff phones (order.html) send orders; this till takes them into tabs. Only the claimed till does this.
     // =========================================================================
