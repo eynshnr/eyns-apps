@@ -1400,7 +1400,7 @@ async function openRun(id) {
   const pend = outGet()['run:' + id];
   if (pend && pend.snap) { cur = JSON.parse(JSON.stringify(pend.snap)); dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun(); return; }
   $('pay-msg').innerHTML = '<div class="note">Opening the week…</div>'; const o = await apiGet('run', { run_id: id }, true); if (!o.ok) { $('pay-msg').innerHTML = ''; toast(o.error || 'Could not open the week.', true); return; }
-  cur = { id: o.run.id, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, extra: Array.isArray(o.run.extra) ? o.run.extra : [], lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
+  cur = { id: o.run.id, rev: Number(o.run.rev) || 0, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, extra: Array.isArray(o.run.extra) ? o.run.extra : [], lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
   // employees added after the week was created
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
   if (cur.status !== 'Finalized') { await loadSchedChanges(); renderRun(); }
@@ -2292,8 +2292,17 @@ async function syncAll() {
       SYNC.offline = false;
       const now = outGet();
       if (r.ok) {
-        if (now[key] && now[key].at === it.at) delete now[key]; outPut(now); sent++; if (r.warn) toast(r.warn, true);
+        if (now[key] && now[key].at === it.at) delete now[key];
+        if (key.startsWith('run:') && r.rev !== undefined) { if (cur && cur.id === it.data.id) cur.rev = r.rev; if (now[key] && now[key].data) now[key].data.baseRev = r.rev; }   // the next save starts from this version
+        outPut(now); sent++; if (r.warn) toast(r.warn, true);
         if (key.startsWith('emp:')) { const e = employees.find(z => z.id === it.data.id); if (e && !e._dirty) e._pending = false; }
+      } else if (r.code === 'CONFLICT' && key.startsWith('run:')) {
+        // The same week was saved on another screen after this one opened it: ask, never overwrite silently.
+        const keepMine = confirm(r.error + '\n\nOK = keep YOUR entries (they replace the other screen\'s).\nCancel = open THEIR version (your unsent entries on this screen are dropped).');
+        if (keepMine) { if (now[key]) { now[key].data.force = true; now[key].err = ''; outPut(now); } SYNC.busy = false; return syncAll(); }
+        delete now[key]; outPut(now); dirty = false; try { clearDraft(); } catch (e) {}
+        if (cur && cur.id === it.data.id) { cur = null; await openRun(it.data.id); }
+        toast('Opened the version saved on the other screen.');
       } else {
         if (now[key] && now[key].at === it.at) { now[key].err = r.error || 'Not saved.'; outPut(now); }
         SYNC.err = (key.startsWith('emp:') ? (it.data.name || 'An employee') : key.startsWith('chg') ? 'A schedule change' : 'The week') + ': ' + (r.error || 'not saved.'); toast(SYNC.err + ' Fix it and save again.', true);
@@ -2323,7 +2332,7 @@ let AUTO_T = null;
 function autoSave() {
   if (!cur || !cur.id || cur.status === 'Finalized' || !dirty) return;
   cur.notes = ($('run-notes') || {}).value || cur.notes || '';
-  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines, extra: xsClean() }, JSON.parse(JSON.stringify(cur))); dirty = false; clearDraft();   // the extra staff go with every save, or the sheet would lose them
+  outQueue('run:' + cur.id, 'run_save', { id: cur.id, baseRev: cur.rev, start: cur.start, notes: cur.notes, lines: cur.lines, extra: xsClean() }, JSON.parse(JSON.stringify(cur))); dirty = false; clearDraft();   // the extra staff go with every save, or the sheet would lose them
   if (!runs.some(r => r.id === cur.id)) { runs.unshift({ id: cur.id, start: cur.start, end: cur.end, status: 'Draft' }); try { fillRunSel(); } catch (e) {} }
 }
 function stashDraft() { clearTimeout(AUTO_T); AUTO_T = setTimeout(autoSave, 1200); try { if (cur && cur.status !== 'Finalized') { cur.notes = ($('run-notes') || {}).value || cur.notes; localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), cur })); } } catch (e) {} }
@@ -2340,7 +2349,7 @@ async function saveRun(quiet) {
   if (!cur) return false;
   cur.notes = $('run-notes').value; if (!cur.id) cur.id = 'PAY-' + cur.start.replace(/-/g, '');
   const snap = JSON.parse(JSON.stringify(cur));
-  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines, extra: xsClean() }, snap);
+  outQueue('run:' + cur.id, 'run_save', { id: cur.id, baseRev: cur.rev, start: cur.start, notes: cur.notes, lines: cur.lines, extra: xsClean() }, snap);
   dirty = false; clearDraft(); if (!runs.some(r => r.id === cur.id)) { runs.unshift({ id: cur.id, start: cur.start, end: cur.end, status: 'Draft' }); }
   fillRunSel(); renderRun(); if (!quiet) await settle('Saving the week…'); return true;
 }
