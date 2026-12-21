@@ -100,6 +100,46 @@
   .br .x { background:none; border:0; color:var(--bad); font-size:20px; min-height:40px; cursor:pointer; }
   .bd { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; } .bd .btn { flex:1; min-width:140px; margin:0; }
   .ro { font-size:14px; } .ro td { padding:3px 8px 3px 0; vertical-align:top; }
+  .eid { display:inline-block; font-weight:800; font-size:12px; letter-spacing:.02em; background:var(--cacao); color:#fff; padding:2px 8px; border-radius:7px; margin-right:4px; font-variant-numeric:tabular-nums; }
+  .tc { border-radius:18px; padding:16px; border:1px solid var(--line); background:#fff; }
+  .tc.on { background:linear-gradient(160deg,#1F6444,#12302A); color:#fff; border:0; }
+  .tc .tl { font-size:12.5px; font-weight:700; opacity:.8; }
+  .tc .tb { font-size:24px; font-weight:800; line-height:1.15; margin-top:4px; }
+  .tc .ts { font-size:16px; font-weight:600; margin-top:2px; }
+  .tc.on .ts { color:var(--butter); }
+  .tc .tw { margin-top:12px; padding-top:10px; border-top:1px solid rgba(127,127,127,.25); font-size:14px; }
+  .tc .twh { font-weight:800; font-size:12.5px; opacity:.8; margin-bottom:4px; }
+  .tc .twl { margin:3px 0; } .tc .twl span { display:inline-block; min-width:96px; font-weight:700; opacity:.85; margin-right:6px; }
+  .tc .tn { margin-top:10px; padding-top:10px; border-top:1px solid rgba(127,127,127,.25); display:flex; gap:10px; font-size:14px; } .tc .tn span { opacity:.8; font-weight:700; min-width:76px; }
+  .tc.on .link { color:var(--butter); }
+  .with { display:block; background:none; border:0; padding:2px 0 0; color:var(--paprika); font-weight:600; font-size:13px; text-align:left; cursor:pointer; }
+  .cal { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px 10px; }
+  .ch { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; } .ch h3 { margin:0; font-size:18px; }
+  .ch .nav { width:44px; height:44px; border-radius:12px; border:1.5px solid #D4D8CB; background:#fff; font-size:24px; line-height:1; cursor:pointer; } .ch .nav:disabled { opacity:.3; cursor:default; }
+  .cw, .cg { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .cw span { text-align:center; font-size:11.5px; font-weight:700; color:var(--mute); padding:4px 0; }
+  .cd { position:relative; min-height:54px; border-radius:11px; border:1.5px solid var(--line); background:#FAFBF8; padding:4px 3px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; font:inherit; cursor:pointer; }
+  .cd .dn { font-weight:700; font-size:13px; } .cd .ct { font-weight:800; font-size:15px; color:var(--paprika2); font-variant-numeric:tabular-nums; }
+  .cd.out { opacity:.4; } .cd.past { opacity:.55; } .cd.none { cursor:default; background:transparent; border-style:dashed; }
+  .cd.mine { background:#FBF1DA; border-color:var(--saffron); } .cd.mine .ct { color:#7A5A12; }
+  .cd.now { box-shadow:0 0 0 2px var(--paprika) inset; }
+  .cd.sel { background:var(--cacao); border-color:var(--cacao); } .cd.sel .dn, .cd.sel .ct { color:#fff; }
+  .cd .lvd, .lg .lvd { position:absolute; top:4px; right:4px; width:7px; height:7px; border-radius:50%; background:var(--bad); }
+  .cd .nt, .lg .nt { position:absolute; top:4px; left:4px; width:7px; height:7px; border-radius:2px; background:#5B7FB8; }
+  .lg { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:10px; font-size:12px; color:var(--mute); } .lg span { display:flex; align-items:center; gap:5px; }
+  .lg .k { display:inline-block; width:16px; height:14px; border-radius:4px; } .lg .k.mine { background:#FBF1DA; border:1.5px solid var(--saffron); } .lg .k.num { width:auto; color:var(--paprika2); font-weight:800; }
+  .lg .lvd, .lg .nt { position:static; }
+  .dt { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-top:12px; scroll-margin-top:80px; }
+  .dt h3 { margin:0 0 8px; font-size:18px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .dt .dnote { background:#EAF0F8; color:#284A7A; border-radius:10px; padding:7px 10px; font-size:14px; font-weight:600; margin-bottom:8px; }
+  .dt .you { border-radius:10px; padding:8px 10px; background:var(--cream); font-size:14.5px; } .dt .you.on { background:#FBF1DA; }
+  .dt .sum { margin:12px 0 4px; font-size:14px; color:var(--cacao2); }
+  .dt .grp { margin-top:10px; } .dt .gh { font-weight:800; font-size:13px; color:var(--cacao2); border-bottom:2px solid var(--butter); padding-bottom:3px; margin-bottom:4px; display:flex; justify-content:space-between; } .dt .gh span { color:var(--mute); }
+  .dt .pp { display:flex; align-items:center; gap:10px; padding:6px 0; border-bottom:1px solid var(--line); } .dt .pp:last-child { border-bottom:0; }
+  .dt .pp .av { width:30px; height:30px; border-radius:50%; background:#DDEBE2; color:var(--paprika2); display:flex; align-items:center; justify-content:center; font-weight:800; flex:none; }
+  .dt .pp.me .av { background:var(--saffron); color:var(--cacao); } .dt .pp .nm { font-weight:700; } .dt .pp.me .nm { color:#7A5A12; }
+  .dt .pp .ps { margin-left:auto; color:var(--mute); font-size:13px; text-align:right; }
+  .dt .lvl { margin-top:10px; color:var(--bad); font-size:14px; } .dt .wtl { margin-top:6px; color:var(--wait); font-size:14px; }
   @media (prefers-reduced-motion:no-preference) { .sheet { animation:up .18s ease-out; } @keyframes up { from { transform:translateY(16px); opacity:.6; } } }
 </style>
 </head>
@@ -124,7 +164,8 @@
   <section id="v-app" class="hidden">
     <div id="push-banner" class="warn hidden" style="margin:0 0 12px;font-weight:500"></div>
     <p class="hello" id="hello"></p><div class="note" id="sub"></div>
-    <div class="tabs" style="margin-top:14px"><button id="t-sch" class="on" onclick="tab('sch')">My schedule</button><button id="t-team" onclick="tab('team')">Team</button><button id="t-time" onclick="tab('time')">My time</button><button id="t-req" onclick="tab('req')">My requests</button><button id="t-beo" class="hidden" onclick="tab('beo')">My events</button></div>
+    <div id="today" style="margin-top:12px"></div>
+    <div class="tabs" style="margin-top:14px"><button id="t-sch" class="on" onclick="tab('sch')">My schedule</button><button id="t-team" onclick="tab('team')">Who's working</button><button id="t-time" onclick="tab('time')">My time</button><button id="t-req" onclick="tab('req')">My requests</button><button id="t-beo" class="hidden" onclick="tab('beo')">My events</button></div>
     <div id="p-sch"></div>
     <div id="p-team" class="hidden"></div>
     <div id="p-time" class="hidden"></div>
@@ -308,22 +349,26 @@ async function signIn() {
 }
 function signOut(expired) { if (expired !== true) { try { if (eynsPush.state('portal') === 'on') eynsPush.disable('portal', pushPost); } catch (e) {} } TOKEN = ''; ME = null; BEO = null; BEOE = {}; BEOOPEN = {}; ss.del('eyns_portal_beo_draft'); try { $('t-beo').classList.add('hidden'); } catch (e) {} ss.del('eyns_portal_tok'); try { eynsSso.clear(); } catch (e) {} $('lg-name').value = ls.get('eyns_portal_username'); show('v-login'); if (expired === true) $('lg-err').textContent = 'Please sign in again.'; }
 async function enter() { if (await load()) { show('v-app'); render(); autoPush(); } else if (!TOKEN) show('v-login'); }
-function tab(t) { ['sch', 'team', 'time', 'req', 'beo'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); $('fab').classList.toggle('hidden', t === 'beo'); if (t === 'team') loadTeam(); if (t === 'time') loadTimes(); if (t === 'beo') loadBeo(); }
+function tab(t) { ['sch', 'team', 'time', 'req', 'beo'].forEach(k => { $('t-' + k).classList.toggle('on', t === k); $('p-' + k).classList.toggle('hidden', t !== k); }); $('fab').classList.toggle('hidden', t === 'beo' || t === 'team'); $('today').classList.toggle('hidden', t !== 'sch'); if (t === 'team') loadTeam(); if (t === 'time') loadTimes(); if (t === 'beo') loadBeo(); }
 
 function render() {
   if (!BEO) loadBeo(true);
   const first = ME.employee.name.split(' ')[0]; $('hello').textContent = 'Hi, ' + first;
-  $('sub').textContent = ME.employee.position ? ME.employee.position + '. Tap a day to ask for a change.' : 'Tap a day to ask for a change.';
+  $('sub').innerHTML = [ME.employee.no ? `<span class="eid">${esc(ME.employee.no)}</span>` : '', esc(ME.employee.position || '')].filter(Boolean).join(' ');
+  renderToday();
+  if (!render.team) { render.team = true; const g = monthGrid(ME.today.slice(0, 7)), a = g.start < ME.minDate ? ME.minDate : g.start, b = addDays(ME.today, 41) > ME.maxDate ? ME.maxDate : addDays(ME.today, 41); fetchTeam(a < ME.today ? a : ME.today, b, true).then(o => { if (o) { renderToday(); render(); } }); }
   const pend = ME.requests.filter(r => r.status === 'Pending').length; $('t-req').textContent = 'My requests' + (pend ? ' (' + pend + ')' : '');
   let html = '', wk = '';
   ME.days.forEach((d, k) => {
-    if (k % 7 === 0) { wk = d.date; html += `<div class="wk">Pay week ${mon(d.date)} ${dnum(d.date)} to ${mon(addDays(d.date, 6))} ${dnum(addDays(d.date, 6))}<span>${k === 0 ? 'This week' : ''}</span></div>`; }
+    if (k % 7 === 0) { wk = d.date; html += `<div class="wk">${d.date <= ME.today && ME.today <= addDays(d.date, 6) ? 'This pay week' : 'Pay week'}: ${dowOf(d.date)} ${mon(d.date)} ${dnum(d.date)} to ${dowOf(addDays(d.date, 6))} ${mon(addDays(d.date, 6))} ${dnum(addDays(d.date, 6))}<span></span></div>`; }
     const cls = 'day' + (d.date === ME.today ? ' today' : '') + (d.past ? ' past' : '');
     const what = d.absent ? '<b class="off">Day off (approved)</b>' : d.c ? `<b>${esc(DUTY[d.c] || '')}</b><small>${esc(shiftTxt(d))}</small>` : '<b class="off">Day off</b>';
-    const chips = (d.label ? `<span class="chip lbl">${esc(d.label)}</span>` : '') + (d.changed && !d.absent ? '<span class="chip chg">Changed</span>' : '') + (d.req ? '<span class="chip wait">Request waiting</span>' : '') + (d.locked ? '<span class="chip lock">Week closed</span>' : '');
+    const chips = (d.label ? `<span class="chip lbl">${esc(d.label)}</span>` : '') + (d.changed && !d.absent ? '<span class="chip chg">Changed by the office</span>' : '') + (d.req ? '<span class="chip wait">Your request is waiting</span>' : '') + (d.locked ? '<span class="chip lock">Pay week closed</span>' : '');
+    const T = TEAMC[d.date], mates = T && d.c && !d.absent ? T.on.filter(x => !isMe(x)) : [];
+    const withTxt = mates.length ? `<button type="button" class="with" onclick="tab('team');loadTeam(false,'${d.date}')">With ${esc(mates.slice(0, 3).map(x => shortName(x.name)).join(', '))}${mates.length > 3 ? ' and ' + (mates.length - 3) + ' more' : ''}</button>` : '';
     const can = !d.locked && d.date >= ME.minDate && d.date <= ME.maxDate;
     const btn = d.req ? `<button class="btn ghost sm" onclick="tab('req')">View</button>` : can ? `<button class="btn ghost sm" onclick="openReq('${d.date}')" aria-label="Request a change for ${dowOf(d.date)} ${mon(d.date)} ${dnum(d.date)}">Change</button>` : '';
-    html += `<div class="${cls}"><div class="dd"><small>${dowOf(d.date)}${d.date === ME.today ? ' · Today' : ''}</small><b>${dnum(d.date)}</b><small>${mon(d.date)}</small></div><div class="what">${what}<div>${chips}</div></div>${btn}</div>`;
+    html += `<div class="${cls}"><div class="dd"><small>${dowOf(d.date)}${d.date === ME.today ? ' · Today' : ''}</small><b>${dnum(d.date)}</b><small>${mon(d.date)}</small></div><div class="what">${what}${withTxt}<div>${chips}</div></div>${btn}</div>`;
   });
   $('p-sch').innerHTML = html;
   const stat = { Pending: ['wait', 'Waiting for approval'], Approved: ['ok', 'Approved'], Declined: ['no', 'Declined'], Cancelled: ['dim', 'Cancelled'] };
@@ -509,34 +554,91 @@ async function beoSave(k, submit) {
 }
 
 // ---- the team: who works, who is on leave, who has asked for leave
-let TEAM = null;
-async function fetchTeam(from, to) {
-  waitOn('Loading the team…');
+let TEAM = null, TEAMC = {}, CAL = { month: '', sel: '' };
+const shortName = n => { const w = String(n).trim().split(/\s+/); return w[0] + (w.length > 1 ? ' ' + w[w.length - 1][0].toUpperCase() + '.' : ''); };
+const isMe = x => ME && x && String(x.name).trim().toLowerCase() === String(ME.employee.name).trim().toLowerCase();
+const fullMonth = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Who is on duty from..to. Quiet: no blocking box (used in the background). */
+async function fetchTeam(from, to, quiet) {
+  if (!quiet) waitOn('Loading the team…');
   try {
     const r = await fetch(API + '?' + new URLSearchParams({ action: 'portal_team', token: TOKEN, from, to, _t: Date.now() })); const o = await r.json();
-    if (o && o.code === 'LOGIN_REQUIRED') { signOut(true); return null; } if (!o.ok) { toast(o.error || 'Could not load the team.', true); return null; } return o;
-  } catch (e) { toast('No internet. Check your connection and try again.', true); return null; }
-  finally { waitEnd(); }
+    if (o && o.code === 'LOGIN_REQUIRED') { signOut(true); return null; } if (!o.ok) { if (!quiet) toast(o.error || 'Could not load the team.', true); return null; }
+    (o.days || []).forEach(d => { TEAMC[d.date] = d; }); TEAM = o; return o;
+  } catch (e) { if (!quiet) toast('No internet. Check your connection and try again.', true); return null; }
+  finally { if (!quiet) waitEnd(); }
 }
+function monthGrid(month) {   // Sunday before the 1st .. Saturday after the last day
+  const first = month + '-01', start = addDays(first, -new Date(first + 'T00:00:00Z').getUTCDay());
+  const nextM = new Date(first + 'T00:00:00Z'); nextM.setUTCMonth(nextM.getUTCMonth() + 1); const last = addDays(nextM.toISOString().slice(0, 10), -1);
+  const end = addDays(last, 6 - new Date(last + 'T00:00:00Z').getUTCDay()); return { first, last, start, end };
+}
+const shiftMonth = (m, n) => { const x = new Date(m + '-01T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 7); };
 async function loadTeam(more, from) {
-  if (!ME) return; const box = $('p-team');
-  if (!TEAM || from) { if (!TEAM) box.innerHTML = '<div class="empty">Loading the team…</div>'; const f = from || ME.today, o = await fetchTeam(f, addDays(f, 27)); if (!o) { if (!TEAM) box.innerHTML = '<div class="empty">Could not load. Open this tab again to retry.</div>'; return; } TEAM = o; }
-  else if (more) { const o = await fetchTeam(TEAM.from, addDays(TEAM.to, 28)); if (!o) return; TEAM = o; }
-  else { const o = await fetchTeam(TEAM.from, TEAM.to); if (o) TEAM = o; }
+  if (!ME) return;
+  if (from) { CAL.month = from.slice(0, 7); CAL.sel = from; }
+  if (!CAL.month) { CAL.month = ME.today.slice(0, 7); CAL.sel = ME.today; }
+  const g = monthGrid(CAL.month), a = g.start < ME.minDate ? ME.minDate : g.start, b = g.end > ME.maxDate ? ME.maxDate : g.end;
+  const have = () => { for (let d = a; d <= b; d = addDays(d, 1)) if (!TEAMC[d]) return false; return true; };
+  if (!have()) { renderTeam(true); await fetchTeam(a, b, true); }
+  else fetchTeam(a, b, true).then(() => { if (!$('p-team').classList.contains('hidden')) renderTeam(); try { renderToday(); } catch (e) {} });   // refresh quietly
   renderTeam();
 }
-function renderTeam() {
-  const T = TEAM, short = n => { const w = String(n).trim().split(/\s+/); return w[0] + (w.length > 1 ? ' ' + w.slice(1).map(x => x[0].toUpperCase()).join('') + '.' : ''); }, names = a => a.map(x => esc(short(x.name))).join(', ');
-  const day = d => {
-    const groups = {}; d.on.forEach(x => { const k = shiftTxt(x); (groups[k] = groups[k] || []).push(x); });
-    const asked = d.leave.filter(x => x.status === 'Waiting'), gone = d.leave.filter(x => x.status === 'Approved');
-    return `<div class="td${d.date === T.today ? ' today' : ''}${d.past ? ' past' : ''}"><h4>${dowOf(d.date)} ${mon(d.date)} ${dnum(d.date)}${d.date === T.today ? ' · Today' : ''}${d.label ? `<span class="chip lbl">${esc(d.label)}</span>` : ''}</h4>
-      ${d.on.length ? Object.keys(groups).map(k => `<div class="ln"><b>${esc(k)}</b> (${groups[k].length}): ${groups[k].map(x => esc(short(x.name)) + (DUTY[x.c] && x.c !== 'r' ? ' <span class="note">(' + esc(DUTY[x.c]) + ')</span>' : '')).join(', ')}</div>`).join('') : '<div class="ln note">Nobody is scheduled yet.</div>'}
-      ${gone.length ? `<div class="ln lv"><b>On leave:</b> ${names(gone)}</div>` : ''}${asked.length ? `<div class="ln wt"><b>Asked for leave, waiting:</b> ${names(asked)}</div>` : ''}</div>`;
-  };
-  $('p-team').innerHTML = `<div class="jump"><label class="f" for="tm-go" style="margin:0">Go to date</label><input type="date" id="tm-go" min="${esc(ME.minDate)}" max="${esc(ME.maxDate)}" value="${esc(T.from)}" onchange="if(this.value)loadTeam(false,this.value)"></div>
-    <div class="note" style="margin-bottom:10px">Leave reasons are private. A change shows here as soon as the office approves it.</div>${T.days.map(day).join('')}
-    ${T.to < T.maxDate ? '<button class="btn ghost full" onclick="loadTeam(true)">Show 4 more weeks</button>' : ''}`;
+function teamMonth(n) { const m = shiftMonth(CAL.month, n), g = monthGrid(m); if (g.last < ME.minDate || g.first > ME.maxDate) return; CAL.month = m; CAL.sel = (ME.today.slice(0, 7) === m) ? ME.today : (g.first < ME.minDate ? ME.minDate : g.first); loadTeam(); }
+function teamPick(d) { CAL.sel = d; renderTeam(); const el = $('tm-detail'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+const SHIFT_START = { '6-3': 360, '7-4': 420, '10-7': 600, '3-12': 900 };
+const startOf = x => x.s === 'c' ? (toMin(x.st) == null ? 9999 : toMin(x.st)) : (SHIFT_START[x.s] == null ? 9999 : SHIFT_START[x.s]);
+/** People on duty grouped by shift, earliest shift first. */
+function groupsOf(d) {
+  const g = {}; (d.on || []).slice().sort((a, b) => startOf(a) - startOf(b) || String(a.name).localeCompare(String(b.name))).forEach(x => { const k = shiftTxt(x) || 'Hours not set'; (g[k] = g[k] || []).push(x); });
+  return g;
+}
+function renderTeam(loading) {
+  const box = $('p-team'); if (!box || !ME) return;
+  const g = monthGrid(CAL.month), [y, m] = CAL.month.split('-');
+  const canPrev = monthGrid(shiftMonth(CAL.month, -1)).last >= ME.minDate, canNext = monthGrid(shiftMonth(CAL.month, 1)).first <= ME.maxDate;
+  let cells = '';
+  for (let d = g.start; d <= g.end; d = addDays(d, 1)) {
+    const T = TEAMC[d], inM = d.slice(0, 7) === CAL.month, mine = T && T.on.some(isMe), lv = T && T.leave.length, n = T ? T.on.length : null;
+    const cls = 'cd' + (inM ? '' : ' out') + (d === ME.today ? ' now' : '') + (d === CAL.sel ? ' sel' : '') + (mine ? ' mine' : '') + (T && T.past ? ' past' : '') + (!T ? ' none' : '');
+    const lbl = `${dowOf(d)} ${mon(d)} ${dnum(d)}: ${T ? n + ' on duty' + (mine ? ', you work' : '') + (lv ? ', ' + lv + ' on leave' : '') : 'not available'}`;
+    cells += T ? `<button type="button" class="${cls}" onclick="teamPick('${d}')" aria-label="${esc(lbl)}" aria-pressed="${d === CAL.sel}"><span class="dn">${dnum(d)}</span><span class="ct">${n}</span>${lv ? '<i class="lvd" aria-hidden="true"></i>' : ''}${T.label ? '<i class="nt" aria-hidden="true"></i>' : ''}</button>`
+               : `<div class="${cls}" aria-hidden="true"><span class="dn">${dnum(d)}</span></div>`;
+  }
+  const D = TEAMC[CAL.sel];
+  let detail = '';
+  if (D) {
+    const groups = groupsOf(D), me = D.on.find(isMe), asked = D.leave.filter(x => x.status === 'Waiting'), gone = D.leave.filter(x => x.status === 'Approved');
+    detail = `<div class="dt" id="tm-detail" aria-live="polite"><h3>${dowOf(D.date)}, ${mon(D.date)} ${dnum(D.date)}${D.date === ME.today ? ' <span class="chip lbl">Today</span>' : ''}</h3>
+      ${D.label ? `<div class="dnote">📌 ${esc(D.label)}</div>` : ''}
+      <div class="you ${me ? 'on' : ''}">${me ? `You work: <b>${esc(DUTY[me.c] || 'On duty')}, ${esc(shiftTxt(me))}</b>` : `You: <b>day off</b>`}</div>
+      <div class="sum"><b>${D.on.length}</b> ${D.on.length === 1 ? 'person' : 'people'} on duty</div>
+      ${Object.keys(groups).map(k => `<div class="grp"><div class="gh">${esc(k)} <span>${groups[k].length}</span></div>${groups[k].map(x => `<div class="pp${isMe(x) ? ' me' : ''}"><span class="av" aria-hidden="true">${esc(String(x.name).trim()[0] || '?')}</span><span class="nm">${isMe(x) ? 'You' : esc(shortName(x.name))}</span><span class="ps">${esc([x.position, x.c && x.c !== 'r' ? DUTY[x.c] : ''].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>`).join('') || '<div class="note">Nobody is on the schedule that day.</div>'}
+      ${gone.length ? `<div class="lvl"><b>On leave:</b> ${gone.map(x => esc(isMe(x) ? 'You' : shortName(x.name))).join(', ')}</div>` : ''}
+      ${asked.length ? `<div class="wtl"><b>Asked for leave (waiting):</b> ${asked.map(x => esc(isMe(x) ? 'You' : shortName(x.name))).join(', ')}</div>` : ''}</div>`;
+  } else if (loading) detail = '<div class="empty">Loading who is working…</div>';
+  box.innerHTML = `<div class="cal"><div class="ch"><button type="button" class="nav" onclick="teamMonth(-1)" ${canPrev ? '' : 'disabled'} aria-label="Previous month">‹</button><h3>${fullMonth[+m - 1]} ${y}</h3><button type="button" class="nav" onclick="teamMonth(1)" ${canNext ? '' : 'disabled'} aria-label="Next month">›</button></div>
+    <div class="cw">${DOW.map(x => `<span>${x}</span>`).join('')}</div><div class="cg">${cells}</div>
+    <div class="lg"><span><i class="k mine"></i>You work</span><span><b class="k num">5</b>People on duty</span><span><i class="lvd"></i>Someone on leave</span><span><i class="nt"></i>Note</span></div></div>
+    ${detail}
+    <div class="note" style="margin:12px 2px 0">Tap a day to see who is working. Days more than a week ago are not shown. Leave reasons are private. Changes show here once the office approves them.</div>`;
+}
+// The top of the page: today at a glance.
+function renderToday() {
+  const box = $('today'); if (!box || !ME) return;
+  const day = d => ME.days.find(x => x.date === d), t = day(ME.today), tm = day(addDays(ME.today, 1));
+  const mine = d => !d ? 'Not on your schedule list' : d.absent ? 'Day off (approved leave)' : d.c ? `${DUTY[d.c] || 'On duty'}, ${shiftTxt(d)}` : 'Day off';
+  const T = TEAMC[ME.today];
+  let who = '';
+  if (T) {
+    const g = groupsOf(T), others = T.on.filter(x => !isMe(x));
+    who = others.length ? `<div class="tw"><div class="twh">${t && t.c && !t.absent ? 'Working with you today' : 'On duty today'}</div>${Object.keys(g).map(k => { const ppl = g[k].filter(x => !isMe(x)); return ppl.length ? `<div class="twl"><span>${esc(k)}</span>${ppl.map(x => esc(shortName(x.name))).join(', ')}</div>` : ''; }).join('')}</div>` : '<div class="tw note">Nobody else is on the schedule today.</div>';
+  } else who = '<div class="tw note">Checking who is on duty today…</div>';
+  const work = t && t.c && !t.absent;
+  box.innerHTML = `<div class="tc ${work ? 'on' : 'off'}"><div class="tl">Today · ${dowOf(ME.today)}, ${mon(ME.today)} ${dnum(ME.today)}</div>
+    <div class="tb">${work ? 'You work today' : 'You are off today'}</div><div class="ts">${esc(work ? mine(t) : (t && t.absent ? 'Approved leave. Rest well.' : 'Enjoy your day.'))}</div>
+    ${who}<div class="tn"><span>Tomorrow</span><b>${esc(mine(tm))}</b></div>
+    <button type="button" class="link" style="padding:6px 0 0" onclick="tab('team')">See the whole month →</button></div>`;
 }
 // ---- the request sheet
 function openReq(date) {
