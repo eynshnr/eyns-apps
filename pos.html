@@ -2014,7 +2014,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-180</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-181</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -5781,7 +5781,7 @@ const eynsPush = (() => {
               <label class="block text-[10px] font-bold uppercase text-amber-800 mb-1">Charge to this event's client:</label>
               <select ${loaded ? 'disabled' : ''} onchange="evtPick(this.value)" class="w-full text-xs font-bold text-slate-900 bg-amber-50/60 px-2.5 py-1.5 rounded-lg border border-amber-200 focus:outline-none">${opts}</select>
               ${ev && ac ? `<button type="button" onclick="evqOpen()" class="mt-1.5 w-full py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-extrabold">Add at the quotation price</button>` : ''}
-              ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed quotation is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
+              ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed event is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
             </div>`;
         }
       } else if (currentOrder.orderType === 'Room Charge') {
@@ -9501,7 +9501,7 @@ const eynsPush = (() => {
       showPrintPreviewModal(`Detailed statement — ${acc.name}`, html, 'max-w-[680px]');
     }
 
-    // Statement of Account for ONE EVENT: the confirmed quotation first (unchanged), then each extra order added later as its own section.
+    // Statement of Account for ONE EVENT: the confirmed event first (unchanged), then each extra order added later as its own section.
     function printEventSOA(id) {
       const e = evbFind(id); if (!e) { showToast('Event not found.', 'warning'); return; }
       const m = formatPHP, r2 = scR2, acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Client');
@@ -9509,13 +9509,13 @@ const eynsPush = (() => {
       let orig = findTx(e.id); if (orig && orig.voided) orig = null;
       const extras = evtPosted(e).slice().sort((a, b) => String(a.date + ' ' + (a.time || '')).localeCompare(String(b.date + ' ' + (b.time || ''))));
       const pend = evtPending(e), pendSum = pend.reduce((s, t) => s + evtSum(t.items), 0);
-      // 1) the original, confirmed quotation
+      // 1) the original, confirmed event
       const origTotal = r2(orig ? orig.netAmount : e.total);
       const lump = Boolean(e.bill && e.bill.lump);
       let oLines = (orig && (orig.items || []).length ? orig.items : (e.bill && e.bill.lines && e.bill.lines.length ? e.bill.lines : [])).map(l => ({ name: l.name, qty: l.qty, price: l.price }));
       if (!oLines.length) oLines = [{ name: `${e.occasion || 'Event'} (${e.id})`, qty: 1, price: origTotal }];
       let oRows, oCols = SOA_COLS_LINES;
-      if (lump) { oRows = [[escHtml(`${e.occasion || 'Event'}: package as per confirmed quotation ${e.id}`), '1', m(origTotal), m(origTotal)]]; }
+      if (lump) { oRows = [[escHtml(`${e.occasion || 'Event'}: package as per confirmed event ${e.id}`), '1', m(origTotal), m(origTotal)]]; }
       else {
         oRows = soaLineRows(oLines);
         const sum = r2(oLines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.price) || 0), 0));
@@ -9527,7 +9527,7 @@ const eynsPush = (() => {
       const oPaid = billed ? r2(Math.max(0, origTotal - arRemaining(orig))) : Math.min(origTotal, depSum), oBal = r2(origTotal - oPaid);
       const oFoot = [['Original quotation total', m(origTotal), true]].concat(deps.slice(0, 8).map(c => [`Less ${c.basis || c.type || 'payment'} (${prettyDay(c.date)}${c.method ? ', ' + c.method : ''})`, '-' + m(Math.min(c.amount, oPaid))]))
         .concat(oPaid - depSum > 0.004 ? [['Less other payments received', '-' + m(oPaid - Math.min(depSum, oPaid))]] : []).concat([['Balance of original quotation', m(oBal), true]]);
-      const sections = [{ title: `A. ORIGINAL: confirmed quotation ${e.id}`, sub: billed ? `Billed ${prettyDay(orig.date)}` : e.billedState === 'voided' ? 'Billing voided' : 'Not yet billed', cols: oCols, rows: oRows, foot: oFoot }];
+      const sections = [{ title: `A. ORIGINAL: confirmed event ${e.id}`, sub: billed ? `Billed ${prettyDay(orig.date)}` : e.billedState === 'voided' ? 'Billing voided' : 'Not yet billed', cols: oCols, rows: oRows, foot: oFoot }];
       // 2) each extra order, on its own
       let addTotal = 0, addPaid = 0;
       extras.forEach((t, i) => {
@@ -9546,7 +9546,7 @@ const eynsPush = (() => {
         detailsLabel: 'Event', details: [['Occasion', escHtml(e.occasion || 'Event')], ['Date', escHtml(when)]].concat(e.timeText ? [['Time', escHtml(e.timeText)]] : []).concat([['Venue', escHtml(e.venue || '—')]]).concat(e.pax ? [['Guests', e.pax + ' pax']] : []),
         sections, summaryTitle: 'Event account summary',
         summary: [['A. Original quotation', m(origTotal)]].concat(extras.length ? [[`B. Additional (${extras.length} order${extras.length > 1 ? 's' : ''})`, m(addTotal)]] : []).concat(pend.length ? [['C. Open extras tab (not yet billed)', m(pendSum)]] : []).concat(extras.length || pend.length ? [['Total charges', m(totalAll), 'bold']] : []).concat([['Less payments received', (paidAll > 0.004 ? '-' : '') + m(paidAll)], ['BALANCE DUE', m(balAll), 'total']]),
-        notes: ['The confirmed quotation (A) stays as agreed unless it is changed. Orders added after confirmation are listed separately (B), each with its own order slip number.'].concat(pend.length ? [`C is still an open tab (${m(pendSum)}). It is counted above but has not been billed out yet.`] : []).concat(e.status === 'Cancelled' ? ['This event is cancelled.'] : []),
+        notes: ['The confirmed event (A) stays as agreed unless it is changed. Orders added after confirmation are listed separately (B), each with its own order slip number.'].concat(pend.length ? [`C is still an open tab (${m(pendSum)}). It is counted above but has not been billed out yet.`] : []).concat(e.status === 'Cancelled' ? ['This event is cancelled.'] : []),
         sigs: ['Prepared by: ' + (appState.cashier || ''), 'Received / acknowledged by client (name, signature, date)']
       });
       try { closeModal('evb-modal'); } catch (x) {}
@@ -9562,6 +9562,10 @@ const eynsPush = (() => {
     // =========================================================================
     const RSV_ACTIVE = ['Tentative', 'Confirmed'];
     function rsvFind(id) { return (appState.reservations || []).find(x => x.id === id) || null; }
+    // A room held by a past event (prep room, extra rooms) is part of the event package: once its day has come, the desk
+    // does not chase it as an arrival, and it never shows as "did not arrive". It still blocks the room until its check-out date.
+    function rsvEventPast(r) { return !!evrDoc(r) && String(r.checkInDate) < getTodayDateStr(); }
+    function rsvBoardList() { return rsvOpen().filter(r => !rsvEventPast(r)); }
     function rsvOpen() { return (appState.reservations || []).filter(r => RSV_ACTIVE.includes(r.status)).sort((a, b) => String(a.checkInDate).localeCompare(String(b.checkInDate))); }
     // The next open reservation for a room that has not ended before `from` (default today).
     function rsvNextFor(roomNum, from) { from = from || getTodayDateStr(); return rsvOpen().find(r => String(r.roomNumber) === String(roomNum) && (r.checkOutDate || addDaysStr(r.checkInDate, r.nights || 1)) > from) || null; }
@@ -9791,7 +9795,7 @@ const eynsPush = (() => {
     function renderReservationBoard() {
       const el = document.getElementById('reservation-board'); if (!el) return;
       const today = getTodayDateStr();
-      const list = rsvOpen();
+      const list = rsvBoardList();
       { const bd = document.getElementById('hotel-resv-badge');
         if (bd) {
           const due = list.filter(r => r.checkInDate <= today).length;
@@ -9892,7 +9896,7 @@ const eynsPush = (() => {
     function renderCheckoutBanner() {
       const el = document.getElementById('checkout-banner'); if (!el) return;
       const due = (appState.rooms || []).filter(r => r.status === 'Occupied' && r.guest).map(r => ({ r, i: roomCheckoutInfo(r) })).filter(x => x.i && x.i.days <= 0).sort((a, b) => a.i.days - b.i.days);
-      const arr = rsvOpen().filter(r => r.checkInDate <= getTodayDateStr());
+      const arr = rsvBoardList().filter(r => r.checkInDate <= getTodayDateStr() && !evrDoc(r));
       if (!due.length && arr.length) {
         const lateA = arr.some(r => r.checkInDate < getTodayDateStr());
         el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${lateA ? 'bg-rose-700' : 'bg-sky-700'}`;
@@ -13437,7 +13441,7 @@ const eynsPush = (() => {
         ${pend.length ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold">Open tab ${formatPHP(pp)}</span>` : ''}
         ${acct ? `<button type="button" onclick="evtOpenAtPos('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-amber-400 text-amber-900 hover:bg-amber-50 font-bold">${pend.length ? 'Open the extras tab' : 'Add extras at the POS'}</button>` : '<span class="text-slate-400">Link a client in the Events Builder to add extras at the POS</span>'}</div>`;
     }
-    // Extras at the quotation's own prices: the lines of the confirmed quotation, each with its rate. Pick a line and how many more.
+    // Extras at the quotation's own prices: the lines of the confirmed event, each with its rate. Pick a line and how many more.
     function evqLines(ev) { return ((ev && ev.bill && ev.bill.lines) || []).map((l, i) => ({ i, name: String(l.name || ''), price: Number(l.price) || 0, qty: Number(l.qty) || 0 })).filter(l => l.name && l.price > 0); }
     function evqOpen() {
       const ev = evbFind(currentOrder.eventId); if (!ev) { showToast('Choose the event first.', 'warning'); return; }
