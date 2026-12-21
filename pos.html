@@ -2014,7 +2014,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-182</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-183</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3563,6 +3563,7 @@ const eynsPush = (() => {
         }
 
         const payload = safeText(await response.json());   // names typed anywhere (other apps, the sheet) can never turn into code on this screen
+        if (payload && payload.ok !== false) window.__syncOkAt = Date.now();   // screens that must show the latest copy check this
         if (payload && payload.ok === false && payload.code === 'LOGIN_REQUIRED') {
           authSession.clear();
           await requireSignIn();
@@ -13572,13 +13573,29 @@ const eynsPush = (() => {
       return (appState.collections || []).filter(c => /^held/i.test(String(c.status || '')) && (evbTagged(c, e) || (nm && String(c.clientName || '').toLowerCase().trim() === nm)))
         .map(c => ({ id: String(c.id), amount: Number(c.amount) || 0, date: c.date, basis: c.basis || c.type || 'Payment', method: c.method || '', linked: String(c.notes || '').includes(e.id) }));
     }
+    let evbPulling = false;
     async function evbPull(id) {
-      if (evbFind(id) && !readOutbox().length) { showToast('Getting the latest bill…'); try { await syncFromGoogleSheets(false); } catch (x) {} }   // never show an old bill: the quotation may have been revised
-      const e = evbFind(id); if (!e) return;
+      if (evbPulling) return;
+      const e0 = evbFind(id);
+      // Open the window at once with a clear loading state; the bill fills in when the latest copy is in.
+      let stale = false;
+      if (e0 && !readOutbox().length) {
+        evbPulling = true;
+        const box = document.getElementById('evbb-body'), sub = document.getElementById('evbb-sub');
+        if (sub) sub.textContent = `${e0.occasion || 'Event'} ${e0.id}`;
+        if (box) box.innerHTML = `<div class="py-10 flex flex-col items-center gap-3 text-slate-600" data-testid="evbb-loading" role="status"><i class="fa-solid fa-circle-notch animate-spin text-2xl text-emerald-800"></i><p class="font-bold text-sm">Getting the latest bill…</p><p class="text-[11px] text-slate-500 text-center max-w-xs">Checking the sheet for changes to the event, deposits and extra charges. This takes a few seconds.</p></div>`;
+        openModal('evb-bill-modal');
+        const t0 = Date.now();
+        try { await syncFromGoogleSheets(false); } catch (x) {} finally { evbPulling = false; }   // never show an old bill without saying so: the event may have been revised
+        stale = !(window.__syncOkAt >= t0);
+        if (document.getElementById('evb-bill-modal').classList.contains('hidden')) return;   // closed while loading
+      }
+      const e = evbFind(id); if (!e) { closeModal('evb-bill-modal'); showToast('This event is no longer on the board. It may have been changed or billed.', 'warning'); return; }
       evbb.adj = null; evbb.pendOk = false; evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
       evbb.xs = new Set(evbExtras(e).filter(x => x.pre).map(x => x.t.id)); evbb.xsMore = false;
       renderEvbBill(); openModal('evb-bill-modal');
+      if (stale || navigator.onLine === false) { const box = document.getElementById('evbb-body'); if (box) box.insertAdjacentHTML('afterbegin', '<p class="rounded-lg bg-amber-100 text-amber-900 font-bold px-3 py-2" data-testid="evbb-stale">Could not get the latest copy (no connection?). This may be an older bill. Check it before posting.</p>'); }
     }
     // Extra charges the client ran up on A/R (tabs, food, drinks): settled together with the event bill. Event extras slips and the client's
     // slips dated from the day before the event to the day after it are ticked to start with; the client's other open slips can be ticked too.
@@ -13657,7 +13674,7 @@ const eynsPush = (() => {
           <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
           : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2"><span class="block font-bold text-slate-700">Bill to</span>${acct ? escHtml(acct.name) : '<span class="text-rose-700 font-semibold">No client account. Link this client in the Events Builder first.</span>'}</div>`}
         </div>
-        <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'You will be asked for the Service Invoice number from the BIR booklet. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
+        <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'Next you can type the Service Invoice number, or press Skip and issue it later. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
         <button type="button" onclick="evbPost()" class="w-full px-4 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm active:scale-95 transition">${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</button>`;
     }
     function evbOpenTab(tabId) { closeModal('evb-bill-modal'); closeModal('evb-modal'); switchTab('pos'); loadParkedTabToPos(tabId, false); }
@@ -13681,9 +13698,9 @@ const eynsPush = (() => {
       const xs = mode === 'fully_paid' ? evbXsTicked(e).map(x => x.t) : [], xsAmt = scR2(xs.reduce((t, x) => t + arRemaining(x), 0));
       const go = async () => {
         let si = '';
-        if (mode === 'fully_paid') { const r = await askSiNumber({ title: `Service Invoice for ${who}`, amount: scR2(total + xsAmt) }); if (!r || !r.si) return; si = r.si; }
+        if (mode === 'fully_paid') { const r = await askSiNumber({ title: `Service Invoice for ${who} (optional)`, amount: scR2(total + xsAmt), canSkip: true }); if (!r) return; si = r.skip ? '' : (r.si || ''); }
         showConfirmDialog(mode === 'fully_paid' ? 'Post as fully paid sale?' : 'Post as charge to A/R?',
-          `${who}\n${e.occasion || 'Event'} (${e.id})\nSale date: ${prettyDay(evbb.date)}\nBill: ${formatPHP(total)}${evbb.adj ? ` (quotation ${formatPHP(scR2(e.total))}, special price: ${evbb.adj.reason.trim()})` : ''}\nDeposits applied: ${formatPHP(depAmt)}\n${xsAmt > 0 ? `Extra charges paid too: ${formatPHP(xsAmt)} (${xs.length} slip${xs.length > 1 ? 's' : ''})\n` : ''}${mode === 'fully_paid' ? `Collect now: ${formatPHP(scR2(total - depAmt + xsAmt))} by ${evbb.method}\nService Invoice: ${si}` : `Left on A/R: ${formatPHP(scR2(total - depAmt))}`}`,
+          `${who}\n${e.occasion || 'Event'} (${e.id})\nSale date: ${prettyDay(evbb.date)}\nBill: ${formatPHP(total)}${evbb.adj ? ` (quotation ${formatPHP(scR2(e.total))}, special price: ${evbb.adj.reason.trim()})` : ''}\nDeposits applied: ${formatPHP(depAmt)}\n${xsAmt > 0 ? `Extra charges paid too: ${formatPHP(xsAmt)} (${xs.length} slip${xs.length > 1 ? 's' : ''})\n` : ''}${mode === 'fully_paid' ? `Collect now: ${formatPHP(scR2(total - depAmt + xsAmt))} by ${evbb.method}\nService Invoice: ${si || 'none yet (issue it later)'}` : `Left on A/R: ${formatPHP(scR2(total - depAmt))}`}`,
           () => evbSend(e, mode, who, si, deps, acct, xs));
       };
       go();
