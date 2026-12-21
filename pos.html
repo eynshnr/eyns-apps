@@ -2007,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-173</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-174</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3191,7 +3191,7 @@ const eynsPush = (() => {
       const a = document.getElementById('mo-amount'); if (a) a.focus();
     }
     function closeBusinessDay() {
-      if (!(tillAllowed() || isOwnerRole())) { showToast('Only the POS tablet or the owner can close the day.', 'warning'); return; }
+      if (!(tillAllowed() || isOwnerRole())) { showToast('Only the till or the owner can close the day.', 'warning'); return; }
       const closing = getTodayDateStr(); let next = nextDateStr(closing); const cal = calendarDateStr(); if (cal > next) next = cal;
       const open = (appState.parkedTabs || []).length;
       const dcz = (appState.dayCash || {})[closing] || {}; const expectedLeft = openingFor(closing) + cashMovementFor(closing);
@@ -4202,7 +4202,7 @@ const eynsPush = (() => {
     function isClaimedTill() { return !!control.posDeviceId && control.posDeviceId === deviceId; }
     function requireTill() {
       if (tillAllowed()) return true;
-      showToast(`This device is not the POS tablet${control.posDeviceName ? ' (' + control.posDeviceName + ')' : ''}. Sales and cash entries are off here. The owner can switch the till in Control.`, 'warning');
+      showToast(`This device is not the till${control.posDeviceName ? ' (' + control.posDeviceName + ')' : ''}. Sales and cash entries are off here. The owner can switch the till in Control.`, 'warning');
       return false;
     }
     function failedCount() { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]').length; } catch (e) { return 0; } }
@@ -4251,7 +4251,7 @@ const eynsPush = (() => {
       if (!el) return;
       if (tillAllowed()) { el.className = 'hidden'; el.innerHTML = ''; return; }
       el.className = 'no-print bg-slate-800 text-white text-[11px] font-bold px-4 py-1 text-center';
-      el.innerHTML = `ADMIN MODE: this is not the POS tablet${control.posDeviceName ? ' (' + escHtml(control.posDeviceName) + ')' : ''}. Sales and cash entries are off here.${isOwnerRole() ? ' <button type="button" onclick="claimTill()" class="ml-2 px-2 py-0.5 rounded bg-amber-500 text-emerald-950 font-extrabold">Use this device as the till</button>' : ''}`;
+      el.innerHTML = `ADMIN MODE: this is not the till${control.posDeviceName ? ' (' + escHtml(control.posDeviceName) + ')' : ''}. Sales and cash entries are off here.${isOwnerRole() ? ' <button type="button" onclick="claimTill()" class="ml-2 px-2 py-0.5 rounded bg-amber-500 text-emerald-950 font-extrabold" title="Only if the till cannot be used, e.g. the PC is down. Switch back on the PC when it works again.">Emergency: use this device as the till</button>' : ''}`;
     }
     async function directPost(sheet, data) {
       const sess = authSession.get();
@@ -4270,13 +4270,13 @@ const eynsPush = (() => {
     setInterval(sendHeartbeat, 60000);
     async function claimTill() {
       if (!isTrueOwner()) { showToast('Only the owner can choose the POS device.', 'warning'); return; }
-      const name = (window.prompt('Name this device (for example: Tablet or Laptop):', deviceLabel() || (tillAllowed() && !control.posDeviceId ? 'Tablet' : 'Laptop')) || '').trim();
+      const name = (window.prompt('Name this device (for example: PC or Tablet):', deviceLabel() || 'PC') || '').trim();
       if (!name) return;
       if (control.posDeviceId && control.posDeviceId !== deviceId && !window.confirm(`The till is now "${control.posDeviceName || control.posDeviceId}". Make THIS device the till instead? Only one device can take sales. Entries still waiting on the old device will still be saved when it reconnects.`)) return;
       try { localStorage.setItem(DEVNAME_KEY, name); } catch (e) {}
       try {
         const out = await directPost('Device_Claim_POS', { device_id: deviceId, name });
-        if (out && out.ok) { applyControl(out.control); showToast(`${name} is now the POS tablet.`); }
+        if (out && out.ok) { applyControl(out.control); showToast(`${name} is now the till. Only this device can take sales.`); }
         else showToast((out && out.error) || 'Could not change the till.', 'error');
       } catch (e) { showToast('No connection. The till can only be changed while online.', 'error'); }
     }
@@ -4295,8 +4295,8 @@ const eynsPush = (() => {
     function renderControlModal() {
       const me = document.getElementById('ctl-this');
       if (!me) return;
-      const role = !control.posDeviceId ? 'No till chosen yet (any device can sell)' : (control.posDeviceId === deviceId ? 'This device IS the POS tablet' : `This device is in admin mode. The till is "${control.posDeviceName || control.posDeviceId}".`);
-      me.innerHTML = `<p class="font-bold text-slate-900">${escHtml(deviceLabel() || deviceId)} <span class="font-mono text-[10px] text-slate-400">${escHtml(deviceId)}</span></p><p class="text-slate-600">${escHtml(role)}</p>` + (control.posDeviceId === deviceId ? '' : `<button type="button" onclick="claimTill()" class="mt-2 px-3 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">${control.posDeviceId ? 'Use this device as the till' : 'Make this device the POS tablet'}</button>`);
+      const role = !control.posDeviceId ? 'No till chosen yet (any device can sell)' : (control.posDeviceId === deviceId ? 'This device IS the till (the only one that takes sales)' : `This device is in admin mode. The till is "${control.posDeviceName || control.posDeviceId}".`);
+      me.innerHTML = `<p class="font-bold text-slate-900">${escHtml(deviceLabel() || deviceId)} <span class="font-mono text-[10px] text-slate-400">${escHtml(deviceId)}</span></p><p class="text-slate-600">${escHtml(role)}</p>` + (control.posDeviceId === deviceId ? '' : `<button type="button" onclick="claimTill()" class="mt-2 px-3 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold">${control.posDeviceId ? 'Use this device as the till' : 'Make this device the till'}</button>`);
       const devs = control.devices || [];
       const anyUnsent = devs.some(d => Number(d.unsent) > 0 && d.device_id !== deviceId);
       document.getElementById('ctl-devices').innerHTML = devs.length ? devs.map(d => {
@@ -4653,7 +4653,7 @@ const eynsPush = (() => {
         for (const prefix of wanted) {
           // Send everything sold so far first, so the sheet never hands out a number we already used offline.
           // Never wait long for the internet at Bill Out: the send gets 4 seconds. If anything is still unsent, or the connection is
-          // known to be shaky or switched off, the POS tablet carries on with its own next number (the same safe offline path).
+          // known to be shaky or switched off, the till carries on with its own next number (the same safe offline path).
           let out = null, offline = false;
           const skipNet = workOffline() || (netShaky() && isClaimedTill());
           if (!skipNet && readOutbox().length) { try { await Promise.race([flushOutbox(false), new Promise(r => setTimeout(r, 4000))]); } catch (e) {} }
@@ -7929,7 +7929,7 @@ const eynsPush = (() => {
       const bal = billBalance(b);
       const amount = Math.round((parseFloat(document.getElementById('bp-amount').value) || 0) * 100) / 100;
       if (amount <= 0) { showToast('Enter the amount paid.', 'warning'); return; }
-      if (document.getElementById('bp-source').value === 'Cash Drawer' && !tillAllowed()) { showToast('Cash from the cash box can only be paid out on the POS tablet. Choose GCash / Bank here.', 'warning'); return; }
+      if (document.getElementById('bp-source').value === 'Cash Drawer' && !tillAllowed()) { showToast('Cash from the cash box can only be paid out on the till. Choose GCash / Bank here.', 'warning'); return; }
       if (amount > bal + 0.004) { showToast(`That is more than the balance (${formatPHP(bal)}).`, 'warning'); return; }
       const entry = {
         id: localId('PUR'), supplierId: b.supplierId, billId: b.id, date: getTodayDateStr(), time: getCurrentTimeStr(),
