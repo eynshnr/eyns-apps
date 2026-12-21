@@ -1208,10 +1208,17 @@ async function saveAcct() {
   const un = o.account && o.account.username; closePin(); await loadEmployees(); renderEmployees();
   toast((o.created ? 'Account added. ' : 'Account saved. ') + (un ? 'Username: ' + un + '.' : ''));
 }
+async function deleteOther(k) {
+  const a = OTHERS[k]; if (!a) return;
+  if (!confirm(`Delete the account of ${a.name}${a.username ? ' (' + a.username + ')' : ''}? They can no longer sign in to any app. Their past sales and records keep their name.`)) return;
+  const o = await api('account_delete', { userId: a.userId || a.id });
+  if (o && o.ok) { toast(`${a.name}'s account is deleted.`); await loadEmployees(); renderEmployees(); return; }
+  toast(o && o.error === 'Unknown request.' ? 'Deploy the latest employee_bridge.gs as a new version first, then try again.' : ((o && o.error) || 'Could not delete.'), true);
+}
 function renderOthers() {
   const box = $('others-box'); if (!box) return;
   box.innerHTML = `<div style="margin-top:16px"><b style="font-size:15px">Other accounts</b> <span class="note">People who sign in but are not on the Employees list above, for example the owner.</span></div>
-    ${OTHERS.length ? `<table class="t" style="margin-top:6px"><tr><th>Name</th><th>Username</th><th>Can open</th><th>Status</th><th></th></tr>${OTHERS.map((a, k) => `<tr><td>${esc(a.name)}</td><td>${esc(a.username) || '<span class="note">none yet</span>'}</td><td>${esc(ROLE_SHORT[a.role] || a.role)}</td><td>${a.active ? 'On' : 'Off'}</td><td><button class="btn" onclick="openOther(${k})">Edit</button></td></tr>`).join('')}</table>` : '<div class="note" style="margin-top:4px">None.</div>'}
+    ${OTHERS.length ? `<table class="t" style="margin-top:6px"><tr><th>Name</th><th>Username</th><th>Can open</th><th>Status</th><th></th></tr>${OTHERS.map((a, k) => `<tr><td>${esc(a.name)}</td><td>${esc(a.username) || '<span class="note">none yet</span>'}</td><td>${esc(ROLE_SHORT[a.role] || a.role)}</td><td>${a.active ? 'On' : 'Off'}</td><td style="white-space:nowrap"><button class="btn" onclick="openOther(${k})">Edit</button> <button class="btn" data-testid="acct-del" style="color:#991b1b" onclick="deleteOther(${k})">✕ Delete</button></td></tr>`).join('')}</table>` : '<div class="note" style="margin-top:4px">None.</div>'}
     <p style="margin-top:8px"><button class="btn" onclick="openNewOther()">+ Add account</button></p>`;
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (RQM) closeDecide(); else if (ACCM) closePin(); } });
