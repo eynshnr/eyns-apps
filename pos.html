@@ -2007,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-172</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-173</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -8597,13 +8597,15 @@ const eynsPush = (() => {
     /** ids = slips already ticked on the statement (optional). */
     function openSiIssue(ids) {
       if (!selectedClientAccountName) { showToast('Pick a client first.', 'warning'); return; }
-      _siClient = selectedClientAccountName; _siSel = {}; _siAmt = ''; _siOverride = false; _siReason = ''; _siBuilt = false;
+      _siClient = selectedClientAccountName; _siSel = {}; _siAmt = ''; _siOverride = false; _siReason = ''; _siBuilt = false; _siThen = 'ar';
       _siF = { person: '', dept: '', q: '', from: '', to: '', sort: 'date-asc' };
       let skipped = 0;
       if (Array.isArray(ids)) ids.forEach(id => { const t = findTx(id); if (t && siSlipState(t) === 'free') _siSel[id] = 1; else skipped++; });
       renderSiIssue(); openModal('sv-modal');
       if (skipped) showToast(`${skipped} ticked slip(s) left out: already paid or already on an invoice.`, 'warning');
     }
+    let _siThen = 'ar';   // after issuing: 'ar' = the client pays later (stays A/R), 'pay' = the payment is received now
+    function siSetThen(v) { _siThen = v === 'pay' ? 'pay' : 'ar'; renderSiIssue(); }
     function siFilterChanged() { slipReadBar('sv', _siF); renderSiIssue(); }
     function siTickAll(on) {
       const shown = slipSort(slipFilter(siSlips(), _siF), _siF.sort);
@@ -8643,10 +8645,14 @@ const eynsPush = (() => {
       const money = T.ids.length ? `<div class="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-1.5">
           <div class="flex justify-between"><span>Slips selected (${T.ids.length})</span><span class="font-mono font-bold">${P(T.osTotal)}</span></div>
           <div class="flex justify-between items-center"><span class="font-bold">Amount printed on the invoice ₱</span><input id="sv-amount" type="number" min="0.01" step="0.01" value="${_siAmt === '' ? T.osTotal : _siAmt}" oninput="_siAmt=this.value;siMoneyOnly()" class="w-36 border border-stone-300 rounded-lg px-2 py-1 text-right font-mono font-bold"></div>
-          <div id="sv-money">${siMoneyHtml(T)}</div></div>` : '';
+          <div id="sv-money">${siMoneyHtml(T)}</div></div>
+        <div class="rounded-xl border border-stone-200 p-3 space-y-1.5" data-testid="sv-then"><p class="font-bold">Is the client paying now?</p>
+          <label class="flex items-start gap-2 cursor-pointer rounded-lg px-2 py-1.5 ${_siThen === 'ar' ? 'bg-amber-50 border border-amber-300' : 'border border-transparent'}"><input type="radio" name="sv-then" value="ar" ${_siThen === 'ar' ? 'checked' : ''} onchange="siSetThen('ar')" class="mt-0.5"><span><b>No, keep it as A/R</b><span class="block text-[11px] text-slate-500">The invoice goes to the client; they pay later. Receive it then with Receive payment on the invoice.</span></span></label>
+          <label class="flex items-start gap-2 cursor-pointer rounded-lg px-2 py-1.5 ${_siThen === 'pay' ? 'bg-emerald-50 border border-emerald-300' : 'border border-transparent'}"><input type="radio" name="sv-then" value="pay" ${_siThen === 'pay' ? 'checked' : ''} onchange="siSetThen('pay')" class="mt-0.5"><span><b>Yes, receive the payment now</b><span class="block text-[11px] text-slate-500">Right after the invoice is saved, the payment window opens (cash, check or bank, tax withheld).</span></span></label>
+        </div>` : '';
       document.getElementById('sv-extra').innerHTML = (hasAny && isOwnerRole() ? `<label class="flex items-start gap-2 text-[11px] bg-amber-50 border border-amber-200 rounded-lg p-2"><input type="checkbox" ${_siOverride ? 'checked' : ''} onchange="siSetOverride(this.checked)" class="mt-0.5"><span><b>Replace a lost invoice.</b> Only with the client's affidavit of loss. The old invoice is cancelled and the slips get the new number.</span></label>` : '')
         + (_siOverride ? `<input id="sv-reason" value="${escHtml(_siReason)}" oninput="_siReason=this.value" placeholder="Affidavit of loss: who signed it and the date" class="w-full border border-stone-300 rounded-lg px-3 py-2">` : '') + money;
-      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siIssueSave()" class="flex-[2] py-2.5 rounded-xl bg-sky-800 text-white font-bold ${T.ids.length ? '' : 'opacity-40'}">Issue invoice for ${T.ids.length || 'the'} slip${T.ids.length === 1 ? '' : 's'}</button>`;
+      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siIssueSave()" class="flex-[2] py-2.5 rounded-xl bg-sky-800 text-white font-bold ${T.ids.length ? '' : 'opacity-40'}">Issue invoice for ${T.ids.length || 'the'} slip${T.ids.length === 1 ? '' : 's'}${_siThen === 'pay' ? ', then receive payment' : ' (pay later)'}</button>`;
     }
     function siMoneyHtml(T) {
       const P = formatPHP;
@@ -8681,8 +8687,9 @@ const eynsPush = (() => {
       T.ids.forEach(id => { const t = findTx(id); if (!t) return; t.laterSi = { number: no, date: today, by: appState.cashier || '' }; t.laterSiTyped = true; pushToGoogleSheets('Transaction_SI_Later', { txn_id: t.id, si_number: no, si_date: today, issued_by: appState.cashier || '' }); });
       saveAppState();
       closeModal('sv-modal'); try { inspectClientStatement(_siClient); renderSalesSummary(); } catch (e) {}
-      showToast(`${no} issued for ${T.ids.length} slip(s).${T.variance > 0 ? ' Variance ' + formatPHP(T.variance) + ', fee ' + formatPHP(T.fee) + '.' : ''}`);
+      showToast(`${no} issued for ${T.ids.length} slip(s).${T.variance > 0 ? ' Variance ' + formatPHP(T.variance) + ', fee ' + formatPHP(T.fee) + '.' : ''}${_siThen === 'pay' ? ' Now record the payment.' : ' It stays A/R until the client pays.'}`);
       setTimeout(prefetchNumbers, 400);
+      if (_siThen === 'pay') setTimeout(() => openSiPay(no), 250);
     }
 
     // ---- the invoices of one client, shown under the statement buttons ----
