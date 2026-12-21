@@ -2014,7 +2014,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-183</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-184</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4631,6 +4631,12 @@ const eynsPush = (() => {
             dropSent(item);
             alert(out.error + '\n\nThe number clashed with another device. Tell the owner now: this sale must be re-entered with a new number. Do not use the same slip.');
             syncFromGoogleSheets(false);
+            continue;
+          }
+          if (item.sheet === 'Online_Request_Update' && code === 'ALREADY' && item.data && item.data.status === 'Booked') {
+            dropSent(item);
+            alert(`${out.error}\n\nYour booking was still saved (${(item.data && item.data.link) || 'see the list'}). Check that the guest is not booked twice, and cancel one if so.`);
+            try { olrPoll(); } catch (e) {}
             continue;
           }
           // The server understood and refused (validation, role). Retrying will not help, but never lose it silently:
@@ -13262,8 +13268,11 @@ const eynsPush = (() => {
       olrMark(ref, 'Declined', { note }); showToast('Declined. Remember to text the guest.');
     }
     // Opens the usual form, filled in. Saving it marks the request Booked (see olrSaved).
-    function olrBook(ref) {
-      const r = OLR.list.find(x => x.ref === ref); if (!r) return;
+    async function olrBook(ref) {
+      if (OLR.booking) return; OLR.booking = true;
+      try { await olrPoll(); } finally { OLR.booking = false; }   // the latest status first: another device may have handled it a moment ago
+      const r = OLR.list.find(x => x.ref === ref); if (!r) { showToast('That request is no longer on the list.', 'warning'); return; }
+      if (r.status === 'Booked' || r.status === 'Declined') { showToast(`${r.ref} was already ${r.status.toLowerCase()} by ${r.handledBy || 'someone else'}. Nothing to do.`, 'warning'); renderOlr(); return; }
       const tag = `Online request ${r.ref}`;
       closeModal('olr-modal');
       if (r.type === 'room') {
