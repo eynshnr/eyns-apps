@@ -1336,7 +1336,7 @@
       });
       return out;
     }
-    // The rooms a confirmed quotation holds in the hotel (prep room, additional rooms). The component fills EV_ROOMS on every render with the POS room list.
+    // The rooms a confirmed event holds in the hotel (prep room, additional rooms). The component fills EV_ROOMS on every render with the POS room list.
     const EV_ROOMS = { list: [], posRoomOf: null, loaded: false };
     function evRoomHolds(q) {
       const map = q.roomBookingsMap || {}, out = [];
@@ -1930,7 +1930,7 @@
     const CAT_CATEGORIES = ['Rental', 'Suppliers', 'Catering'];
     const CAT_BILLINGS = [['per_piece', 'Per piece'], ['per_pax', 'Per guest'], ['per_day', 'Per day'], ['fixed', 'Fixed / lot']];
     // ---------------------------------------------------------------- Send the BEO to the staff (moved here from the Staff app)
-    // The owner or manager picks a lead for Kitchen, Styling, Catering (and Equipment) on the confirmed quotation. The leads see the event (no prices)
+    // The owner or manager picks a lead for Kitchen, Styling, Catering (and Equipment) on the confirmed event. The leads see the event (no prices)
     // in the Employee portal, fill in their part, and the owner approves it here. It talks to the Employee script with the POS sign-in.
     const EMP_BRIDGE_DEFAULT = 'https://script.google.com/macros/s/AKfycbysivwU3i4zVvWviWEuPjSpsT1Ukmq6fR6LlHPEtuR4ZFWsD_Dya4wF47OzqrJXl-JKSA/exec';
     const BEO_LEAD_TEAMS = [['kitchen', 'Kitchen'], ['styling', 'Styling'], ['catering', 'Catering']];
@@ -4469,7 +4469,7 @@
         const changed = nextStatus !== quoteStatus;
         setQuoteStatus(nextStatus);
         const alreadySaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
-        const histText = { Draft: 'Moved back to Draft', Sent: 'Marked as sent to the client', Confirmed: 'Confirmed by the client. Official Confirmed Quotation', 'Fully Paid': 'Marked Fully Paid' }[nextStatus] || `Status: ${nextStatus}`;
+        const histText = { Draft: 'Moved back to Draft', Sent: 'Marked as sent to the client', Confirmed: 'Confirmed by the client. Official Confirmed Event', 'Fully Paid': 'Marked Fully Paid' }[nextStatus] || `Status: ${nextStatus}`;
         const hist = changed ? addHistory(nextStatus === 'Confirmed' ? 'confirmed' : 'status', note ? `${histText} (${note})` : histText) : quoteHistory;
         if (alreadySaved || nextStatus === 'Confirmed') {
           handleSaveCurrentQuoteToLog({ quoteStatus: nextStatus, quoteHistory: hist, ...(extra || {}) });
@@ -5481,7 +5481,7 @@
       const confirmPanel = (
         <div className="rounded-2xl border-2 border-emerald-700/60 bg-emerald-50 p-4 space-y-3">
           <div className="font-serif text-lg font-bold text-emerald-950">Confirm this quotation</div>
-          <p className="text-xs text-emerald-950/85">Confirming makes this the <strong>Official Confirmed Quotation</strong>. It locks. The team BEO and billing open. You can still revise it later, and the revision is recorded.</p>
+          <p className="text-xs text-emerald-950/85">Confirming makes this the <strong>Official Confirmed Event</strong>. It locks. The team BEO and billing open. You can still revise it later, and the revision is recorded.</p>
           <label className={`agree-box flex items-start gap-2.5 cursor-pointer rounded-xl p-2 -m-2 ${agreeNudge && !agreeOk ? 'ring-2 ring-rose-500 bg-rose-50' : ''}`}>
             <input type="checkbox" checked={agreeOk} onChange={e => { setAgreeOk(e.target.checked); if (e.target.checked) setAgreeNudge(false); }} className="mt-1 w-6 h-6 accent-emerald-700 shrink-0" />
             <span className="text-sm font-bold text-emerald-950">The client agreed to this quotation and the total of {formatCurrency(totals.grandTotal)}.</span>
@@ -5494,8 +5494,8 @@
       const handleRevise = async () => {
         if (eventClose) { showToast('This event is closed. The owner must reopen it first.'); return; }
         if (eventPosting) { showToast('This quote is already billed. Void the billing first (Billing tab), then revise.'); return; }
-        if (!window.confirm('Revise this confirmed quotation?\n\nIt unlocks for editing. When you save the revision it locks again, and the change is recorded in History.')) return;
-        if (!(await ownerCode(`Revise confirmed quotation ${docNumber}`))) return;
+        if (!window.confirm('Revise this confirmed event?\n\nIt unlocks for editing. When you save the revision it locks again, and the change is recorded in History.')) return;
+        if (!(await ownerCode(`Revise confirmed event ${docNumber}`))) return;
         setReviseFrom(Number(totals.grandTotal) || 0);
         setRevising(true);
         setPreviewMode('client');
@@ -5538,10 +5538,10 @@
       };
       const handleReinstate = async () => {
         if (authInfo.authRequired && !isOwner) { showToast('Only the owner can reinstate a cancelled event.'); return; }
-        if (!window.confirm(`Reinstate ${docNumber}? It becomes the Confirmed quotation again.`)) return;
+        if (!window.confirm(`Reinstate ${docNumber}? It becomes the Confirmed event again.`)) return;
         if (!venueClashOk()) return;
         if (!(await ownerCode(`Reinstate event ${docNumber}`))) return;
-        const hist = addHistory('confirmed', 'Reinstated as the Official Confirmed Quotation');
+        const hist = addHistory('confirmed', 'Reinstated as the Official Confirmed Event');
         setQuoteStatus('Confirmed');
         setHubTab('home');
         await handleSaveCurrentQuoteToLog({ quoteStatus: 'Confirmed', quoteHistory: hist });
@@ -5908,7 +5908,7 @@
 
       const handleDeleteSavedQuote = async targetDocNumber => {
         const gone = savedQuotes.find(x => x.docNumber === targetDocNumber);
-        if (gone && (EV_ACTIVE.indexOf(gone.quoteStatus) !== -1 || gone.quoteStatus === 'Cancelled' || gone.eventPosting)) { if (!(await ownerCode(`Delete confirmed quotation ${targetDocNumber}`, targetDocNumber))) return; }
+        if (gone && (EV_ACTIVE.indexOf(gone.quoteStatus) !== -1 || gone.quoteStatus === 'Cancelled' || gone.eventPosting)) { if (!(await ownerCode(`Delete confirmed event ${targetDocNumber}`, targetDocNumber))) return; }
         if (gone && gone._bkSig && posUrl.trim()) { postPosAction(posUrl, posKey, 'Event_Booking', evPayload(gone, 'Removed')).catch(() => {}); }
         setSavedQuotes(prev => prev.filter(x => x.docNumber !== targetDocNumber));
         if (!quotesSheetUrl.trim()) {
@@ -6049,7 +6049,7 @@
         setShowExtraDishes(false);
         setShowSpecsEarly(false);
         try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
-        showToast(asDuplicate ? `Duplicated quote for ${q.clientName}.` : (q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid') ? `Opened ${q.docNumber}, the confirmed quotation.` : `Opened ${q.docNumber}. Review it, then confirm.`);
+        showToast(asDuplicate ? `Duplicated quote for ${q.clientName}.` : (q.quoteStatus === 'Confirmed' || q.quoteStatus === 'Fully Paid') ? `Opened ${q.docNumber}, the confirmed event.` : `Opened ${q.docNumber}. Review it, then confirm.`);
       };
 
       // Arriving from the POS Events board ("Open quotation") with ?open=<quotation no.>: open that quotation once the saved list has it.
@@ -6705,7 +6705,7 @@
                 <section className="space-y-3">
                   <h2 className="font-serif text-lg font-bold text-espresso-950">Confirmed <span className="text-sm font-sans font-bold text-espresso-800/60">({savedConfirmed.length})</span></h2>
                   {savedConfirmed.length === 0 ? (
-                    <p className="text-sm text-espresso-800/70 bg-white border border-dashed border-cream-200 rounded-2xl p-5">Confirmed quotations will appear here. Open one to make the BEO or record payments.</p>
+                    <p className="text-sm text-espresso-800/70 bg-white border border-dashed border-cream-200 rounded-2xl p-5">Confirmed events will appear here. Open one to make the BEO or record payments.</p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {savedConfirmed.map(q => (
@@ -6904,7 +6904,7 @@
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <div className="font-serif text-xl font-bold"><i className="fa-solid fa-circle-check mr-2"></i>Quotation confirmed</div>
-                          <p className="text-sm text-emerald-50/90 mt-1">{docNumber} is now the Official Confirmed Quotation. What next? Make the BEO, or record the downpayment. Either one first.</p>
+                          <p className="text-sm text-emerald-50/90 mt-1">{docNumber} is now the Official Confirmed Event. What next? Make the BEO, or record the downpayment. Either one first.</p>
                         </div>
                         <button type="button" onClick={() => setJustConfirmed(false)} className="text-emerald-50/80 text-xs font-bold underline shrink-0">Dismiss</button>
                       </div>
@@ -6965,7 +6965,7 @@
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
                           <div className="flex items-center gap-2 font-serif text-base font-bold text-espresso-950"><i className="fa-solid fa-clipboard-check text-gold-600"></i><span>Team BEO</span></div>
-                          <p className="text-[11px] text-espresso-800/75 flex-1">Handouts for the kitchen, styling and catering teams. No prices. Made from this confirmed quotation.</p>
+                          <p className="text-[11px] text-espresso-800/75 flex-1">Handouts for the kitchen, styling and catering teams. No prices. Made from this confirmed event.</p>
                           <div className="text-[11px] font-bold text-espresso-800">{flowBeoStarted ? 'In progress' : 'Not started'}</div>
                           <button type="button" onClick={() => openHub('beo')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">{flowBeoStarted ? 'Continue the BEO' : 'Make the BEO'}</button>
                         </div>
@@ -6985,7 +6985,7 @@
 
                   {hubTab === 'quotation' && (
                     <section className="bg-white rounded-2xl p-5 border border-cream-200 shadow-sm space-y-3 step-in">
-                      <h2 className="font-serif text-lg font-bold text-espresso-950">Confirmed quotation</h2>
+                      <h2 className="font-serif text-lg font-bold text-espresso-950">Confirmed event</h2>
                       <p className="text-xs text-espresso-800/80">This is the official copy the client agreed to. To change anything, press <strong>Revise quote</strong> above. The change is recorded in History.</p>
                       <div className="flex flex-wrap gap-2">
                         <button type="button" onClick={() => window.print()} className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold">Print A4</button>
@@ -7002,7 +7002,7 @@
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0 flex-1 basis-56">
                             <h2 className="font-serif text-lg font-bold text-espresso-950">Team BEO</h2>
-                            <p className="text-xs text-espresso-800/80 mt-0.5">Made from the confirmed quotation. The team handouts are on the right, with no prices. Add a note for each team there, then print the sheets.</p>
+                            <p className="text-xs text-espresso-800/80 mt-0.5">Made from the confirmed event. The team handouts are on the right, with no prices. Add a note for each team there, then print the sheets.</p>
                           </div>
                           <button type="button" onClick={saveBeo} className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">Save BEO</button>
                         </div>
