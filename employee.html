@@ -328,7 +328,7 @@
   </div>
   <div class="wrap hidden" id="v-thm">
     <div class="card" data-testid="thm-card">
-      <b>13th month pay</b> <span class="note">Basic pay for the days present ÷ 12. Each day is at the day rate of its own payroll week. A day counts once if the person worked that day, whatever the number of shifts; a half day counts as 0.5.</span>
+      <b>13th month pay</b> <span class="note">Basic pay for the days present ÷ 12. Each day is at the day rate of its own payroll week. A day counts once if the person worked that day, whatever the number of shifts. Half days are not counted.</span>
       <div class="bar" style="margin:8px 0 0;flex-wrap:wrap;gap:8px">
         <label><b>Year</b> <select id="thm-year" onchange="thmLoad()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label>
         <label class="note" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="thm-draft" checked onchange="thmRender()"> Count weeks not finalized yet</label>
@@ -339,7 +339,7 @@
       <div id="thm-msg" class="note" style="margin-top:6px"></div>
       <div style="overflow:auto;margin-top:8px"><table class="t" id="thm-table"></table></div>
       <details style="margin-top:8px"><summary class="note" style="cursor:pointer;font-weight:700">How this is worked out</summary><div class="note" style="margin-top:4px;line-height:1.5">
-        Days present come from the weekly payroll: each date in the year where the person had restaurant, prep, event or styling work counts as 1 day. Two shifts on one day is still 1 day; a half day is 0.5. Overtime, bonuses and allowances are not counted.<br>
+        Days present come from the weekly payroll: each date in the year where the person had restaurant, prep, event or styling work counts as 1 day. Two shifts on one day is still 1 day. Half days are not counted. Overtime, bonuses and allowances are not counted.<br>
         Each day is valued at the restaurant day rate written in that week's payroll, so a raise in the middle of the year is counted correctly (the rate column shows each rate and how many days). A week saved without a rate uses today's rate from the Employees list. "Use one rate" lets you type one rate for all days instead. Days added with Adjust (for example, December days not yet in payroll) use the latest rate. These changes stay on this device only and do not change payroll.<br>
         People who left during the year are listed if they have days. Extra (on-call) staff are not included.</div></details>
     </div>
@@ -580,10 +580,10 @@ const THM_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 function thmEditsKey(y) { return 'eyns_13th_' + y; }
 function thmEdits(y) { try { return JSON.parse(localStorage.getItem(thmEditsKey(y)) || '{}') || {}; } catch (e) { return {}; } }
 function thmSaveEdit(id, k, v) { const y = THM.year, e = thmEdits(y); e[id] = e[id] || {}; if (v === '' || v == null) delete e[id][k]; else e[id][k] = +v || 0; try { localStorage.setItem(thmEditsKey(y), JSON.stringify(e)); } catch (x) {} thmRender(); }
-/** Dates this person worked in one payroll week, with how much of a day: two shifts on one day = 1 day, a half day = 0.5. */
+/** Full days this person worked in one payroll week: two shifts on one day = 1 day; a half day is not counted. */
 function thmDates(run, inputs) {
   const d = applyDays(inputs || {}), out = [];
-  for (let j = 0; j < 7; j++) { const u = ['rest', 'prep', 'ev', 'sty'].reduce((a, k) => a + (+((d[k] || [])[j]) || 0), 0); if (u > 0) out.push({ dt: addDays(run.start, j), v: Math.min(1, u) }); }
+  for (let j = 0; j < 7; j++) { const u = ['rest', 'prep', 'ev', 'sty'].reduce((a, k) => a + (+((d[k] || [])[j]) || 0), 0); if (u >= 1) out.push({ dt: addDays(run.start, j), v: 1 }); }
   return out;
 }
 async function thmLoad(force) {
