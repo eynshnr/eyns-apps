@@ -356,6 +356,7 @@
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
             <button onclick="openEventsBoard()" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openTableRes()" class="more-item" title="Book a table ahead: date, time, pre-ordered dishes and a deposit"><i class="fa-solid fa-calendar-check"></i><span>Table reservations</span><span id="tres-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
+            <button onclick="openAdvOrders()" class="more-item" data-testid="more-ao" title="Party trays and food ordered ahead, for pick-up or delivery, with a downpayment"><i class="fa-solid fa-box-open"></i><span>Advance orders</span><span id="ao-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Type in a past A/R bill. Counts as a sale on its bill date; never in the cash box."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
             <button onclick="openRoyalty()" class="more-item" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale."><i class="fa-solid fa-handshake"></i><span>Royalty bill</span></button>
             <button onclick="openDueModal()" class="more-item" title="Equipment out with clients and when it is due back"><i class="fa-solid fa-bell"></i><span>Equipment due back</span></button>
@@ -2007,7 +2008,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-177</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-178</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2711,6 +2712,68 @@
   </div>
 
   <!-- Find a bill: search every sale ever recorded -->
+  <!-- ADVANCE ORDERS: party trays and other food ordered ahead, picked up or delivered. Kept with the table bookings (kind = order), so deposits work the same way. -->
+  <div id="ao-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
+        <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-box-open text-amber-400 mr-1.5"></i>Advance orders</h3>
+          <p class="text-[11px] text-emerald-300">Party trays and food ordered ahead, for pick-up or delivery. The downpayment is held and taken off the bill on the day.</p></div>
+        <div class="shrink-0 flex gap-1.5">
+          <button type="button" onclick="aoPrep()" data-testid="ao-prep" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs" title="What the kitchen must prepare on the day shown"><i class="fa-solid fa-list-check"></i> Kitchen prep list</button>
+          <button type="button" onclick="aoNew()" data-testid="ao-new" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs"><i class="fa-solid fa-plus"></i> New order</button>
+          <button type="button" onclick="closeModal('ao-modal')" class="px-3 py-2 rounded-xl bg-white text-emerald-950 font-bold text-xs">Close</button>
+        </div>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="ao-view" onchange="renderAo()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white font-bold"><option value="upcoming">Coming up</option><option value="day">One day</option><option value="all">Everything</option></select>
+          <span id="ao-daybar" class="hidden items-center gap-1">
+            <button type="button" onclick="aoShift(-1)" class="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">&lsaquo;</button>
+            <input type="date" id="ao-date" onchange="renderAo()" class="px-2 py-1.5 rounded-lg border border-stone-300" />
+            <button type="button" onclick="aoShift(1)" class="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">&rsaquo;</button>
+            <button type="button" onclick="aoShift(0)" class="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold">Today</button>
+          </span>
+          <input type="search" id="ao-q" oninput="renderAo()" placeholder="Search name, contact, tray" class="flex-1 min-w-[140px] px-3 py-2 rounded-lg border border-stone-300" />
+          <select id="ao-status" onchange="renderAo()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white"><option value="open">Open orders</option><option value="All">All statuses</option><option>Completed</option><option>Cancelled</option><option value="No-show">Not picked up</option></select>
+        </div>
+        <div id="ao-summary" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
+        <div id="ao-list" class="max-h-[56vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl"></div>
+      </div>
+    </div>
+  </div>
+  <div id="ao-form-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
+    <form onsubmit="aoSaveForm(event)" class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[94vh] overflow-y-auto border border-stone-200 text-xs">
+      <div class="bg-emerald-950 text-white px-5 py-3"><h3 id="aof-title" class="text-base font-extrabold">New advance order</h3><p id="aof-sub" class="text-[11px] text-emerald-300">Party trays and food ordered ahead.</p></div>
+      <div class="p-4 space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block font-bold text-slate-700">Customer name<input id="aof-name" required class="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 font-normal" /></label>
+          <label class="block font-bold text-slate-700">Contact number<input id="aof-contact" inputmode="tel" class="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 font-normal" /></label>
+          <label class="block font-bold text-slate-700">Date needed<input id="aof-date" type="date" required class="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 font-normal" /></label>
+          <label class="block font-bold text-slate-700">Ready by (time)<input id="aof-time" type="time" required class="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 font-normal" /></label>
+        </div>
+        <div class="rounded-xl border border-stone-200 p-3 space-y-2">
+          <div class="flex gap-3 font-bold text-slate-700"><label class="flex items-center gap-1.5"><input type="radio" name="aof-ful" value="pickup" checked onchange="aoFul()"> Pick-up</label><label class="flex items-center gap-1.5"><input type="radio" name="aof-ful" value="delivery" onchange="aoFul()"> Delivery</label></div>
+          <div id="aof-del" class="hidden grid grid-cols-3 gap-2">
+            <label class="col-span-2 block font-bold text-slate-700">Delivery address<input id="aof-addr" class="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 font-normal" placeholder="Street, barangay, landmark" /></label>
+            <label class="block font-bold text-slate-700">Delivery fee ₱<input id="aof-fee" type="number" min="0" step="any" oninput="aoRenderItems()" class="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 font-normal font-mono" placeholder="0" /></label>
+          </div>
+        </div>
+        <div class="rounded-xl border border-stone-200 p-3 space-y-2">
+          <div class="font-bold text-slate-700">What they ordered</div>
+          <div class="flex flex-wrap gap-1.5 items-center"><select id="aof-dish" class="flex-1 min-w-[180px] px-2 py-2 rounded-lg border border-stone-300 bg-white"></select><input id="aof-qty" type="number" min="1" value="1" class="w-16 px-2 py-2 rounded-lg border border-stone-300 font-mono" aria-label="Quantity" /><button type="button" onclick="aoAddDish()" class="px-3 py-2 rounded-lg bg-emerald-900 text-white font-bold">Add from the menu</button></div>
+          <div class="flex flex-wrap gap-1.5 items-center"><input id="aof-cname" placeholder="Not on the menu? e.g. Pancit Canton tray, good for 15" class="flex-1 min-w-[180px] px-2 py-2 rounded-lg border border-stone-300" /><input id="aof-cprice" type="number" min="0" step="any" placeholder="Price ₱" class="w-24 px-2 py-2 rounded-lg border border-stone-300 font-mono" aria-label="Price" /><input id="aof-cqty" type="number" min="1" value="1" class="w-16 px-2 py-2 rounded-lg border border-stone-300 font-mono" aria-label="Quantity" /><button type="button" onclick="aoAddCustom()" class="px-3 py-2 rounded-lg bg-white border border-stone-300 font-bold">Add this tray</button></div>
+          <div id="aof-items" class="space-y-1"></div>
+        </div>
+        <div class="rounded-xl border border-sky-200 bg-sky-50/50 p-3 space-y-2">
+          <div class="font-bold text-slate-700">Downpayment now <span id="aof-dep-have" class="font-normal text-sky-800"></span></div>
+          <div class="flex gap-2"><input id="aof-dep" type="number" min="0" step="any" placeholder="₱ 0" class="flex-1 px-3 py-2 rounded-lg border border-stone-300 font-mono" /><select id="aof-depm" class="px-2 py-2 rounded-lg border border-stone-300 bg-white"><option value="Cash">Cash</option><option value="GCash">Bank Payment</option></select></div>
+          <p class="text-[10px] text-slate-500">Held like a reservation fee. It comes off the bill when the order is released. If the order is cancelled, the owner returns it.</p>
+        </div>
+        <label class="block font-bold text-slate-700">Notes (for the kitchen)<textarea id="aof-notes" rows="2" class="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 font-normal" placeholder="e.g. less spicy, label the trays, bring serving spoons"></textarea></label>
+      </div>
+      <div class="px-4 pb-4 flex gap-2"><button type="button" onclick="closeModal('ao-form-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button type="submit" data-testid="aof-save" class="flex-[2] py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold">Save order</button></div>
+    </form>
+  </div>
   <div id="tres-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
@@ -3588,7 +3651,8 @@ const eynsPush = (() => {
               colIds: String(r.col_ids || '').split(',').map(x => x.trim()).filter(Boolean), refunded: Number(r.refunded) || 0, depositUsed: Number(r.deposit_used) || 0, preorder: arr(r.preorder_json),
               notes: String(r.notes || ''), createdBy: String(r.created_by || ''), createdAt: String(r.created_at || ''), updatedBy: String(r.updated_by || ''), updatedAt: String(r.updated_at || ''),
               arrivedOn: r.arrived_on ? formatAnyDate(r.arrived_on) : '', saleId: String(r.sale_id || ''), endedReason: String(r.ended_reason || ''), history: arr(r.history_json),
-              eventId: String(r.event_id || ''), tableSeats: Number(r.table_seats) || 0, tableShape: String(r.table_shape || ''), seats: arr(r.seats_json).map(z => ({ no: Number(z.no), name: String(z.name || '') })) };
+              eventId: String(r.event_id || ''), tableSeats: Number(r.table_seats) || 0, tableShape: String(r.table_shape || ''), seats: arr(r.seats_json).map(z => ({ no: Number(z.no), name: String(z.name || '') })),
+              kind: String(r.kind || ''), fulfil: String(r.fulfil || ''), address: String(r.address || ''), deliveryFee: Number(r.delivery_fee) || 0 };
           });
         }
         if (Array.isArray(payload.equipmentOut)) { appState.equipmentOut = payload.equipmentOut.map(j => ({ doc_number: String(j.doc_number || ''), client: String(j.client || ''), assigned_to: String(j.assigned_to || ''), due_date: String(j.due_date || '').slice(0, 10), items: (j.items || []).map(i => ({ name: String(i.name || ''), qty: Number(i.qty) || 0 })) })); try { dueCheck(); } catch (e) {} }
@@ -12821,6 +12885,7 @@ const eynsPush = (() => {
       if (i >= 0) appState.tableRes[i] = rec; else appState.tableRes.push(rec);
       saveAppState();
       pushToGoogleSheets('Table_Res_Save', rec);
+      if (rec.kind === 'order') { try { const m = document.getElementById('ao-modal'); if (m && !m.classList.contains('hidden')) renderAo(); aoBadge(); } catch (e) {} }
     }
     function tresRollback(rec) {
       const id = rec && rec.id; if (!id) return null;
@@ -12834,7 +12899,7 @@ const eynsPush = (() => {
       const a = tresMin(time); if (a < 0) return '';
       const b = a + Math.max(15, Number(mins) || 120);
       for (const r of (appState.tableRes || [])) {
-        if (r.id === ignoreId || r.table !== table || r.date !== date || !TRES_ACTIVE.includes(r.status)) continue;
+        if (r.id === ignoreId || r.kind === 'order' || r.table !== table || r.date !== date || !TRES_ACTIVE.includes(r.status)) continue;
         const x = tresMin(r.time), y = x + Math.max(15, Number(r.minutes) || 120);
         if (x >= 0 && x < b && a < y) {
           const theirs = (r.seats || []).map(z => Number(z.no)), mine = (seatNos || []).map(Number);
@@ -12903,10 +12968,185 @@ const eynsPush = (() => {
     }
     function tresBadge() {
       const b = document.getElementById('tres-badge'); if (!b) return;
-      const n = (appState.tableRes || []).filter(r => r.date === getTodayDateStr() && (r.status === 'Tentative' || r.status === 'Confirmed')).length;
+      const n = (appState.tableRes || []).filter(r => r.kind !== 'order' && r.date === getTodayDateStr() && (r.status === 'Tentative' || r.status === 'Confirmed')).length;
+      try { aoBadge(); } catch (e) {}
       b.textContent = n; b.classList.toggle('hidden', n === 0); b.classList.toggle('flex', n > 0);
     }
 
+
+    // =========================================================================
+    // ADVANCE ORDERS: party trays and other food ordered ahead, for pick-up or delivery.
+    // Stored with the table bookings (kind = 'order'), so the deposit is held, applied at Bill Out and returned on cancel exactly like a table deposit.
+    // =========================================================================
+    let aof = { id: '', items: [] };
+    const aoIsOrder = r => r && r.kind === 'order';
+    const aoTotal = r => scR2((r.preorder || []).reduce((x, i) => x + (Number(i.price) || 0) * (Number(i.qty) || 0), 0) + (Number(r.deliveryFee) || 0));
+    function aoBadge() {
+      const b = document.getElementById('ao-badge'); if (!b) return;
+      const today = getTodayDateStr(), n = (appState.tableRes || []).filter(r => aoIsOrder(r) && r.date === today && TRES_ACTIVE.includes(r.status) && r.status !== 'Arrived').length;
+      b.textContent = n; b.classList.toggle('hidden', n === 0); b.classList.toggle('flex', n > 0);
+    }
+    function openAdvOrders() { const d = document.getElementById('ao-date'); if (!d.value) d.value = getTodayDateStr(); renderAo(); openModal('ao-modal'); }
+    function aoShift(n) { const d = document.getElementById('ao-date'); d.value = n === 0 ? getTodayDateStr() : addDaysStr(d.value || getTodayDateStr(), n); renderAo(); }
+    function renderAo() {
+      const box = document.getElementById('ao-list'), sum = document.getElementById('ao-summary'); if (!box) return;
+      const view = document.getElementById('ao-view').value, day = document.getElementById('ao-date').value || getTodayDateStr(), q = document.getElementById('ao-q').value.trim().toLowerCase(), st = document.getElementById('ao-status').value, today = getTodayDateStr();
+      const db = document.getElementById('ao-daybar'); db.classList.toggle('hidden', view !== 'day'); db.classList.toggle('flex', view === 'day');
+      let rows = (appState.tableRes || []).filter(r => aoIsOrder(r) && (st === 'open' ? TRES_ACTIVE.includes(r.status) : st === 'All' || r.status === st)
+        && (view === 'day' ? r.date === day : view === 'upcoming' ? r.date >= today || (TRES_ACTIVE.includes(r.status) && st === 'open') : true)
+        && (!q || [r.name, r.contact, r.notes, r.id, r.address, (r.preorder || []).map(i => i.name).join(' ')].join(' ').toLowerCase().includes(q)));
+      rows.sort((a, b) => view === 'all' ? (b.date + b.time).localeCompare(a.date + a.time) : (a.date + a.time).localeCompare(b.date + b.time));
+      const tot = rows.reduce((x, r) => x + aoTotal(r), 0), dep = rows.reduce((x, r) => x + (TRES_ACTIVE.includes(r.status) ? tresDepositLeft(r) : 0), 0);
+      sum.innerHTML = `<span>${rows.length} order${rows.length === 1 ? '' : 's'} · ${formatPHP(tot)}</span><span class="font-mono text-sky-800">${dep > 0 ? formatPHP(dep) + ' downpayments held' : ''}</span>`;
+      if (!rows.length) { box.innerHTML = `<p class="p-6 text-center text-slate-400">No orders${view === 'day' ? ' on ' + prettyDay(day) : ''}. Press New order to take one.</p>`; aoBadge(); return; }
+      const badge = { Tentative: ['bg-amber-100 text-amber-800', 'Not confirmed'], Confirmed: ['bg-emerald-100 text-emerald-800', 'Confirmed'], Arrived: ['bg-sky-100 text-sky-800', 'Released, billing'], Completed: ['bg-stone-100 text-slate-600', 'Done'], Cancelled: ['bg-rose-100 text-rose-700', 'Cancelled'], 'No-show': ['bg-rose-100 text-rose-700', 'Not picked up'] };
+      let last = '';
+      box.innerHTML = rows.map(r => {
+        const sid = String(r.id).replace(/'/g, "\\'"), open = TRES_ACTIVE.includes(r.status), left = tresDepositLeft(r), total = aoTotal(r), bal = scR2(total - left), late = open && r.status !== 'Arrived' && r.date < today;
+        const head = r.date !== last ? `<div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600 sticky top-0">${escHtml(new Date(r.date + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' }))}${r.date === today ? ' · Today' : ''}</div>` : ''; last = r.date;
+        const btn = (fn, label, cls, tid) => `<button type="button" onclick="${fn}('${sid}')" ${tid ? `data-testid="${tid}"` : ''} class="px-2.5 py-1.5 rounded-lg font-bold ${cls}">${label}</button>`;
+        const acts = !open ? '' : r.status === 'Arrived' ? `<span class="text-sky-800 font-bold">On the POS screen for billing.</span>` :
+          btn('aoRelease', r.fulfil === 'delivery' ? 'Send out and bill' : 'Release and bill', 'bg-emerald-900 hover:bg-emerald-800 text-white', 'ao-release')
+          + (r.status === 'Tentative' ? btn('tresConfirm', 'Confirm', 'bg-amber-100 hover:bg-amber-200 text-amber-900') : '')
+          + btn('aoDeposit', '+ Downpayment', 'bg-sky-100 hover:bg-sky-200 text-sky-900') + btn('aoEdit', 'Edit', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
+          + btn('aoSlip', 'Print order slip', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
+          + `<button type="button" onclick="tresEnd('${sid}','Cancelled')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">Cancel order</button>${late ? `<button type="button" onclick="tresEnd('${sid}','No-show')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">Not picked up</button>` : ''}`;
+        const b = badge[r.status] || ['bg-stone-100', r.status];
+        return head + `<div class="px-3 py-2.5" data-testid="ao-row"><div class="flex items-start gap-3">
+          <div class="w-[4.5rem] shrink-0 text-center"><div class="font-extrabold text-sm text-slate-900">${tresClock(r.time)}</div><div class="text-[10px] font-bold ${r.fulfil === 'delivery' ? 'text-violet-700' : 'text-emerald-800'}">${r.fulfil === 'delivery' ? 'Delivery' : 'Pick-up'}</div></div>
+          <div class="min-w-0 flex-1"><p class="font-bold text-slate-800">${escHtml(r.name)} <span class="font-normal text-slate-500">· ${escHtml(r.contact || 'no contact number')}</span></p>
+            ${r.fulfil === 'delivery' && r.address ? `<p class="text-[10px] text-violet-800">${escHtml(r.address)}</p>` : ''}
+            <p class="text-[11px] text-slate-700 mt-0.5">${(r.preorder || []).map(i => `<b>${Number(i.qty)}x</b> ${escHtml(i.name)}`).join(' · ') || '<i class="text-amber-700">no items yet</i>'}</p>
+            ${r.notes ? `<p class="text-[10px] text-slate-500">Note: ${escHtml(r.notes)}</p>` : ''}
+            <div class="flex flex-wrap gap-1 mt-1 text-[10px]"><span class="px-1.5 py-0.5 rounded font-bold ${b[0]}">${escHtml(b[1])}</span>${late ? '<span class="px-1.5 py-0.5 rounded font-bold bg-rose-100 text-rose-700">Date passed</span>' : ''}
+              <span class="px-1.5 py-0.5 rounded bg-stone-100 font-mono">Total ${formatPHP(total)}</span>${left > 0.004 && open ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-mono">Downpayment ${formatPHP(left)}</span><span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono font-bold">Balance ${formatPHP(Math.max(0, bal))}</span>` : ''}</div></div>
+          <div class="text-right font-mono font-extrabold text-slate-900">${formatPHP(total)}</div></div>
+          ${acts ? `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px] sm:pl-[5.25rem]">${acts}</div>` : ''}</div>`;
+      }).join('');
+      aoBadge();
+    }
+    // ---- the order form ----
+    function aoNew() { aoOpenForm(null); }
+    function aoEdit(id) { const r = tresFind(id); if (r) aoOpenForm(r); }
+    function aoDeposit(id) { aoEdit(id); setTimeout(() => { const d = document.getElementById('aof-dep'); if (d) { d.scrollIntoView({ block: 'center' }); d.focus(); } }, 80); }
+    function aoFul() { const del = (document.querySelector('input[name="aof-ful"]:checked') || {}).value === 'delivery'; const b = document.getElementById('aof-del'); b.classList.toggle('hidden', !del); b.classList.toggle('grid', del); aoRenderItems(); }
+    function aoOpenForm(r) {
+      aof = { id: r ? r.id : '', items: r ? (r.preorder || []).map(x => ({ ...x })) : [] };
+      const set = (id, v) => { document.getElementById(id).value = v; };
+      document.getElementById('aof-title').textContent = r ? 'Edit advance order' : 'New advance order';
+      document.getElementById('aof-sub').textContent = r ? `${r.name} · ${prettyDay(r.date)} ${tresClock(r.time)}` : 'Party trays and food ordered ahead, for pick-up or delivery.';
+      const dayPick = document.getElementById('ao-date').value || getTodayDateStr();
+      set('aof-name', r ? r.name : ''); set('aof-contact', r ? r.contact : ''); set('aof-date', r ? r.date : (dayPick < getTodayDateStr() ? getTodayDateStr() : dayPick)); set('aof-time', r ? r.time : '11:00');
+      set('aof-addr', r ? (r.address || '') : ''); set('aof-fee', r && r.deliveryFee ? r.deliveryFee : ''); set('aof-notes', r ? r.notes : ''); set('aof-dep', ''); set('aof-depm', r && r.depositMethod === 'GCash' ? 'GCash' : 'Cash');
+      set('aof-cname', ''); set('aof-cprice', ''); set('aof-cqty', 1); set('aof-qty', 1);
+      const ful = r && r.fulfil === 'delivery' ? 'delivery' : 'pickup'; document.querySelectorAll('input[name="aof-ful"]').forEach(x => { x.checked = x.value === ful; });
+      document.getElementById('aof-dep-have').textContent = r && tresDepositLeft(r) > 0 ? `(${formatPHP(tresDepositLeft(r))} already held)` : '';
+      const sel = document.getElementById('aof-dish'), items = (MENU_ITEMS || []).filter(m => !m.unit && Number(m.price) > 0);
+      sel.innerHTML = items.map(m => `<option value="${escHtml(m.id)}">${escHtml(m.name)} · ${formatPHP(m.price)}</option>`).join('') || '<option value="">No dishes loaded</option>';
+      aoFul(); aoRenderItems(); openModal('ao-form-modal');
+    }
+    function aoAddDish() {
+      const id = document.getElementById('aof-dish').value, q = Math.max(1, parseInt(document.getElementById('aof-qty').value, 10) || 1);
+      const m = (MENU_ITEMS || []).find(x => x.id === id); if (!m) return;
+      const ex = aof.items.find(x => x.id === id); if (ex) ex.qty += q; else aof.items.push({ id: m.id, name: m.name, price: Number(m.price) || 0, qty: q });
+      document.getElementById('aof-qty').value = 1; aoRenderItems();
+    }
+    function aoAddCustom() {
+      const name = document.getElementById('aof-cname').value.trim(), price = scR2(parseFloat(document.getElementById('aof-cprice').value) || 0), q = Math.max(1, parseInt(document.getElementById('aof-cqty').value, 10) || 1);
+      if (!name) { showToast('Type what the tray is.', 'warning'); return; }
+      if (!(price > 0)) { showToast('Type the price of one tray.', 'warning'); return; }
+      aof.items.push({ id: 'AO-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: name.slice(0, 80), price, qty: q, custom: true });
+      ['aof-cname', 'aof-cprice'].forEach(x => { document.getElementById(x).value = ''; }); document.getElementById('aof-cqty').value = 1; aoRenderItems();
+    }
+    function aoFee() { return (document.querySelector('input[name="aof-ful"]:checked') || {}).value === 'delivery' ? scR2(parseFloat(document.getElementById('aof-fee').value) || 0) : 0; }
+    function aoRenderItems() {
+      const box = document.getElementById('aof-items'); if (!box) return;
+      const sub = aof.items.reduce((x, i) => x + i.price * i.qty, 0), fee = aoFee();
+      box.innerHTML = (aof.items.length ? aof.items.map((i, k) => `<div class="flex items-center gap-2 bg-white rounded-lg border border-stone-200 px-2 py-1.5"><span class="flex-1 min-w-0 truncate">${escHtml(i.name)}${i.custom ? ' <span class="text-[10px] text-slate-500">(not on the menu)</span>' : ''}</span>
+        <button type="button" onclick="aof.items[${k}].qty=Math.max(1,aof.items[${k}].qty-1);aoRenderItems()" class="w-6 h-6 rounded bg-stone-100 font-bold" aria-label="One less">-</button><span class="w-6 text-center font-mono">${i.qty}</span>
+        <button type="button" onclick="aof.items[${k}].qty++;aoRenderItems()" class="w-6 h-6 rounded bg-stone-100 font-bold" aria-label="One more">+</button><span class="w-24 text-right font-mono">${formatPHP(i.price * i.qty)}</span>
+        <button type="button" onclick="aof.items.splice(${k},1);aoRenderItems()" class="text-rose-600 font-bold px-1" aria-label="Remove">&times;</button></div>`).join('') : '<p class="text-slate-400">Nothing added yet.</p>')
+        + `<div class="text-right font-bold text-slate-700 pr-1">${fee > 0 ? `Delivery fee ${formatPHP(fee)} · ` : ''}Order total <span data-testid="aof-total">${formatPHP(sub + fee)}</span></div>`;
+    }
+    function aoSaveForm(ev) {
+      if (ev) ev.preventDefault();
+      const g = id => document.getElementById(id).value.trim();
+      const name = g('aof-name'), date = g('aof-date'), time = g('aof-time'), ful = (document.querySelector('input[name="aof-ful"]:checked') || {}).value === 'delivery' ? 'delivery' : 'pickup', fee = aoFee(), addr = g('aof-addr');
+      if (!name) { showToast('Type the customer name.', 'warning'); return; }
+      if (!date || tresMin(time) < 0) { showToast('Pick the date and the time it must be ready.', 'warning'); return; }
+      if (!aof.items.length) { showToast('Add at least one tray or dish.', 'warning'); return; }
+      if (ful === 'delivery' && !addr) { showToast('Type the delivery address.', 'warning'); return; }
+      if (date < getTodayDateStr() && !aof.id) { showToast('A new order cannot be for a past date.', 'warning'); return; }
+      const dep = scR2(parseFloat(g('aof-dep')) || 0);
+      if (dep > 0 && !requireTill()) return;
+      if (!tapLock('aosave', 1500)) return;
+      let rec = aof.id ? tresFind(aof.id) : null;
+      const total = scR2(aof.items.reduce((x, i) => x + i.price * i.qty, 0) + fee);
+      if (dep > 0 && dep - tresDepositLeft(rec || {}) > total + 0.004) { showToast('The downpayment is more than the order total.', 'warning'); return; }
+      const label = ful === 'delivery' ? 'Delivery' : 'Pick-up';
+      if (!rec) {
+        rec = { id: localId('ORD'), kind: 'order', status: 'Tentative', colIds: [], depositTotal: 0, depositMethod: '', depositUsed: 0, refunded: 0, createdBy: appState.cashier || '', createdAt: new Date().toISOString(), history: [], arrivedOn: '', saleId: '', endedReason: '', seats: [], tableSeats: 0, tableShape: '', eventId: '' };
+        tresNote(rec, `Advance order for ${prettyDay(date)} ${tresClock(time)} (${label}), ${formatPHP(total)}`);
+      } else tresNote(rec, `Edited: ${prettyDay(date)} ${tresClock(time)} (${label}), ${formatPHP(total)}`);
+      Object.assign(rec, { kind: 'order', name, contact: g('aof-contact'), pax: 1, date, time, minutes: 30, table: label, fulfil: ful, address: ful === 'delivery' ? addr : '', deliveryFee: fee, notes: g('aof-notes'), preorder: aof.items.map(x => ({ ...x })) });
+      if (dep > 0) {
+        const method = g('aof-depm') === 'GCash' ? 'GCash' : 'Cash';
+        const entry = { id: localId('AOD'), date: getTodayDateStr(), time: getCurrentTimeStr(), clientName: `${name} (advance order)`, type: 'Advance Order Downpayment', basis: 'Downpayment', amount: dep,
+          contractTotal: total, method, targetDate: date, notes: `Advance order ${rec.id}, ${label} ${prettyDay(date)} ${tresClock(time)}`, status: 'Held (Unbilled)', cashier: appState.cashier };
+        appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry);
+        rec.depositTotal = scR2((rec.depositTotal || 0) + dep); rec.depositMethod = (rec.depositMethod && rec.depositMethod !== method) ? 'Mixed' : method;
+        rec.colIds.push(entry.id); if (rec.status === 'Tentative') rec.status = 'Confirmed';
+        tresNote(rec, `Downpayment ${formatPHP(dep)} held (${method}), ${entry.id}`);
+        try { renderCollectionsTable(); } catch (e) {}
+        rec._printSlip = entry;
+      }
+      const slipFor = rec._printSlip; delete rec._printSlip;
+      tresSave(rec); closeModal('ao-form-modal'); renderAo();
+      if (slipFor) { try { aoPrintReceipt(rec, slipFor); } catch (e) {} }   // the customer's copy: what they ordered, the downpayment and the balance
+      showToast(`Order for ${rec.name} saved: ${prettyDay(rec.date)} ${tresClock(rec.time)}, ${formatPHP(total)}${dep > 0 ? `. Downpayment ${formatPHP(dep)} recorded.` : '.'}`);
+    }
+    // On the day: the order goes onto the POS screen as a Take-Out, with the delivery fee as a line. The downpayment comes off at Bill Out (same as a table deposit).
+    function aoRelease(id) {
+      const r = tresFind(id); if (!aoIsOrder(r) || !TRES_ACTIVE.includes(r.status) || r.status === 'Arrived') return;
+      if (!requireTill()) return;
+      const go = () => {
+        if (currentOrder.items.length && !currentOrder.activeTabId && !window.confirm('The order screen already has items. Add this advance order to them?')) return;
+        setOrderType('Take-Out'); currentOrder.resId = r.id;
+        const lines = (r.preorder || []).concat(Number(r.deliveryFee) > 0 ? [{ id: 'AO-DELIVERY', name: 'Delivery fee', price: Number(r.deliveryFee), qty: 1, custom: true }] : []);
+        lines.forEach(p => { const it = { id: p.id, name: p.name, price: Number(p.price) || 0, qty: Number(p.qty) || 1, note: p.custom ? 'Advance order' : '' }; currentOrder.items.push(it); try { logOrderQty(it, it.qty); } catch (e) {} });
+        r.status = 'Arrived'; r.arrivedOn = getTodayDateStr(); tresNote(r, r.fulfil === 'delivery' ? 'Sent out for delivery, billing' : 'Released to the customer, billing'); tresSave(r);
+        closeModal('ao-modal'); switchTab('pos'); renderOrderTypeDetail();
+        setTimeout(() => { const n = document.getElementById('takeout-customer-name'); if (n && !n.value) n.value = `${r.name} (advance order ${r.id})`; }, 50);
+        renderCart(); try { recalculateCart(); } catch (e) {} aoBadge();
+        showToast(`${r.name}'s order is on the screen.${tresDepositLeft(r) > 0 ? ` Downpayment ${formatPHP(tresDepositLeft(r))} comes off at Bill Out.` : ''}`);
+      };
+      if (r.date !== getTodayDateStr()) showConfirmDialog('Release this order now?', `${r.name}'s order is for ${prettyDay(r.date)}, not today.`, go); else go();
+    }
+    // The kitchen's list for one day: every tray and dish to prepare, added up, then each order with its time.
+    function aoPrep() {
+      const day = document.getElementById('ao-view').value === 'day' ? (document.getElementById('ao-date').value || getTodayDateStr()) : (window.prompt('Prep list for which date? (YYYY-MM-DD)', getTodayDateStr()) || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+      const list = (appState.tableRes || []).filter(r => aoIsOrder(r) && r.date === day && ['Tentative', 'Confirmed', 'Arrived', 'Completed'].includes(r.status)).sort((a, b) => a.time.localeCompare(b.time));
+      if (!list.length) { showToast(`No orders on ${prettyDay(day)}.`, 'warning'); return; }
+      const agg = {}; list.forEach(r => (r.preorder || []).forEach(i => { const k = i.name; agg[k] = (agg[k] || 0) + (Number(i.qty) || 0); }));
+      const E = escHtml, rows = Object.keys(agg).sort().map(k => `<tr><td style="padding:4px 6px;border-bottom:1px solid #ddd">${E(k)}</td><td style="padding:4px 6px;border-bottom:1px solid #ddd;text-align:right;font-weight:bold">${agg[k]}</td></tr>`).join('');
+      const per = list.map(r => `<div style="border:1px solid #ccc;border-radius:6px;padding:6px 8px;margin:6px 0"><b>${tresClock(r.time)} · ${E(r.name)}</b> (${r.fulfil === 'delivery' ? 'Delivery: ' + E(r.address || '') : 'Pick-up'})${r.status === 'Tentative' ? ' <i>not confirmed</i>' : ''}<br>${(r.preorder || []).map(i => `${Number(i.qty)}x ${E(i.name)}`).join(', ')}${r.notes ? `<br><i>Note: ${E(r.notes)}</i>` : ''}</div>`).join('');
+      const w = window.open('', '_blank'); if (!w) { showToast('Allow pop-ups to print the prep list.', 'warning'); return; }
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Kitchen prep ${E(day)}</title></head><body style="font-family:Arial,sans-serif;font-size:13px;margin:16px"><h2 style="margin:0">Kitchen prep list: advance orders</h2><p style="margin:2px 0 10px">${E(prettyDay(day))} · ${list.length} order(s)</p><h3 style="margin:8px 0 4px">To prepare in all</h3><table style="border-collapse:collapse;min-width:320px">${rows}</table><h3 style="margin:14px 0 4px">By order</h3>${per}<script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
+      w.document.close();
+    }
+    // A slip the customer keeps: what they ordered, when, total, downpayment and balance.
+    function aoSlip(id) { const r = tresFind(id); if (r) aoPrintReceipt(r, null); }
+    function aoPrintReceipt(r, entry) {
+      const E = escHtml, total = aoTotal(r), held = tresDepositLeft(r);
+      const w = window.open('', '_blank', 'width=420,height=640'); if (!w) return;
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Advance order ${E(r.id)}</title></head><body style="font-family:Arial,sans-serif;font-size:12px;width:72mm;margin:4mm"><div style="text-align:center"><b>EYNS' HOTEL &amp; RESTAURANT</b><br>Catanauan, Quezon<br><b>ADVANCE ORDER</b><br>${E(r.id)}</div><hr>
+        <b>${E(r.name)}</b>${r.contact ? ' · ' + E(r.contact) : ''}<br>${r.fulfil === 'delivery' ? 'Delivery to: ' + E(r.address || '') : 'Pick-up'}<br>Ready: <b>${E(prettyDay(r.date))} ${tresClock(r.time)}</b><hr>
+        ${(r.preorder || []).map(i => `<div style="display:flex;justify-content:space-between"><span>${Number(i.qty)}x ${E(i.name)}</span><span>${formatPHP(i.price * i.qty)}</span></div>`).join('')}${Number(r.deliveryFee) > 0 ? `<div style="display:flex;justify-content:space-between"><span>Delivery fee</span><span>${formatPHP(r.deliveryFee)}</span></div>` : ''}<hr>
+        <div style="display:flex;justify-content:space-between"><b>Total</b><b>${formatPHP(total)}</b></div><div style="display:flex;justify-content:space-between"><span>Downpayment${entry ? ' today' : ''}</span><span>${formatPHP(held)}</span></div><div style="display:flex;justify-content:space-between"><b>Balance on ${r.fulfil === 'delivery' ? 'delivery' : 'pick-up'}</b><b>${formatPHP(Math.max(0, total - held))}</b></div>
+        ${r.notes ? `<hr>Note: ${E(r.notes)}` : ''}<hr><div style="text-align:center;font-size:10px">This is not an official receipt. Please bring this slip on ${r.fulfil === 'delivery' ? 'delivery' : 'pick-up'}.</div><script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
+      w.document.close();
+    }
 
     // ---- EVENTS BOARD (read-only): events confirmed in the Events Builder. Edit them there. ----
     let evb = { mode: 'list', month: '', day: '' };
@@ -13343,7 +13583,7 @@ const eynsPush = (() => {
       const view = document.getElementById('tres-view').value, day = document.getElementById('tres-date').value || getTodayDateStr(), q = document.getElementById('tres-q').value.trim().toLowerCase(), st = document.getElementById('tres-status').value;
       document.getElementById('tres-daybar').classList.toggle('hidden', view !== 'day');
       const today = getTodayDateStr();
-      let rows = (appState.tableRes || []).filter(r => (st === 'open' ? TRES_ACTIVE.includes(r.status) : st === 'All' || r.status === st)
+      let rows = (appState.tableRes || []).filter(r => r.kind !== 'order' && (st === 'open' ? TRES_ACTIVE.includes(r.status) : st === 'All' || r.status === st)
         && (view === 'day' ? r.date === day : view === 'upcoming' ? r.date >= today : true)
         && (!q || [r.name, r.table, r.contact, r.notes, r.id, r.eventName, (r.seats || []).map(z => z.name).join(' ')].join(' ').toLowerCase().includes(q)));
       rows.sort((a, b) => view === 'all' ? (b.date + b.time).localeCompare(a.date + a.time) : (a.date + a.time).localeCompare(b.date + b.time));
