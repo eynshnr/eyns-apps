@@ -288,7 +288,7 @@
   </div>
   <div class="wrap hidden" id="v-emp">
     <div class="card">
-      <div class="bar" style="margin-bottom:4px"><b style="font-size:15px">Employees</b><span class="sp"></span><button class="btn" id="b-ctr" onclick="toggleCtr()">More details (name in POS, event rate, SSS and others)</button></div>
+      <div class="bar" style="margin-bottom:4px"><b style="font-size:15px">Employees</b><label class="note" style="display:flex;gap:5px;align-items:center;margin-left:10px"><input type="checkbox" id="emp-show-off" onchange="renderEmployees()" style="width:auto"> Show people who are not active</label><span class="sp"></span><button class="btn" id="b-ctr" onclick="toggleCtr()">More details (name in POS, event rate, SSS and others)</button></div>
       <details class="help"><summary>How rates work</summary><div>Rates are typed per day. The hourly rate (day rate divided by 9) is shown under each rate. Every shift pays one day (an event shift pays 1.5 times), and custom times can have a typed "Pays __ day(s)". Extra time is overtime at the hourly rate × 1.25, worked out from the actual Time in and Time out. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. The styling rate has no formula: type the rate agreed with each person. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</div></details>
       <div style="overflow:auto;margin-top:8px;max-height:calc(100vh - 230px);border:1px solid var(--line);border-radius:10px"><table class="t" id="emp-table"></table></div>
       <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
@@ -1208,10 +1208,17 @@ async function saveAcct() {
   const un = o.account && o.account.username; closePin(); await loadEmployees(); renderEmployees();
   toast((o.created ? 'Account added. ' : 'Account saved. ') + (un ? 'Username: ' + un + '.' : ''));
 }
+async function deleteOther(k) {
+  const a = OTHERS[k]; if (!a) return;
+  if (!confirm(`Delete the account of ${a.name}${a.username ? ' (' + a.username + ')' : ''}? They can no longer sign in to any app. Their past sales and records keep their name.`)) return;
+  const o = await api('account_delete', { userId: a.userId || a.id });
+  if (o && o.ok) { toast(`${a.name}'s account is deleted.`); await loadEmployees(); renderEmployees(); return; }
+  toast(o && o.error === 'Unknown request.' ? 'Deploy the latest employee_bridge.gs as a new version first, then try again.' : ((o && o.error) || 'Could not delete.'), true);
+}
 function renderOthers() {
   const box = $('others-box'); if (!box) return;
   box.innerHTML = `<div style="margin-top:16px"><b style="font-size:15px">Other accounts</b> <span class="note">People who sign in but are not on the Employees list above, for example the owner.</span></div>
-    ${OTHERS.length ? `<table class="t" style="margin-top:6px"><tr><th>Name</th><th>Username</th><th>Can open</th><th>Status</th><th></th></tr>${OTHERS.map((a, k) => `<tr><td>${esc(a.name)}</td><td>${esc(a.username) || '<span class="note">none yet</span>'}</td><td>${esc(ROLE_SHORT[a.role] || a.role)}</td><td>${a.active ? 'On' : 'Off'}</td><td><button class="btn" onclick="openOther(${k})">Edit</button></td></tr>`).join('')}</table>` : '<div class="note" style="margin-top:4px">None.</div>'}
+    ${OTHERS.length ? `<table class="t" style="margin-top:6px"><tr><th>Name</th><th>Username</th><th>Can open</th><th>Status</th><th></th></tr>${OTHERS.map((a, k) => `<tr><td>${esc(a.name)}</td><td>${esc(a.username) || '<span class="note">none yet</span>'}</td><td>${esc(ROLE_SHORT[a.role] || a.role)}</td><td>${a.active ? 'On' : 'Off'}</td><td style="white-space:nowrap"><button class="btn" onclick="openOther(${k})">Edit</button> <button class="btn" data-testid="acct-del" style="color:#991b1b" onclick="deleteOther(${k})">✕ Delete</button></td></tr>`).join('')}</table>` : '<div class="note" style="margin-top:4px">None.</div>'}
     <p style="margin-top:8px"><button class="btn" onclick="openNewOther()">+ Add account</button></p>`;
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (RQM) closeDecide(); else if (ACCM) closePin(); } });
@@ -1238,7 +1245,8 @@ function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' :
 function renderEmployees() {
   { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(['Operations Manager', 'General Manager', 'Manager'].concat(employees.map(e => String(e.position || '').trim()).filter(Boolean)))].map(v => `<option value="${esc(v)}">`).join(''); }
   const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th class="clk-ui">ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
-  const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => empRow(e, i)).join('');
+  const showOff = !!($('emp-show-off') || {}).checked, hidden = employees.filter(e => e.id && !e.active && !e._dirty).length;
+  const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => (!showOff && e.id && !e.active && !e._dirty) ? '' : empRow(e, i)).join('') + (hidden && !showOff ? `<tr><td colspan="30" class="note" style="padding:8px">${hidden} not active ${hidden === 1 ? 'person is' : 'people are'} hidden. Tick "Show people who are not active" at the top to see them.</td></tr>` : '');
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
   updateEmpBar();
 }
@@ -1268,7 +1276,7 @@ function empRow(e, i) {
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
     <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td class="clk-ui"><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
-    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${!e.id ? `<button class="btn" title="Remove this unsaved row" onclick="dropEmpRow(${i})">✕ Remove</button>` : ''}${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
+    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${!e.id ? `<button class="btn" title="Remove this unsaved row" onclick="dropEmpRow(${i})">✕ Remove</button>` : `<button class="btn" data-testid="emp-del" title="Delete someone added by mistake" onclick="empDelete(${i})" style="color:#991b1b">✕ Delete</button> `}${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
 }
 const EVENT_MULT = 1.5;
 const r2c = x => Math.round((+x || 0) * 100) / 100;
@@ -1296,6 +1304,18 @@ function empSet(i, k, v) {
   updateEmpBar();
 }
 // An unsaved row (never sent to the sheet) can simply be taken off the list. Saved staff are switched off with the Active box instead.
+/** Deletes a saved employee added by mistake. Anyone with payroll weeks, ID clock taps or a sign-in is switched off instead (the script decides). */
+async function empDelete(i) {
+  const e = employees[i]; if (!e || !e.id) return;
+  if (!confirm(`Delete ${e.name || 'this employee'} from the Employees list? Only someone added by mistake (never in a payroll week) can be deleted.`)) return;
+  const o = await api('employee_delete', { id: e.id });
+  if (o && o.ok) { toast(`${e.name} deleted.`); await loadEmployees(); renderEmployees(); return; }
+  if (o && o.code === 'IN_USE') {
+    if (confirm(o.error + '\n\nSwitch ' + e.name + ' off now (untick Active)?')) { const r = await api('employee_active', { id: e.id, active: false }); if (r && r.ok) { toast(`${e.name} is switched off and hidden from the list.`); await loadEmployees(); renderEmployees(); } else toast((r && r.error) || 'Could not switch off.', true); }
+    return;
+  }
+  toast(o && o.error === 'Unknown request.' ? 'Deploy the latest employee_bridge.gs as a new version first, then try again.' : ((o && o.error) || 'Could not delete.'), true);
+}
 function dropEmpRow(i) {
   const e = employees[i]; if (!e || e.id) return;
   if ((e.name || '').trim() && !confirm('Remove the unsaved row for ' + e.name + '?')) return;
