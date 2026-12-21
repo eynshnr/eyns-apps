@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#12302A">
+<title>Order pad · EYNS Business Management Solutions</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap">
+<style>
+  :root { --ink:#1A2621; --green:#1F6444; --deep:#12302A; --gold:#D4A545; --cream:#F4F5F0; --line:#E2E5DC; --mute:#5E6D65; --red:#A3271F; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font:16px/1.4 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }
+  button, input, textarea, select { font:inherit; color:inherit; }
+  .top { position:sticky; top:0; z-index:5; background:var(--deep); color:#fff; padding:10px 14px calc(10px); display:flex; align-items:center; gap:10px; }
+  .top b { font-size:18px; } .top small { display:block; color:rgba(255,255,255,.75); font-size:12.5px; }
+  .sp { flex:1; }
+  .pill { font-size:12.5px; font-weight:700; padding:6px 11px; border-radius:999px; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25); color:#fff; text-decoration:none; }
+  .pill.off { background:#A3271F; border-color:#A3271F; }
+  main { max-width:760px; margin:0 auto; padding:12px 12px 120px; }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; }
+  .tab { flex:1; padding:10px; border-radius:12px; border:1.5px solid var(--line); background:#fff; font-weight:800; }
+  .tab.on { background:var(--deep); color:#fff; border-color:var(--deep); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:12px; }
+  h3 { margin:0 0 8px; font-size:15px; }
+  .where { display:flex; gap:6px; }
+  .where button { flex:1; padding:12px 6px; border-radius:12px; border:1.5px solid var(--line); background:#fff; font-weight:800; min-height:48px; }
+  .where button.on { border-color:var(--green); background:#E8F2EC; color:var(--deep); }
+  .grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-top:10px; }
+  .grid button { min-height:48px; border-radius:10px; border:1.5px solid var(--line); background:#fff; font-weight:800; }
+  .grid button.on { background:var(--green); color:#fff; border-color:var(--green); }
+  .grid button.busy { border-color:var(--gold); }
+  .rooms { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .rooms button { min-height:48px; padding:6px 12px; border-radius:10px; border:1.5px solid var(--line); background:#fff; font-weight:800; text-align:left; }
+  .rooms button small { display:block; font-weight:600; color:var(--mute); }
+  .rooms button.on { background:var(--green); color:#fff; border-color:var(--green); } .rooms button.on small { color:#dfe; }
+  input[type=text], input[type=search], textarea { width:100%; padding:11px 12px; border:1.5px solid var(--line); border-radius:11px; background:#fff; }
+  input:focus-visible, textarea:focus-visible, button:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:8px 0 4px; }
+  .chips button { flex:0 0 auto; padding:7px 12px; border-radius:999px; border:1.5px solid var(--line); background:#fff; font-weight:700; font-size:14px; }
+  .chips button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .dish { display:flex; align-items:center; gap:10px; padding:10px 2px; border-bottom:1px solid var(--line); }
+  .dish:last-child { border-bottom:0; }
+  .dish .n { flex:1; min-width:0; } .dish .n b { display:block; font-weight:700; } .dish .n span { color:var(--mute); font-size:14px; }
+  .q { display:flex; align-items:center; gap:6px; }
+  .q button { width:44px; height:44px; border-radius:12px; border:1.5px solid var(--line); background:#fff; font-size:22px; font-weight:800; line-height:1; }
+  .q button.add { background:var(--green); color:#fff; border-color:var(--green); }
+  .q span { min-width:22px; text-align:center; font-weight:800; }
+  .bar { position:fixed; left:0; right:0; bottom:0; z-index:6; background:#fff; border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .bar .in { max-width:760px; margin:0 auto; display:flex; align-items:center; gap:10px; }
+  .btn { padding:13px 18px; border-radius:13px; border:0; background:var(--green); color:#fff; font-weight:800; min-height:48px; }
+  .btn:disabled { opacity:.45; }
+  .btn.ghost { background:#fff; color:var(--ink); border:1.5px solid var(--line); }
+  .btn.red { background:#fff; color:var(--red); border:1.5px solid #F0C9C4; }
+  .sheet-back { position:fixed; inset:0; background:rgba(10,20,15,.55); z-index:20; display:flex; align-items:flex-end; justify-content:center; }
+  .sheet { background:#fff; width:100%; max-width:760px; max-height:92vh; overflow:auto; border-radius:18px 18px 0 0; padding:16px 14px calc(16px + env(safe-area-inset-bottom)); }
+  .line { display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line); }
+  .line .n { flex:1; } .line input { margin-top:6px; padding:8px 10px; font-size:14px; }
+  .tot { display:flex; justify-content:space-between; font-weight:800; font-size:18px; padding:10px 0; }
+  .note { color:var(--mute); font-size:13.5px; }
+  .err { color:var(--red); font-weight:700; }
+  .st { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12.5px; font-weight:800; }
+  .st.New { background:#FFF3D6; color:#7A5200; } .st.Accepted { background:#DDF1E5; color:#14532D; } .st.Rejected { background:#FBE2DF; color:#8A1C14; } .st.Sending { background:#E6EEF8; color:#1D3F6E; }
+  .mo { padding:10px 0; border-bottom:1px solid var(--line); } .mo:last-child { border-bottom:0; }
+  .hidden { display:none !important; }
+  .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:11px 16px; border-radius:12px; font-weight:700; z-index:30; max-width:92vw; }
+  .login { max-width:420px; margin:40px auto; }
+  .login label { display:block; font-weight:700; margin:10px 0 4px; }
+  @media (max-width:380px) { .grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<div class="top"><img src="assets/logo.png" alt="" width="34" height="34" style="border-radius:8px" onerror="this.remove()"><div><b>Order pad</b><small id="who">EYNS</small></div><span class="sp"></span><span class="pill" id="net" role="status">Online</span><a class="pill" href="apps.html">All apps</a></div>
+
+<main>
+  <section id="v-login" class="card login hidden">
+    <h3>Sign in</h3>
+    <p class="note">Use your EYNS username and PIN. Orders you send go to the cashier's PC, which prints them for the kitchen.</p>
+    <form id="login-form">
+      <label for="lu">Username</label><input type="text" id="lu" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="lp">PIN</label><input type="password" id="lp" inputmode="numeric" autocomplete="current-password" required>
+      <p class="err" id="lerr" role="alert"></p>
+      <button class="btn" style="width:100%" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <section id="v-app" class="hidden">
+    <div class="tabs" role="tablist"><button class="tab on" id="t-new" role="tab" onclick="showTab('new')">New order</button><button class="tab" id="t-mine" role="tab" onclick="showTab('mine')">My orders <span id="mine-n"></span></button></div>
+
+    <div id="p-new">
+      <div class="card">
+        <h3>Where is it for?</h3>
+        <div class="where"><button type="button" id="w-table" onclick="setKind('table')">Table</button><button type="button" id="w-room" onclick="setKind('room')">Room service</button><button type="button" id="w-takeout" onclick="setKind('takeout')">Take-out</button></div>
+        <div id="pick"></div>
+      </div>
+      <div class="card">
+        <input type="search" id="q" placeholder="Search the menu" oninput="renderMenu()" aria-label="Search the menu">
+        <div class="chips" id="cats"></div>
+        <div id="menu"></div>
+      </div>
+    </div>
+
+    <div id="p-mine" class="hidden"><div class="card"><h3>My orders today</h3><p class="note">They refresh by themselves. "Waiting" means the cashier has not taken it yet.</p><div id="mine"></div></div></div>
+  </section>
+</main>
+
+<div class="bar hidden" id="bar"><div class="in"><div style="flex:1"><b id="bar-n">0 items</b><div class="note" id="bar-t">₱0.00</div></div><button class="btn" id="bar-go" onclick="openReview()" disabled>Review and send</button></div></div>
+<div id="sheet" class="sheet-back hidden" onclick="if(event.target===this)closeReview()"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rv-h" id="sheet-body"></div></div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+(function () {
+  const API = 'https://script.google.com/macros/s/AKfycbxbI-kLMfQlt3r4SsRVdZfa3GoPKPKTWCiV96IOhBxro0-05GXaQeoFQbAt_8K3tg5K/exec';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const P = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const OUT = 'eyns_order_outbox', SSO = 'eyns_sso_v1';
+  let TOKEN = '', ME = '', DATA = { menu: [], rooms: [], tables: 15, mine: [] }, CAT = 'All', ORD = { kind: '', target: '', name: '', items: {}, notes: {}, note: '' };
+
+  // ---- sign-in: the one made on the Apps page, or a sign-in here ----
+  function ssoRead() { for (const st of [sessionStorage, localStorage]) { try { const v = JSON.parse(st.getItem(SSO) || 'null'); if (v && v.pos && v.pos.token && v.pos.exp > Date.now()) return v; } catch (e) {} } return null; }
+  function signedIn() { const v = ssoRead(); if (v) { TOKEN = v.pos.token; ME = (v.pos.user && v.pos.user.name) || v.who || ''; return true; } try { const s = JSON.parse(localStorage.getItem('eyns_order_sess') || 'null'); if (s && s.exp > Date.now()) { TOKEN = s.token; ME = s.name; return true; } } catch (e) {} return false; }
+  $('login-form').addEventListener('submit', async ev => {
+    ev.preventDefault(); $('lerr').textContent = '';
+    try {
+      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Auth_Login', data: { name: $('lu').value.trim(), pin: $('lp').value, keep: true }, timestamp: new Date().toISOString() }) });
+      const o = await r.json();
+      if (!o.ok) { $('lerr').textContent = o.error || 'Wrong username or PIN.'; return; }
+      TOKEN = o.token; ME = o.user.name; localStorage.setItem('eyns_order_sess', JSON.stringify({ token: o.token, name: o.user.name, exp: Date.now() + (Number(o.hours) || 12) * 3600000 }));
+      $('lp').value = ''; start();
+    } catch (e) { $('lerr').textContent = 'No internet. Try again when you are connected.'; }
+  });
+  function signOut() { try { localStorage.removeItem('eyns_order_sess'); } catch (e) {} TOKEN = ''; $('v-app').classList.add('hidden'); $('bar').classList.add('hidden'); $('v-login').classList.remove('hidden'); }
+
+  async function get(action) {
+    const r = await fetch(API + '?action=' + action + '&token=' + encodeURIComponent(TOKEN) + '&_t=' + Date.now(), { cache: 'no-store' }); const o = await r.json();
+    if (o && o.code === 'LOGIN_REQUIRED') { signOut(); throw new Error('Please sign in again.'); }
+    return o;
+  }
+  async function load(quiet) {
+    try {
+      const o = await get('floor_menu');
+      if (!o.ok) { if (!quiet) toast(o.error || 'Could not load the menu.'); if (o.code === 'FORBIDDEN') $('menu').innerHTML = '<p class="err">' + esc(o.error) + '</p>'; return; }
+      DATA = o; ME = o.me || ME; $('who').textContent = ME ? 'Signed in as ' + ME : 'EYNS';
+      try { localStorage.setItem('eyns_order_menu', JSON.stringify({ menu: o.menu, rooms: o.rooms, tables: o.tables })); } catch (e) {}
+      renderPick(); renderCats(); renderMenu(); renderMine();
+    } catch (e) { if (!quiet) toast(e.message || 'No internet.'); }
+  }
+  function start() {
+    $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden'); $('bar').classList.remove('hidden');
+    try { const c = JSON.parse(localStorage.getItem('eyns_order_menu') || 'null'); if (c) { DATA = Object.assign(DATA, c); renderPick(); renderCats(); renderMenu(); } } catch (e) {}
+    load(); sendOutbox(); setInterval(() => { if (!document.hidden) { load(true); sendOutbox(); } }, 20000);
+  }
+
+  // ---- where the order goes ----
+  window.setKind = k => { ORD.kind = k; ORD.target = ''; ['table', 'room', 'takeout'].forEach(x => $('w-' + x).classList.toggle('on', x === k)); renderPick(); renderBar(); };
+  function renderPick() {
+    const b = $('pick');
+    if (ORD.kind === 'table') b.innerHTML = '<div class="grid">' + Array.from({ length: DATA.tables || 15 }, (_, i) => i + 1).map(n => `<button type="button" class="${ORD.target === String(n) ? 'on' : ''}" onclick="pickT('${n}')" aria-label="Table ${n}">${n}</button>`).join('') + '</div>';
+    else if (ORD.kind === 'room') b.innerHTML = DATA.rooms && DATA.rooms.length ? '<div class="rooms">' + DATA.rooms.map(r => `<button type="button" class="${ORD.target === r.number ? 'on' : ''}" onclick="pickT('${esc(r.number)}')">Room ${esc(r.number)}<small>${esc(r.guest || 'guest')}</small></button>`).join('') + '</div><p class="note">Charged to the room. Only rooms with a guest checked in are shown.</p>' : '<p class="note">No room has a guest checked in right now.</p>';
+    else if (ORD.kind === 'takeout') b.innerHTML = `<div style="margin-top:10px"><input type="text" id="tname" placeholder="Customer name (optional)" value="${esc(ORD.name)}" oninput="setName(this.value)" maxlength="40"></div>`;
+    else b.innerHTML = '<p class="note" style="margin:10px 0 0">Choose a table, room service or take-out.</p>';
+  }
+  window.pickT = t => { ORD.target = String(t); renderPick(); renderBar(); };
+  window.setName = v => { ORD.name = v; };
+
+  // ---- the menu ----
+  function renderCats() { const cats = ['All'].concat([...new Set((DATA.menu || []).map(m => m.category || 'Other'))]); $('cats').innerHTML = cats.map(c => `<button type="button" class="${c === CAT ? 'on' : ''}" onclick="pickCat('${esc(c).replace(/'/g, '&#39;')}')">${esc(c)}</button>`).join(''); }
+  window.pickCat = c => { CAT = c; renderCats(); renderMenu(); };
+  function renderMenu() {
+    const q = $('q').value.trim().toLowerCase();
+    const list = (DATA.menu || []).filter(m => (CAT === 'All' || (m.category || 'Other') === CAT) && (!q || m.name.toLowerCase().includes(q)));
+    $('menu').innerHTML = list.length ? list.map(m => { const n = ORD.items[m.id] || 0; return `<div class="dish"><div class="n"><b>${esc(m.name)}</b><span>${P(m.price)}</span></div><div class="q">${n ? `<button type="button" onclick="qty('${esc(m.id)}',-1)" aria-label="One less ${esc(m.name)}">−</button><span>${n}</span>` : ''}<button type="button" class="add" onclick="qty('${esc(m.id)}',1)" aria-label="Add ${esc(m.name)}">+</button></div></div>`; }).join('') : '<p class="note">No dish matches.</p>';
+  }
+  window.qty = (id, d) => { const n = Math.max(0, Math.min(99, (ORD.items[id] || 0) + d)); if (n) ORD.items[id] = n; else { delete ORD.items[id]; delete ORD.notes[id]; } renderMenu(); renderBar(); if (!$('sheet').classList.contains('hidden')) openReview(); };
+  function lines() { return Object.keys(ORD.items).map(id => { const m = (DATA.menu || []).find(x => x.id === id); return m ? { id, name: m.name, price: m.price, qty: ORD.items[id], note: ORD.notes[id] || '' } : null; }).filter(Boolean); }
+  function renderBar() {
+    const L = lines(), n = L.reduce((a, l) => a + l.qty, 0), t = L.reduce((a, l) => a + l.qty * l.price, 0);
+    $('bar-n').textContent = n + (n === 1 ? ' item' : ' items'); $('bar-t').textContent = P(t) + (ORD.kind && (ORD.target || ORD.kind === 'takeout') ? ' · ' + whereTxt() : ' · choose where it is for');
+    $('bar-go').disabled = !n || !ORD.kind || (ORD.kind !== 'takeout' && !ORD.target);
+  }
+  function whereTxt() { return ORD.kind === 'table' ? 'Table ' + ORD.target : ORD.kind === 'room' ? 'Room ' + ORD.target : 'Take-out' + (ORD.name ? ' (' + ORD.name + ')' : ''); }
+
+  // ---- review and send ----
+  window.openReview = () => {
+    const L = lines(); if (!L.length) return;
+    $('sheet-body').innerHTML = `<h3 id="rv-h" style="font-size:18px">Send to the cashier: ${esc(whereTxt())}</h3>
+      ${L.map(l => `<div class="line"><div class="n"><b>${l.qty}x ${esc(l.name)}</b> <span class="note">${P(l.qty * l.price)}</span><input type="text" placeholder="Note for the kitchen (e.g. no chili)" maxlength="80" value="${esc(l.note)}" oninput="noteFor('${esc(l.id)}',this.value)" aria-label="Note for ${esc(l.name)}"></div><div class="q"><button type="button" onclick="qty('${esc(l.id)}',-1)" aria-label="One less">−</button><button type="button" class="add" onclick="qty('${esc(l.id)}',1)" aria-label="One more">+</button></div></div>`).join('')}
+      <div class="tot"><span>Total</span><span>${P(L.reduce((a, l) => a + l.qty * l.price, 0))}</span></div>
+      <textarea id="rv-note" rows="2" maxlength="200" placeholder="Note for the whole order (optional)" oninput="orderNote(this.value)">${esc(ORD.note)}</textarea>
+      <p class="note">Prices are the menu prices on the sheet. The cashier's PC takes the order and prints it for the kitchen. Payment is done at the cashier.</p>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost" type="button" onclick="closeReview()">Back</button><button class="btn" style="flex:1" type="button" id="rv-send" onclick="sendOrder()">Send order</button></div>`;
+    $('sheet').classList.remove('hidden');
+  };
+  window.closeReview = () => $('sheet').classList.add('hidden');
+  window.noteFor = (id, v) => { ORD.notes[id] = v; };
+  window.orderNote = v => { ORD.note = v; };
+  function outGet() { try { return JSON.parse(localStorage.getItem(OUT) || '[]'); } catch (e) { return []; } }
+  function outPut(a) { try { localStorage.setItem(OUT, JSON.stringify(a)); } catch (e) {} }
+  window.sendOrder = async () => {
+    const L = lines(); if (!L.length) return;
+    const ref = 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const data = { client_ref: ref, kind: ORD.kind, target: ORD.kind === 'takeout' ? (ORD.name || 'Take-out') : ORD.target, items: L.map(l => ({ id: l.id, qty: l.qty, note: l.note })), notes: ORD.note };
+    const q = outGet(); q.push({ data, at: Date.now(), where: whereTxt(), lines: L }); outPut(q);   // kept on this phone until the sheet has it, so a lost connection never loses an order
+    ORD = { kind: ORD.kind, target: ORD.kind === 'table' ? '' : ORD.target, name: '', items: {}, notes: {}, note: '' };
+    closeReview(); renderMenu(); renderPick(); renderBar(); toast('Sending…');
+    await sendOutbox(true);
+  };
+  let sending = false;
+  async function sendOutbox(loud) {
+    if (sending || !TOKEN) return; const q = outGet(); if (!q.length) { renderMine(); return; } sending = true;
+    try {
+      for (const it of q.slice()) {
+        let o; try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheet: 'Floor_Order_New', data: it.data, token: TOKEN, timestamp: new Date().toISOString() }) }); o = await r.json(); }
+        catch (e) { if (loud) toast('No internet. The order is kept on this phone and sent when you are back online.'); break; }
+        if (o && o.code === 'LOGIN_REQUIRED') { signOut(); break; }
+        const left = outGet().filter(x => x.data.client_ref !== it.data.client_ref); outPut(left);
+        if (o && o.ok) { if (loud) toast(`Sent: ${it.where}. The cashier will take it.`); }
+        else toast('Not sent: ' + ((o && o.error) || 'refused') + ' (' + it.where + ')');
+      }
+    } finally { sending = false; }
+    await load(true);
+  }
+  function renderMine() {
+    const pend = outGet().map(p => ({ id: '', status: 'Sending', target: p.where, items: p.lines, total: p.lines.reduce((a, l) => a + l.qty * l.price, 0), at: new Date(p.at).toISOString() }));
+    const all = pend.concat(DATA.mine || []), wait = all.filter(o => o.status === 'New' || o.status === 'Sending').length;
+    $('mine-n').textContent = wait ? '(' + wait + ' waiting)' : '';
+    const lab = { New: 'Waiting for the cashier', Accepted: 'Taken by the cashier', Rejected: 'Turned down', Sending: 'Not sent yet (no internet)' };
+    $('mine').innerHTML = all.length ? all.map(o => `<div class="mo"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.target)}</b><span class="st ${esc(o.status)}">${esc(lab[o.status] || o.status)}${o.os ? ' · ' + esc(o.os) : ''}</span></div>
+      <div class="note">${new Date(o.at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })} · ${(o.items || []).map(i => `${i.qty}x ${esc(i.name)}${i.note ? ' (' + esc(i.note) + ')' : ''}`).join(', ')} · ${P(o.total)}</div>
+      ${o.status === 'Rejected' && o.reason ? `<div class="err">Reason: ${esc(o.reason)}</div>` : ''}</div>`).join('') : '<p class="note">No orders yet today.</p>';
+  }
+  window.showTab = t => { ['new', 'mine'].forEach(x => { $('p-' + x).classList.toggle('hidden', x !== t); $('t-' + x).classList.toggle('on', x === t); }); $('bar').classList.toggle('hidden', t !== 'new'); if (t === 'mine') load(true); };
+  let tt = null; function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(tt); tt = setTimeout(() => t.classList.add('hidden'), 3500); }
+  function net() { const on = navigator.onLine !== false; $('net').textContent = on ? 'Online' : 'No internet'; $('net').classList.toggle('off', !on); if (on) sendOutbox(); }
+  window.addEventListener('online', net); window.addEventListener('offline', net); net();
+  if (signedIn()) start(); else $('v-login').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>

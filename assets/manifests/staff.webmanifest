@@ -1,7 +1,7 @@
 {
   "id": "/eyns-apps/employee.html",
-  "name": "EYNS Employee Management",
-  "short_name": "EYNS HR",
+  "name": "EYNS BMS · Staff",
+  "short_name": "EYNS Staff",
   "start_url": "../../employee.html",
   "scope": "../../",
   "display": "standalone",

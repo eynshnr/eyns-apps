@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#0F2E21">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="EYNS Apps">
+<meta name="apple-mobile-web-app-title" content="EYNS BMS">
 <link rel="manifest" href="assets/manifests/apps.webmanifest">
 <link rel="icon" href="assets/icons/apps-192.png">
 <link rel="apple-touch-icon" href="assets/icons/apps-192.png">
-<title>EYNS Apps</title>
+<title>EYNS Business Management Solutions</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Figtree:wght@400;600;700;800&display=swap">
 <style>
@@ -86,7 +86,7 @@
 <div class="hero" id="hero" aria-hidden="true"></div>
 <header><div class="bar">
   <img class="logo" src="assets/logo.png" alt="EYNS logo" onerror="this.outerHTML='<div class=&quot;logo fb&quot;>E</div>'">
-  <div><h1>EYNS Hotel &amp; Restaurant</h1><small>Catanauan, Quezon</small></div>
+  <div><h1>EYNS Business Management Solutions</h1><small>Eyns' Hotel &amp; Restaurant · Catanauan, Quezon</small></div>
   <span class="sp"></span><span class="pill" id="net" role="status">Online</span>
 </div></header>
 <main>
@@ -94,7 +94,7 @@
   <p class="lead" id="lead">Tap one to open it.</p>
   <section class="acct" id="acct">
     <form id="in" class="hidden" autocomplete="on">
-      <div class="acc-t"><b>Sign in once</b><span>The POS, Events Builder, employee and portal apps then open without asking again.</span></div>
+      <div class="acc-t"><b>Sign in once</b><span>The POS, Events Builder, Staff and Employee Portal then open without asking again.</span></div>
       <div class="acc-f">
         <label>Username<input id="u" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
         <label>PIN<input id="p" name="password" type="password" inputmode="numeric" autocomplete="current-password"></label>
@@ -112,12 +112,15 @@
     <a class="tile" data-id="pos" href="pos.html">
       <span class="ic" style="background:linear-gradient(135deg,#D4A545,#2E7D57)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
       <span class="t"><b>POS</b><span>Sales, rooms, cash and reports</span><em>Works offline</em></span><input class="pick" type="checkbox" aria-label="Show POS"></a>
+    <a class="tile" data-id="order" href="order.html">
+      <span class="ic" style="background:linear-gradient(135deg,#D4A545,#B58630)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 6h4M9 11h6M9 15h4"/></svg></span>
+      <span class="t"><b>Order pad</b><span>Take orders on a phone: tables, room service, take-out</span></span><input class="pick" type="checkbox" aria-label="Show Order pad"></a>
     <a class="tile" data-id="quote" href="catering.html">
       <span class="ic" style="background:linear-gradient(135deg,#2E7D57,#1F6444)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
-      <span class="t"><b>Events</b><span>Quotes, BEO, rentals and billing</span></span><input class="pick" type="checkbox" aria-label="Show Events"></a>
+      <span class="t"><b>Events Builder</b><span>Quotes, BEO, staff leads and rentals</span></span><input class="pick" type="checkbox" aria-label="Show Events Builder"></a>
     <a class="tile" data-id="hr" href="employee.html">
       <span class="ic" style="background:linear-gradient(135deg,#2D3D36,#1A2621)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg></span>
-      <span class="t"><b>Employee management</b><span>Payroll, schedule and requests (owner)</span></span><input class="pick" type="checkbox" aria-label="Show Employee management"></a>
+      <span class="t"><b>Staff</b><span>Payroll, schedule, event manpower, 13th month</span></span><input class="pick" type="checkbox" aria-label="Show Staff"></a>
     <a class="tile" data-id="portal" href="portal.html">
       <span class="ic" style="background:linear-gradient(135deg,#1F9D6B,#13704C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></svg></span>
       <span class="t"><b>Employee portal</b><span>My schedule and change requests</span></span><input class="pick" type="checkbox" aria-label="Show Employee portal"></a>
@@ -194,8 +197,8 @@
   }
   // What each position may open. Owner (admin): everything. Cashier: POS and the employee portal. Sales: Events Builder and the portal.
   // Everyone else (all-around, cook and so on, who have no POS account): the employee portal only.
-  const ACCESS = { owner: ['pos', 'quote', 'hr', 'portal'], cashier: ['pos', 'portal'], sales: ['quote', 'portal'] };
-  const NAMES = { pos: 'POS', quote: 'Events', hr: 'Employee management', portal: 'Employee portal' };
+  const ACCESS = { owner: ['pos', 'order', 'quote', 'hr', 'portal'], manager: ['pos', 'order', 'quote', 'hr', 'portal'], cashier: ['pos', 'order', 'portal'], sales: ['quote', 'portal'], waiter: ['order', 'portal'] };
+  const NAMES = { pos: 'POS', order: 'Order pad', quote: 'Events Builder', hr: 'Staff', portal: 'Employee portal' };
   function paintAcct() {
     const s = eynsSso.read(), live = s && ['pos', 'emp', 'portal'].filter(k => eynsSso.get(k));
     const on = !!(live && live.length);
@@ -203,7 +206,7 @@
     tiles.forEach(t => t.classList.toggle('noacc', !!allowed && allowed.indexOf(t.dataset.id) < 0));
     document.body.classList.toggle('out', !on); if (!document.body.classList.contains('edit')) $('hi').textContent = on ? 'Which app do you need?' : 'Welcome to EYNS'; net(); $('acct').classList.toggle('on', on); $('in').classList.toggle('hidden', on); $('outbox').classList.toggle('hidden', !on);
     if (on) {
-      const ROLE = { owner: 'Owner', cashier: 'Cashier', sales: 'Sales' };
+      const ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', sales: 'Sales', waiter: 'Waiter' };
       $('who').textContent = 'Signed in as ' + (s.name || s.who) + (ROLE[s.role] ? ' (' + ROLE[s.role] + ')' : '');
       $('ready').textContent = 'You can open: ' + allowed.map(k => NAMES[k]).join(', ') + '.' + (s.keep ? ' You stay signed in on this device until you sign out.' : '');
       const w = $('warn'); w.classList.toggle('hidden', !s.posError); w.textContent = s.posError ? 'The POS did not accept this sign-in (' + s.posError.replace(/\.$/, '') + '). Sign out and try again with your username and PIN. If it keeps happening, ask the office to check your account.' : '';
