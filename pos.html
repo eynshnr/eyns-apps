@@ -2007,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-171</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-172</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2402,11 +2402,11 @@
           <h4 id="ca-stmt-title" class="hidden"></h4>
           <div id="ca-stmt-actions" class="hidden flex flex-wrap items-center gap-2 text-xs">
             <details class="dd" id="ca-pay-dd">
-              <summary class="px-3.5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i> Receive payment <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
+              <summary data-testid="ca-acct-pay" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold" title="Money for the client's whole account, not for particular slips"><i class="fa-solid fa-building-columns mr-1"></i> Pay on the whole account <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
               <div class="dd-panel">
-                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Pay everything open<small id="ca-pay-all-sub">The whole open balance</small></button>
-                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Payment on account (sulong)<small>Any amount. It goes to the oldest bills first.</small></button>
-                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">To pay only some bills (or just one), tick them in the list below.</p>
+                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Full payment: clear the whole balance<small id="ca-pay-all-sub">The whole open balance</small></button>
+                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Partial payment (sulong)<small>Any amount the client gives. The POS puts it on the oldest bills first.</small></button>
+                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">Paying for particular OS slips instead? Tick them in the list below and use the green <b>Pay the ticked slips</b> button.</p>
               </div>
             </details>
             <button type="button" onclick="openSiIssue()" class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i> Service Invoice</button>
@@ -8419,14 +8419,14 @@ const eynsPush = (() => {
           </tr>
         `;
       }).join('') : `<tr><td colspan="6" class="py-5 text-center text-slate-400">No slips match. Clear the filters above to see all ${all.length}.</td></tr>`;
-      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).${shown.some(t => arRemaining(t) > 0.004) ? ' Tick the bills the client is paying, then press Receive payment for these.' : ''}`;
+      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).${shown.some(t => arRemaining(t) > 0.004) ? ' To pay particular slips, tick them and press Pay the ticked slips. For money not tied to particular slips, use Pay on the whole account at the top.' : ''}`;
       const ca = document.getElementById('cs-all'); if (ca) ca.checked = shown.length > 0 && shown.every(t => csSel.has(t.id));
       const sb = document.getElementById('cs-selbar'), tk = all.filter(t => csSel.has(t.id));
       if (!tk.length) { sb.classList.add('hidden'); sb.innerHTML = ''; return; }
       const tot = tk.reduce((a, t) => a + (Number(t.netAmount) || 0), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
       sb.classList.remove('hidden');
       sb.innerHTML = `<span class="font-bold text-sky-900">${tk.length} slip(s) ticked · ${formatPHP(tot)}${owed < tot - 0.004 ? ` · still owed ${formatPHP(owed)}` : ''}</span>
-        <button type="button" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment for these</button>
+        <button type="button" data-testid="cs-pay-ticked" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-square-check mr-1"></i>Pay the ticked slips (${tk.length})</button>
         <button type="button" onclick="openSiIssue(csIds())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice for these</button>
         <details class="dd"><summary class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800">More <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary><div class="dd-panel">
           <button type="button" class="dd-item" onclick="ddClose();printConsolidatedClientSOA(csIds())">Print SOA of these</button>
@@ -8544,7 +8544,7 @@ const eynsPush = (() => {
       const g = csGroups[cur];
       if (g) html += `<div class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 flex flex-wrap items-center gap-2 text-xs">
           <div class="flex-1 min-w-[180px]"><p class="font-extrabold text-slate-900">${g.name ? escHtml(g.name) : 'Bills with no point person'}${g.dept ? ` <span class="font-semibold text-slate-500">· ${escHtml(g.dept)}</span>` : ''}</p><p class="text-[11px] text-slate-600">Owes <b class="font-mono text-amber-800">${P(g.owed)}</b> on ${g.open.length} open bill${g.open.length === 1 ? '' : 's'} (${g.ids.length} in all)</p></div>
-          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csPay(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment</button>
+          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csPay(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-user-check mr-1"></i>Pay ${g.name ? escHtml(g.name.split(' ')[0]) + "'s" : 'these'} bills</button>
           <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csGroupSoa(${cur})" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800 ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-print mr-1"></i>Print SOA</button>
           <button type="button" ${g.open.length ? '' : 'disabled'} onclick="openSiIssue(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800 ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice</button>
         </div>`;
@@ -8836,7 +8836,7 @@ const eynsPush = (() => {
       const heldN = stats.unpaidTxs.filter(t => chargeState(t) === 'held').length;
       showConfirmDialog(
         `Settle All Open A/R — ${selectedClientAccountName}`,
-        `Record consolidated payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Receive payment on a billing instead.` : ''}`,
+        `Record consolidated payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Pay the ticked slipsnt on a billing instead.` : ''}`,
         () => settleArCharges(selectedClientAccountName, stats.unpaidTxs, null)
       );
     }
