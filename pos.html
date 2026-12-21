@@ -433,6 +433,9 @@
             <p class="text-[11px] text-emerald-200/80" id="order-timestamp-preview">Ready for order</p>
           </div>
           <div class="flex items-center gap-1.5">
+            <button type="button" id="floor-btn" onclick="openFloor()" class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-white hover:bg-amber-50 text-emerald-950 font-bold transition flex items-center gap-1.5 shadow-xs" title="Orders sent from staff phones (Order pad)" data-testid="floor-btn">
+              <i class="fa-solid fa-mobile-screen-button text-[11px]"></i><span>Floor orders</span><span id="floor-badge" class="hidden px-1.5 rounded-full bg-rose-600 text-white font-mono text-[10px]">0</span>
+            </button>
             <button type="button" onclick="openParkedTabsModal()" class="text-xs px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold transition flex items-center gap-1.5 shadow-xs" title="View Open / Parked Tables & Tabs">
               <i class="fa-solid fa-layer-group text-[11px]"></i>
               <span>Open Tabs</span>
@@ -2008,7 +2011,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-178</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-179</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2712,6 +2715,20 @@
   </div>
 
   <!-- Find a bill: search every sale ever recorded -->
+  <!-- ORDER PAD QUEUE: orders sent from staff phones (order.html). Only the till accepts them into a tab, a room or a take-out. -->
+  <div id="floor-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-stone-200 text-xs">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
+        <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-mobile-screen-button text-amber-400 mr-1.5"></i>Orders from the floor</h3>
+          <p class="text-[11px] text-emerald-300">Sent by staff from the Order pad. Accept puts the order into the table's or room's open tab (with its own OS number) and prints the kitchen ticket.</p></div>
+        <button type="button" onclick="closeModal('floor-modal')" class="px-3 py-2 rounded-xl bg-white text-emerald-950 font-bold text-xs shrink-0">Close</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <label class="flex items-start gap-2 rounded-lg bg-stone-50 border border-stone-200 px-3 py-2"><input type="checkbox" id="floor-auto" onchange="floorAutoSet(this.checked)" class="mt-0.5"><span><b>Accept automatically</b> when the order screen is empty, and print the kitchen ticket. Leave it off to check each order first.</span></label>
+        <div id="floor-list" class="max-h-[60vh] overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl"></div>
+      </div>
+    </div>
+  </div>
   <!-- ADVANCE ORDERS: party trays and other food ordered ahead, picked up or delivered. Kept with the table bookings (kind = order), so deposits work the same way. -->
   <div id="ao-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden border border-stone-200">
@@ -13147,6 +13164,97 @@ const eynsPush = (() => {
         ${r.notes ? `<hr>Note: ${E(r.notes)}` : ''}<hr><div style="text-align:center;font-size:10px">This is not an official receipt. Please bring this slip on ${r.fulfil === 'delivery' ? 'delivery' : 'pick-up'}.</div><script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
       w.document.close();
     }
+
+    // =========================================================================
+    // ORDER PAD QUEUE. Staff phones (order.html) send orders; this till takes them into tabs. Only the claimed till does this.
+    // =========================================================================
+    const FLOOR = { list: [], seen: new Set(), busy: false, at: 0 };
+    const FLOOR_DONE_KEY = 'eyns_floor_done';
+    function floorDone() { try { return new Set(JSON.parse(localStorage.getItem(FLOOR_DONE_KEY) || '[]')); } catch (e) { return new Set(); } }
+    function floorMarkDone(id) { const s = floorDone(); s.add(id); try { localStorage.setItem(FLOOR_DONE_KEY, JSON.stringify(Array.from(s).slice(-300))); } catch (e) {} }
+    function floorAuto() { try { return localStorage.getItem('eyns_floor_auto') === '1'; } catch (e) { return false; } }
+    function floorAutoSet(on) { try { localStorage.setItem('eyns_floor_auto', on ? '1' : '0'); } catch (e) {} if (on) floorAutoRun(); }
+    function floorNew() { const d = floorDone(); return FLOOR.list.filter(o => o.status === 'New' && !d.has(o.id)); }
+    async function floorPoll() {
+      if (FLOOR.busy || !isClaimedTill() || navigator.onLine === false || !authSession.get()) return;
+      FLOOR.busy = true;
+      try {
+        const r = await fetch(`${DEFAULT_WEBHOOK_URL}?action=floor_queue${authTokenParam()}&_t=${Date.now()}`, { cache: 'no-store' }); const o = await r.json();
+        if (!o || !o.ok) return;
+        FLOOR.list = o.orders || []; FLOOR.at = Date.now();
+        const fresh = floorNew().filter(x => !FLOOR.seen.has(x.id)); fresh.forEach(x => FLOOR.seen.add(x.id));
+        floorBadge(); if (!document.getElementById('floor-modal').classList.contains('hidden')) renderFloor();
+        if (fresh.length) { showToast(`${fresh.length} new order${fresh.length > 1 ? 's' : ''} from the floor: ${fresh.map(x => x.kind === 'room' ? 'Room ' + x.target : x.target).join(', ')}`, 'warning'); try { new AudioContext && (() => { const a = new AudioContext(), g = a.createGain(), s = a.createOscillator(); s.frequency.value = 880; s.connect(g); g.connect(a.destination); g.gain.value = 0.08; s.start(); s.stop(a.currentTime + 0.25); })(); } catch (e) {} }
+        floorAutoRun();
+      } catch (e) {} finally { FLOOR.busy = false; }
+    }
+    function floorBadge() {
+      const n = floorNew().length, b = document.getElementById('floor-badge'), btn = document.getElementById('floor-btn');
+      if (btn) btn.classList.toggle('hidden', !isClaimedTill() && !n);
+      if (b) { b.textContent = n; b.classList.toggle('hidden', !n); }
+      if (btn) btn.classList.toggle('animate-pulse', n > 0);
+    }
+    function openFloor() { renderFloor(); document.getElementById('floor-auto').checked = floorAuto(); openModal('floor-modal'); floorPoll(); }
+    function renderFloor() {
+      const box = document.getElementById('floor-list'); if (!box) return; const d = floorDone();
+      const rows = FLOOR.list.slice().sort((a, b) => ((a.status === 'New' && !d.has(a.id)) === (b.status === 'New' && !d.has(b.id))) ? String(b.at).localeCompare(String(a.at)) : (a.status === 'New' && !d.has(a.id)) ? -1 : 1);
+      if (!rows.length) { box.innerHTML = '<p class="p-6 text-center text-slate-400">No orders from the floor yet. Staff send them from the Order pad on their phone.</p>'; return; }
+      box.innerHTML = rows.map(o => { const open = o.status === 'New' && !d.has(o.id), q = String(o.id).replace(/'/g, "\\'");
+        return `<div class="px-3 py-2.5 ${open ? 'bg-amber-50/60' : ''}" data-testid="floor-row"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><p class="font-extrabold text-sm text-slate-900">${escHtml(o.kind === 'room' ? 'Room ' + o.target : o.target)} <span class="font-normal text-[11px] text-slate-500">· ${escHtml(o.by)} · ${escHtml(new Date(o.at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }))}</span></p>
+          <p class="text-[12px] text-slate-800 mt-0.5">${(o.items || []).map(i => `<b>${Number(i.qty)}x</b> ${escHtml(i.name)}${i.note ? ` <i class="text-amber-800">(${escHtml(i.note)})</i>` : ''}`).join(' · ')}</p>${o.notes ? `<p class="text-[11px] text-slate-600">Note: ${escHtml(o.notes)}</p>` : ''}</div>
+          <div class="text-right shrink-0"><p class="font-mono font-bold">${formatPHP(o.total)}</p><p class="text-[10px] font-bold ${open ? 'text-amber-800' : o.status === 'Rejected' ? 'text-rose-700' : 'text-emerald-800'}">${open ? 'Waiting' : o.status === 'New' ? 'Taken here, saving…' : escHtml(o.status === 'Accepted' ? 'Taken ' + (o.os || '') : 'Turned down')}</p></div></div>
+          ${open ? `<div class="flex gap-1.5 mt-2"><button type="button" data-testid="floor-accept" onclick="floorAccept('${q}')" class="px-3 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold">Accept and print kitchen ticket</button><button type="button" onclick="floorReject('${q}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold">Turn down</button></div>` : ''}</div>`; }).join('');
+    }
+    // Into the open tab of that table or room (a new round with its own OS number), or a take-out tab. Prices are this till's menu prices.
+    async function floorAccept(id, auto) {
+      const o = FLOOR.list.find(x => x.id === id); if (!o || o.status !== 'New' || floorDone().has(id)) return false;
+      if (!requireTill()) return false;
+      if (currentOrder.items.length || currentOrder.activeTabId) { if (!auto) showToast('Finish, park or clear the order on the screen first, then accept.', 'warning'); return false; }
+      const items = []; const missing = [];
+      (o.items || []).forEach(i => { const m = (MENU_ITEMS || []).find(x => x.id === i.id); if (!m) { missing.push(i.name); return; } items.push({ id: m.id, name: m.name, price: m.price, qty: Number(i.qty) || 1, note: i.note || '' }); });
+      if (missing.length) { showToast(`${missing.join(', ')} is not on this till's menu. Refresh the POS, or turn the order down.`, 'error'); return false; }
+      if (o.kind === 'room') { const rm = (appState.rooms || []).find(r => String(r.number) === String(o.target)); if (!rm || rm.status !== 'Occupied') { showToast(`Room ${o.target} has no guest checked in on this till. Turn the order down or check the room.`, 'error'); return false; } }
+      floorMarkDone(id);   // never taken twice, even if the sheet has not heard yet
+      setOrderType(o.kind === 'room' ? 'Room Charge' : o.kind === 'table' ? 'Dine-In' : 'Take-Out');
+      if (o.kind === 'table') currentOrder.tableNumber = o.target; else if (o.kind === 'room') currentOrder.roomNumber = String(o.target);
+      renderOrderTypeDetail();
+      if (o.kind === 'takeout') { const n = document.getElementById('takeout-customer-name'); if (n) n.value = o.target; }
+      if (o.kind === 'table') { const s = document.getElementById('table-select') || document.querySelector('#order-type-detail-container select'); if (s) s.value = o.target; }
+      if (o.kind === 'room') { const s = document.querySelector('#order-type-detail-container select'); if (s) s.value = String(o.target); }
+      currentOrder.items = items.map(x => ({ ...x })); items.forEach(it => { try { logOrderQty(it, it.qty); } catch (e) {} });
+      renderCart();
+      const before = JSON.stringify((appState.parkedTabs || []).map(t => [t.id, (t.osNumbers || []).length]));
+      await parkCurrentOrderToTab();
+      if (currentOrder.items.length) { const s = floorDone(); s.delete(id); try { localStorage.setItem(FLOOR_DONE_KEY, JSON.stringify(Array.from(s))); } catch (e) {} showToast('The order could not be put into a tab. It is still waiting.', 'error'); clearCurrentOrder(); return false; }
+      const tab = (appState.parkedTabs || []).find(t => { const b = JSON.parse(before).find(x => x[0] === t.id); return !b || b[1] !== (t.osNumbers || []).length; }) || null;
+      const os = tab ? (tab.osNumbers || []).slice(-1)[0] || '' : '';
+      o.status = 'Accepted'; o.os = os;
+      pushToGoogleSheets('Floor_Order_Update', { order_id: id, status: 'Accepted', tab_id: tab ? tab.id : '', os });
+      floorTicket(o, tab, os); floorBadge(); renderFloor();
+      return true;
+    }
+    async function floorReject(id) {
+      const o = FLOOR.list.find(x => x.id === id); if (!o || o.status !== 'New') return;
+      if (!requireTill()) return;
+      const reason = (window.prompt('Why is it turned down? The waiter sees this.', 'Not available right now') || '').trim(); if (!reason) return;
+      floorMarkDone(id); o.status = 'Rejected'; o.reason = reason;
+      pushToGoogleSheets('Floor_Order_Update', { order_id: id, status: 'Rejected', reason });
+      floorBadge(); renderFloor(); showToast('Turned down. The waiter sees the reason on the Order pad.');
+    }
+    function floorAutoRun() {
+      if (!floorAuto() || !isClaimedTill()) return;
+      const next = floorNew().sort((a, b) => String(a.at).localeCompare(String(b.at)))[0];
+      if (next && !currentOrder.items.length && !currentOrder.activeTabId) floorAccept(next.id, true).then(ok => { if (ok) setTimeout(floorAutoRun, 1500); });
+    }
+    function floorTicket(o, tab, os) {
+      const E = escHtml, where = o.kind === 'room' ? 'ROOM ' + o.target : String(o.target).toUpperCase();
+      const html = `<div style="font-family:Arial,sans-serif;font-size:13px"><div style="text-align:center;font-weight:800;font-size:16px">KITCHEN TICKET</div><div style="text-align:center;font-weight:800;font-size:20px;margin:4px 0">${E(where)}</div>
+        <div style="display:flex;justify-content:space-between;font-size:11px"><span>${E(os || '')}${tab ? ' · ' + E(tab.id) : ''}</span><span>${E(new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }))}</span></div><div style="font-size:11px">Waiter: ${E(o.by)}</div><hr>
+        ${(o.items || []).map(i => `<div style="font-size:16px;font-weight:800;margin:3px 0">${Number(i.qty)} x ${E(i.name)}</div>${i.note ? `<div style="margin:0 0 4px 14px;font-style:italic">» ${E(i.note)}</div>` : ''}`).join('')}
+        ${o.notes ? `<hr><div><b>Note:</b> ${E(o.notes)}</div>` : ''}</div>`;
+      showPrintPreviewModal(`Kitchen ticket — ${where}`, html, 'max-w-[360px]');
+    }
+    setInterval(floorPoll, 15000); setTimeout(floorPoll, 4000); setTimeout(() => { try { floorBadge(); } catch (e) {} }, 3000);
 
     // ---- EVENTS BOARD (read-only): events confirmed in the Events Builder. Edit them there. ----
     let evb = { mode: 'list', month: '', day: '' };

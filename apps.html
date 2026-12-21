@@ -112,6 +112,9 @@
     <a class="tile" data-id="pos" href="pos.html">
       <span class="ic" style="background:linear-gradient(135deg,#D4A545,#2E7D57)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
       <span class="t"><b>POS</b><span>Sales, rooms, cash and reports</span><em>Works offline</em></span><input class="pick" type="checkbox" aria-label="Show POS"></a>
+    <a class="tile" data-id="order" href="order.html">
+      <span class="ic" style="background:linear-gradient(135deg,#D4A545,#B58630)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 6h4M9 11h6M9 15h4"/></svg></span>
+      <span class="t"><b>Order pad</b><span>Take orders on a phone: tables, room service, take-out</span></span><input class="pick" type="checkbox" aria-label="Show Order pad"></a>
     <a class="tile" data-id="quote" href="catering.html">
       <span class="ic" style="background:linear-gradient(135deg,#2E7D57,#1F6444)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></span>
       <span class="t"><b>Events Builder</b><span>Quotes, BEO, staff leads and rentals</span></span><input class="pick" type="checkbox" aria-label="Show Events Builder"></a>
@@ -194,8 +197,8 @@
   }
   // What each position may open. Owner (admin): everything. Cashier: POS and the employee portal. Sales: Events Builder and the portal.
   // Everyone else (all-around, cook and so on, who have no POS account): the employee portal only.
-  const ACCESS = { owner: ['pos', 'quote', 'hr', 'portal'], cashier: ['pos', 'portal'], sales: ['quote', 'portal'] };
-  const NAMES = { pos: 'POS', quote: 'Events Builder', hr: 'Staff', portal: 'Employee portal' };
+  const ACCESS = { owner: ['pos', 'order', 'quote', 'hr', 'portal'], manager: ['pos', 'order', 'quote', 'hr', 'portal'], cashier: ['pos', 'order', 'portal'], sales: ['quote', 'portal'], waiter: ['order', 'portal'] };
+  const NAMES = { pos: 'POS', order: 'Order pad', quote: 'Events Builder', hr: 'Staff', portal: 'Employee portal' };
   function paintAcct() {
     const s = eynsSso.read(), live = s && ['pos', 'emp', 'portal'].filter(k => eynsSso.get(k));
     const on = !!(live && live.length);
@@ -203,7 +206,7 @@
     tiles.forEach(t => t.classList.toggle('noacc', !!allowed && allowed.indexOf(t.dataset.id) < 0));
     document.body.classList.toggle('out', !on); if (!document.body.classList.contains('edit')) $('hi').textContent = on ? 'Which app do you need?' : 'Welcome to EYNS'; net(); $('acct').classList.toggle('on', on); $('in').classList.toggle('hidden', on); $('outbox').classList.toggle('hidden', !on);
     if (on) {
-      const ROLE = { owner: 'Owner', cashier: 'Cashier', sales: 'Sales' };
+      const ROLE = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', sales: 'Sales', waiter: 'Waiter' };
       $('who').textContent = 'Signed in as ' + (s.name || s.who) + (ROLE[s.role] ? ' (' + ROLE[s.role] + ')' : '');
       $('ready').textContent = 'You can open: ' + allowed.map(k => NAMES[k]).join(', ') + '.' + (s.keep ? ' You stay signed in on this device until you sign out.' : '');
       const w = $('warn'); w.classList.toggle('hidden', !s.posError); w.textContent = s.posError ? 'The POS did not accept this sign-in (' + s.posError.replace(/\.$/, '') + '). Sign out and try again with your username and PIN. If it keeps happening, ask the office to check your account.' : '';
