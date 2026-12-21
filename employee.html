@@ -221,6 +221,7 @@
       <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
       <button class="tab clk-ui" id="tab-clk" onclick="showTab('clk')">ID clock</button>
       <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
+      <button class="tab" id="tab-thm" onclick="showTab('thm')">13th month</button>
       <button class="tab" id="tab-rec" onclick="showTab('rec')">Records</button>
     </div>
     <div class="sp"></div>
@@ -325,6 +326,25 @@
       <div id="rec-body" style="overflow:auto;margin-top:8px"></div>
     </div>
   </div>
+  <div class="wrap hidden" id="v-thm">
+    <div class="card" data-testid="thm-card">
+      <b>13th month pay</b> <span class="note">Basic pay for the days present ÷ 12. Each day is at the day rate of its own payroll week. A day counts once if the person worked that day, whatever the number of shifts. Half days are not counted.</span>
+      <div class="bar" style="margin:8px 0 0;flex-wrap:wrap;gap:8px">
+        <label><b>Year</b> <select id="thm-year" onchange="thmLoad()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label>
+        <label class="note" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="thm-draft" checked onchange="thmRender()"> Count weeks not finalized yet</label>
+        <span class="sp"></span>
+        <button class="btn" onclick="thmLoad(true)">Refresh</button>
+        <button class="btn pri" onclick="thmPrint()">Print</button>
+      </div>
+      <div id="thm-msg" class="note" style="margin-top:6px"></div>
+      <div style="overflow:auto;margin-top:8px"><table class="t" id="thm-table"></table></div>
+      <details style="margin-top:8px"><summary class="note" style="cursor:pointer;font-weight:700">How this is worked out</summary><div class="note" style="margin-top:4px;line-height:1.5">
+        Days present come from the weekly payroll: each date in the year where the person had restaurant, prep, event or styling work counts as 1 day. Two shifts on one day is still 1 day. Half days are not counted. Overtime, bonuses and allowances are not counted.<br>
+        Each day is valued at the restaurant day rate written in that week's payroll, so a raise in the middle of the year is counted correctly (the rate column shows each rate and how many days). A week saved without a rate uses today's rate from the Employees list. "Use one rate" lets you type one rate for all days instead. Days added with Adjust (for example, December days not yet in payroll) use the latest rate. These changes stay on this device only and do not change payroll.<br>
+        People who left during the year are listed if they have days. Extra (on-call) staff are not included.</div></details>
+    </div>
+  </div>
+
   <div class="wrap hidden" id="v-mon">
     <div class="card">
       <b>Monthly summary</b> <span class="note">Each week belongs to the month it ends in. Only finalized weeks are counted.</span>
@@ -543,14 +563,99 @@ async function enterApp() {
   setTimeout(() => loadRequests(true), 900); if (!window._reqTimer) window._reqTimer = setInterval(() => { if (!document.hidden && TOKEN) loadRequests(true); }, 120000);
 }
 function showTab(t) {
-  ['pay', 'ros', 'beo', 'emp', 'clk', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
-  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', beo: 'Event BEOs', emp: 'Employees', clk: 'ID clock', mon: 'Monthly summary', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
+  ['pay', 'ros', 'beo', 'emp', 'clk', 'mon', 'thm', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', beo: 'Event BEOs', emp: 'Employees', clk: 'ID clock', mon: 'Monthly summary', thm: '13th month', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
   if (t === 'pay' && cur) schedCatchUpAll(false, false);   // a schedule edited on another tab shows up here
   if (t === 'mon') loadMonths();
   if (t === 'clk') loadClock();
   if (t === 'rec') loadRecords();
   if (t === 'ros') { loadRoster(); loadRequests(); loadNotes(); }
   if (t === 'beo') boLoad();
+  if (t === 'thm') thmLoad();
+}
+
+// ============================================================ 13th month: days present in the year × daily rate ÷ 12
+const THM = { year: 0, cache: {}, rows: [], fin: {}, loading: false };
+const THM_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function thmEditsKey(y) { return 'eyns_13th_' + y; }
+function thmEdits(y) { try { return JSON.parse(localStorage.getItem(thmEditsKey(y)) || '{}') || {}; } catch (e) { return {}; } }
+function thmSaveEdit(id, k, v) { const y = THM.year, e = thmEdits(y); e[id] = e[id] || {}; if (v === '' || v == null) delete e[id][k]; else e[id][k] = +v || 0; try { localStorage.setItem(thmEditsKey(y), JSON.stringify(e)); } catch (x) {} thmRender(); }
+/** Full days this person worked in one payroll week: two shifts on one day = 1 day; a half day is not counted. */
+function thmDates(run, inputs) {
+  const d = applyDays(inputs || {}), out = [];
+  for (let j = 0; j < 7; j++) { const u = ['rest', 'prep', 'ev', 'sty'].reduce((a, k) => a + (+((d[k] || [])[j]) || 0), 0); if (u >= 1) out.push({ dt: addDays(run.start, j), v: 1 }); }
+  return out;
+}
+async function thmLoad(force) {
+  const ys = $('thm-year'); const nowY = new Date().getFullYear();
+  if (!ys.options.length) { ys.innerHTML = [nowY + 1, nowY, nowY - 1, nowY - 2].map(y => `<option value="${y}" ${y === nowY ? 'selected' : ''}>${y}</option>`).join(''); }
+  const y = +ys.value || nowY; THM.year = y; if (THM.loading) return;
+  if (force || !runs.length) await loadRuns();
+  const want = runs.filter(r => r.start <= y + '-12-31' && r.end >= y + '-01-01');
+  THM.fin = {}; want.forEach(r => { THM.fin[r.id] = r.status === 'Finalized'; });
+  const todo = want.filter(r => force || !THM.cache[r.id]);
+  THM.loading = true; let done = 0;
+  try {
+    for (let k = 0; k < todo.length; k += 5) {
+      $('thm-msg').textContent = `Reading the payroll weeks of ${y}… ${done} of ${todo.length}`;
+      const got = await Promise.all(todo.slice(k, k + 5).map(r => apiGet0('run', { run_id: r.id })));
+      got.forEach((o, i) => { if (o && o.ok) THM.cache[todo[k + i].id] = o; }); done += got.length;
+    }
+  } finally { THM.loading = false; }
+  const miss = want.filter(r => !THM.cache[r.id]).length;
+  $('thm-msg').textContent = want.length ? `${want.length} payroll week(s) in ${y}${miss ? `. ${miss} could not be read (check the internet and press Refresh)` : ''}.` : `No payroll weeks in ${y} yet.`;
+  thmRender();
+}
+function thmCompute() {
+  const y = String(THM.year), withDraft = $('thm-draft').checked, per = {};
+  Object.keys(THM.cache).forEach(id => {
+    const o = THM.cache[id]; if (!o || !o.run) return; const run = o.run;
+    if (!(id in THM.fin)) return; if (!withDraft && !THM.fin[id]) return;
+    (o.lines || []).forEach(l => {
+      const p = per[l.empId] || (per[l.empId] = { id: l.empId, name: l.empName, dates: {}, months: Array(12).fill(0), draftDays: 0 });
+      const wr = +(l.inputs || {}).rateRest || 0;   // the restaurant day rate written in THAT week's payroll
+      thmDates(run, l.inputs).forEach(({ dt, v }) => { if (dt.slice(0, 4) !== y || p.dates[dt]) return; p.dates[dt] = { r: wr, v }; p.months[+dt.slice(5, 7) - 1] += v; if (!THM.fin[id]) p.draftDays += v; });
+    });
+  });
+  const E = thmEdits(THM.year), byId = {}; employees.forEach(e => { byId[e.id] = e; });
+  const rows = Object.values(per).map(p => {
+    const e = byId[p.id] || {}, ed = E[p.id] || {}, ds = Object.keys(p.dates).sort(), days = r2(ds.reduce((a, dt) => a + p.dates[dt].v, 0)), adj = +ed.adj || 0, nowRate = +e.rateRest || 0;
+    // Each day at the rate of its own week. A week saved without a rate uses today's rate. A rate typed here replaces all of them.
+    const dayRate = dt => p.dates[dt].r > 0 ? p.dates[dt].r : nowRate;
+    const latest = ds.length ? dayRate(ds[ds.length - 1]) : nowRate, over = ed.rate != null;
+    const segs = []; ds.forEach(dt => { const r = dayRate(dt), v = p.dates[dt].v, last = segs[segs.length - 1]; if (last && last.rate === r) { last.days = r2(last.days + v); last.to = dt; } else segs.push({ rate: r, days: v, from: dt, to: dt }); });
+    const basicDays = over ? days * +ed.rate : ds.reduce((a, dt) => a + dayRate(dt) * p.dates[dt].v, 0);
+    const adjAmt = adj * (over ? +ed.rate : latest), basic = r2(Math.max(0, basicDays + adjAmt)), total = Math.max(0, days + adj);
+    return { id: p.id, name: e.name || p.name, position: e.position || '', active: e.active !== false && !!byId[p.id], days, adj, total, rate: over ? +ed.rate : latest, rateEdited: over, segs: over ? [] : segs, months: p.months, draftDays: p.draftDays, basic, pay: r2(basic / 12) };
+  }).filter(r => r.days > 0 || r.adj);
+  rows.sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name)); THM.rows = rows; return rows;
+}
+function thmRender() {
+  const rows = thmCompute(), tb = $('thm-table'); if (!tb) return;
+  if (!rows.length) { tb.innerHTML = '<tr><td class="note">No days found for this year.</td></tr>'; return; }
+  const inp = 'style="width:78px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;text-align:right"';
+  const tot = rows.reduce((a, r) => a + r.pay, 0), td = rows.reduce((a, r) => a + r.total, 0);
+  tb.innerHTML = `<thead><tr><th>Employee</th>${THM_MON.map(m => `<th class="num" style="font-weight:600">${m}</th>`).join('')}<th class="num">Days present</th><th class="num">Adjust</th><th class="num">Days counted</th><th class="num">Daily rate</th><th class="num">Basic pay earned</th><th class="num">13th month</th></tr></thead><tbody>
+    ${rows.map(r => `<tr data-testid="thm-row" data-emp="${esc(r.id)}"><td><b>${esc(r.name)}</b>${r.position ? `<div class="note">${esc(r.position)}</div>` : ''}${!r.active ? '<div class="note" style="color:#9a3412">No longer active</div>' : ''}</td>
+      ${r.months.map(n => `<td class="num note">${n ? +n.toFixed(2) : ''}</td>`).join('')}
+      <td class="num"><b>${+r.days.toFixed(2)}</b>${r.draftDays ? `<div class="note" title="Days in weeks not finalized yet">${+r.draftDays.toFixed(2)} not final</div>` : ''}</td>
+      <td class="num"><input type="number" step="0.5" ${inp} value="${r.adj || ''}" placeholder="0" data-testid="thm-adj" onchange="thmSaveEdit('${escAttr(r.id)}','adj',this.value)"></td>
+      <td class="num"><b>${+r.total.toFixed(2)}</b></td>
+      <td class="num" data-testid="thm-rates">${r.rateEdited
+        ? `<input type="number" step="0.01" ${inp} value="${r.rate || ''}" data-testid="thm-rate" onchange="thmSaveEdit('${escAttr(r.id)}','rate',this.value)"><div class="note">one rate for all days · <a href="#" onclick="thmSaveEdit('${escAttr(r.id)}','rate','');return false">use the weekly rates</a></div>`
+        : `${r.segs.map(g => `<div style="white-space:nowrap">${P(g.rate)} <span class="note">× ${g.days}${r.segs.length > 1 ? ` (${THM_MON[+g.from.slice(5, 7) - 1]} ${+g.from.slice(8)} to ${THM_MON[+g.to.slice(5, 7) - 1]} ${+g.to.slice(8)})` : ''}</span></div>`).join('')}<a href="#" class="note" onclick="thmSaveEdit('${escAttr(r.id)}','rate',${r.rate || 0});return false">use one rate</a>`}</td>
+      <td class="num">${P(r.basic)}</td>
+      <td class="num"><b data-testid="thm-pay">${P(r.pay)}</b></td></tr>`).join('')}
+    <tr style="font-weight:700;background:#eef6f0"><td>TOTAL for ${rows.length} people</td><td colspan="12"></td><td></td><td></td><td class="num">${+td.toFixed(2)}</td><td></td><td class="num">${P(rows.reduce((a, r) => a + r.basic, 0))}</td><td class="num" data-testid="thm-total">${P(tot)}</td></tr></tbody>`;
+}
+function thmPrint() {
+  const rows = THM.rows.length ? THM.rows : thmCompute(); if (!rows.length) { toast('Nothing to print yet.', true); return; }
+  const tot = rows.reduce((a, r) => a + r.pay, 0);
+  $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant: 13th month pay ${THM.year}</h3><p style="margin:2px 0 8px">Basic pay for the days present (each day at its own week's rate) ÷ 12. Printed ${esc(new Date().toLocaleDateString('en-PH'))}${$('thm-draft').checked && rows.some(r => r.draftDays) ? ' · includes weeks not finalized yet' : ''}</p>
+    <table class="pt"><thead><tr><th>Employee</th><th>Days present</th><th>Adjust</th><th>Days counted</th><th>Daily rate</th><th>Basic pay earned</th><th>13th month</th><th>Signature</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.days}</td><td>${r.adj || ''}</td><td>${+r.total.toFixed(2)}</td><td>${r.rateEdited || r.segs.length <= 1 ? P(r.rate) : r.segs.map(g => P(g.rate) + ' × ' + g.days).join('<br>')}</td><td>${P(r.basic)}</td><td><b>${P(r.pay)}</b></td><td style="width:120px"></td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="6">TOTAL</td><td>${P(tot)}</td><td></td></tr></tbody></table></div>`;
+  window.print();
 }
 
 // ============================================================ Event BEOs: pick a lead per team for each confirmed event; the lead fills in their part in the portal
