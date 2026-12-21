@@ -2007,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-175</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-176</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3296,7 +3296,7 @@ const eynsPush = (() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw);
+          const parsed = safeText(JSON.parse(raw));
           parsed.sheetsWebhookUrl = DEFAULT_WEBHOOK_URL;
           if (!Array.isArray(parsed.collections)) parsed.collections = [];
           if (!Array.isArray(parsed.staffDeductions)) parsed.staffDeductions = [];
@@ -3464,7 +3464,7 @@ const eynsPush = (() => {
           throw new Error(`HTTP ${response.status}`);
         }
 
-        const payload = await response.json();
+        const payload = safeText(await response.json());   // names typed anywhere (other apps, the sheet) can never turn into code on this screen
         if (payload && payload.ok === false && payload.code === 'LOGIN_REQUIRED') {
           authSession.clear();
           await requireSignIn();
@@ -4737,7 +4737,22 @@ const eynsPush = (() => {
         Object.keys(cur).forEach(k => delete cur[k]); Object.assign(cur, nr); return cur;
       });
     }
+    // Typed text is shown on many screens. The characters that could turn a name into code (< > ") are swapped for look-alikes
+    // (‹ › ”) in everything this POS receives or saves, so a client, dish, guest or note name can never run as code. JSON kept in text is cleaned inside.
+    function safeStr(v) {
+      if (!/[<>"]/.test(v)) return v;
+      if (/^\s*[\[{]/.test(v)) { try { return JSON.stringify(safeText(JSON.parse(v))); } catch (e) {} }
+      return v.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”');
+    }
+    function safeText(o, depth) {
+      depth = depth || 0; if (depth > 12 || o == null) return o;
+      if (typeof o === 'string') return safeStr(o);
+      if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) { const v = o[i]; if (typeof v === 'string') { if (/[<>"]/.test(v)) o[i] = safeStr(v); } else if (v && typeof v === 'object') safeText(v, depth + 1); } return o; }
+      if (typeof o === 'object') { for (const k in o) { if (!Object.prototype.hasOwnProperty.call(o, k)) continue; const v = o[k]; if (typeof v === 'string') { if (/[<>"]/.test(v)) o[k] = safeStr(v); } else if (v && typeof v === 'object') safeText(v, depth + 1); } }
+      return o;
+    }
     async function pushToGoogleSheets(sheetName, payloadObj) {
+      if (payloadObj && typeof payloadObj === 'object') safeText(payloadObj);
       if (sheetName === 'Rooms_Master' && payloadObj && Array.isArray(payloadObj.rooms)) {
         if (!roomsBase) roomsBaseSet();
         else { payloadObj.only = payloadObj.rooms.filter(r => roomsBase[r.number] !== roomSig(r)).map(r => String(r.number)); payloadObj.rooms.forEach(r => { roomsBase[r.number] = roomSig(r); }); }
