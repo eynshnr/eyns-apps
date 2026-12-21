@@ -1,7 +1,7 @@
 {
   "id": "/eyns-apps/apps.html",
-  "name": "EYNS Apps",
-  "short_name": "EYNS Apps",
+  "name": "EYNS Business Management Solutions",
+  "short_name": "EYNS BMS",
   "start_url": "../../apps.html",
   "scope": "../../",
   "display": "standalone",
