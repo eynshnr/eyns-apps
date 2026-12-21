@@ -14,6 +14,7 @@ The public pages (menu, catering info, room rates) live in the eyns-menu repo.
 | `catering.html` | Events Builder: quotes, BEO, SOA, equipment, services catalog |
 | `employee.html` | Staff app: timesheets and payroll |
 | `portal.html` | Employee portal: clock in, equipment release and return |
+| `order.html` | Order pad: waiters take table, room-service and take-out orders on a phone; the POS till accepts them |
 | `sw.js` | Keeps an offline copy of the apps on each device (must stay in this top folder) |
 | `assets/manifests/` | Home-screen install settings for the POS, the apps home and the Staff app |
 | `assets/icons/` | Home-screen icons |
