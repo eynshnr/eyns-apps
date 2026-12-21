@@ -1244,7 +1244,7 @@ let EMP_CTR = lsGet('eyns_emp_ctr') === '1';
 function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' : '0'); renderEmployees(); }
 function renderEmployees() {
   { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(['Operations Manager', 'General Manager', 'Manager'].concat(employees.map(e => String(e.position || '').trim()).filter(Boolean)))].map(v => `<option value="${esc(v)}">`).join(''); }
-  const h = '<tr><th>Order</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th class="clk-ui">ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
+  const h = '<tr><th>Order</th><th title="Given once by the app and kept for good">Employee ID</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th class="clk-ui">ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
   const showOff = !!($('emp-show-off') || {}).checked, hidden = employees.filter(e => e.id && !e.active && !e._dirty).length;
   const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => (!showOff && e.id && !e.active && !e._dirty) ? '' : empRow(e, i)).join('') + (hidden && !showOff ? `<tr><td colspan="30" class="note" style="padding:8px">${hidden} not active ${hidden === 1 ? 'person is' : 'people are'} hidden. Tick "Show people who are not active" at the top to see them.</td></tr>` : '');
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
@@ -1273,6 +1273,7 @@ function empRow(e, i) {
   const n = (k, cls) => `<td${cls === 'more' ? ' class="more"' : ''}><input id="emp${i}-${k}" class="s" type="number" step="0.01" min="0" value="${e[k] || ''}" onchange="empSet(${i},'${k}',this.value)" ${rateCustom(e, k) ? 'style="border:2px solid #f59e0b" title="Not the standard rate"' : ''}><div class="note" id="emp${i}-${k}-hr" style="margin-top:2px;white-space:nowrap">${hrHint(e[k])}</div></td>`;
   const c = k => `<td class="more"><input class="s" type="number" step="0.01" min="0" value="${e.covered ? (e[k] || '') : ''}" ${e.covered ? '' : 'disabled style="background:#eee"'} onchange="empSet(${i},'${k}',this.value)"></td>`;
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
+    <td style="white-space:nowrap" data-testid="emp-no">${e.no ? `<b style="font-family:ui-monospace,Menlo,monospace">${esc(e.no)}</b>` : '<span class="note">Given on save</span>'}</td>
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
     <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td class="clk-ui"><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
@@ -2456,6 +2457,7 @@ function printSheet() {
     <tr style="font-weight:700"><td>TOTAL</td><td></td><td></td><td></td><td></td><td></td><td>${P(tot('gross'))}</td><td colspan="7"></td><td></td><td>${P(tot('net'))}</td><td>${P(tot('deferral'))}</td><td>${P(tot('toPay'))}</td><td></td></tr></tbody></table>${xsPrint()}</div>`;
   window.print();
 }
+function empNoOf(id) { const e = (employees || []).find(x => x.id === id); return e && e.no ? e.no : ''; }
 // One payslip as plain rows: [text, amount, bold]. Used by the A4 print and by the 80 mm receipt print, so both always show the same figures.
 function slipRows(l) {
   const x = l.inputs, c = calc(x), days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k)); const L = [], D = [];
@@ -2474,7 +2476,7 @@ function printSlips() {
   const line = (a, b, bold) => `<tr><td style="text-align:left;${bold ? 'font-weight:700' : ''}">${a}</td><td style="${bold ? 'font-weight:700' : ''}">${b}</td></tr>`;
   $('print-area').innerHTML = cur.lines.map(l => { const S = slipRows(l);
     const rows = a => a.map(z => line(esc(z[0]), z[1], z[2])).join('');
-    return `<div class="slip"><b style="font-size:14px">Payslip: ${esc(fmtRange(cur.start, cur.end))}</b><hr><b>${esc(l.empName)}</b>
+    return `<div class="slip"><b style="font-size:14px">Payslip: ${esc(fmtRange(cur.start, cur.end))}</b><hr><b>${esc(l.empName)}</b>${empNoOf(l.empId) ? ` <span style="font-family:ui-monospace,Menlo,monospace">${esc(empNoOf(l.empId))}</span>` : ''}
       <table style="width:100%;margin-top:6px;border-collapse:collapse;font-size:12px">${rows(S.L)}${S.D.length ? line('<i>Deductions</i>', '') + rows(S.D) : ''}${line('TO RECEIVE', S.toPay, 1)}${S.balance ? line('Balance carried to next week', S.balance) : ''}</table>
       <p style="margin:8px 0 0;font-size:11px">${esc(approvedLine())}</p><p style="margin-top:18px">Received by: ______________________ &nbsp; Date: __________</p></div>`; }).join('');
   window.print();
@@ -2489,7 +2491,7 @@ function slip80Html(l) {
   const ca = S.D.filter(z => z[3] === 'ca'), D = S.D.filter(z => z[3] !== 'ca');
   if (ca.length) D.unshift([`Cash advance (${ca.map(z => z[5]).join(', ')})`, '- ' + P(ca.reduce((a, z) => a + z[4], 0))]);
   return `<div class="s80"><div class="c b" style="font-size:11px">Payslip: ${esc(fmtRange(cur.start, cur.end))}</div>
-    <div class="b nm">${esc(l.empName)}</div>
+    <div class="b nm">${esc(l.empName)}${empNoOf(l.empId) ? ' · ' + esc(empNoOf(l.empId)) : ''}</div>
     <table>${S.L.map(row).join('')}${D.map(row).join('')}</table>
     <table class="tot"><tr><td class="l b">TO RECEIVE</td><td class="a b" style="font-size:12px">${S.toPay}</td></tr>${S.balance ? `<tr><td class="l">Balance to next week</td><td class="a">${S.balance}</td></tr>` : ''}</table>
     ${approvedLine() ? `<div class="sm">${esc(approvedLine())}</div>` : ''}<div class="sig">Received by / date</div></div>`;
