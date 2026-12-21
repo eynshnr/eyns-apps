@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EYNS Hotel &amp; Restaurant — Events Builder</title>
+  <title>Events Builder · EYNS Business Management Solutions</title>
 
   <!-- Google Fonts: Inter & JetBrains Mono (same as the POS) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -4665,7 +4665,7 @@
           posAuth.set(_s); try { eynsSso.put(v.name, out.user.role, { name: out.user.name, pos: _s }); } catch (e) {}
           setAuthUser(out.user);
           setAuthInfo({ authRequired: true, setupNeeded: false, known: true });
-          showToast('Owner account created. Add your people in Employee management (Apps page).');
+          showToast('Owner account created. Add your people in the Staff app (Employees tab).');
           refreshPosData(true);
         } catch (err) { showToast(err.message); }
       };

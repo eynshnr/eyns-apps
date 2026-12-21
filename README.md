@@ -1,4 +1,5 @@
-# EYNS internal apps
+# EYNS Business Management Solutions (EYNS BMS)
+
 
 Staff-only apps for EYNS Hotel & Restaurant, served by GitHub Pages at https://eynshnr.github.io/eyns-apps/
 The public pages (menu, catering info, room rates) live in the eyns-menu repo.
