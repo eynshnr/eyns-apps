@@ -221,6 +221,8 @@
       <button class="tab" id="tab-emp" onclick="showTab('emp')">Employees</button>
       <button class="tab clk-ui" id="tab-clk" onclick="showTab('clk')">ID clock</button>
       <button class="tab" id="tab-mon" onclick="showTab('mon')">Monthly summary</button>
+      <button class="tab" id="tab-evm" onclick="showTab('evm')">Event manpower</button>
+      <button class="tab" id="tab-thm" onclick="showTab('thm')">13th month</button>
       <button class="tab" id="tab-rec" onclick="showTab('rec')">Records</button>
     </div>
     <div class="sp"></div>
@@ -325,6 +327,41 @@
       <div id="rec-body" style="overflow:auto;margin-top:8px"></div>
     </div>
   </div>
+  <div class="wrap hidden" id="v-evm">
+    <div class="card" data-testid="evm-card">
+      <div class="bar" style="margin:0;flex-wrap:wrap;gap:8px">
+        <b style="font-size:16px">Event manpower</b>
+        <label style="flex:1;min-width:260px"><select id="evm-sel" data-testid="evm-sel" onchange="evmPick(this.value)" style="width:100%;padding:8px;border-radius:9px;border:1.5px solid #15803d;font-weight:700"></select></label>
+        <button class="btn" onclick="evmLoad(true)">Refresh</button>
+        <button class="btn pri" onclick="evmPrint()">Print</button>
+      </div>
+      <p class="note" style="margin:6px 0 0">Pick an event to see what its manpower cost: regular staff on event, prep or styling duty on the event's dates (from the weekly payroll), plus the extra staff you put under this event.</p>
+      <div id="evm-body" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div class="wrap hidden" id="v-thm">
+    <div class="card" data-testid="thm-card">
+      <div class="bar" style="margin:0;flex-wrap:wrap;gap:8px">
+        <b style="font-size:16px">13th month pay</b>
+        <label><b>Year</b> <select id="thm-year" onchange="thmLoad()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label>
+        <label class="note" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="thm-half" checked onchange="thmRender()"> Leave out half days</label>
+        <label class="note" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="thm-left" onchange="thmRender()"> Show people who left</label>
+        <span class="sp"></span>
+        <span class="chip" id="thm-save" data-testid="thm-save"></span>
+        <button class="btn" onclick="thmLoad(true)">Refresh</button>
+        <button class="btn pri" onclick="thmPrint()">Print</button>
+      </div>
+      <p class="note" style="margin:8px 0 0;line-height:1.5">Type how many days each person worked in each payroll week (Friday to Thursday), from your payroll records: e.g. <b>6</b>, or <b>5.5</b> with a half day. Weeks already done in this app fill in by themselves in <span style="color:#6b7280;font-style:italic">grey</span>; a number you type replaces it. You can paste a row copied from Excel into the first week. 13th month = days × daily rate ÷ 12. Saved for everyone as you type.</p>
+      <div id="thm-msg" class="note" style="margin-top:6px"></div>
+      <div style="overflow:auto;margin-top:8px;max-height:70vh;border:1px solid var(--line);border-radius:10px"><table class="t thm" id="thm-table"></table></div>
+      <details style="margin-top:8px"><summary class="note" style="cursor:pointer;font-weight:700">How this is worked out</summary><div class="note" style="margin-top:4px;line-height:1.5">
+        <b>Days:</b> the number in each week. With "Leave out half days" on, each week is rounded down (5.5 counts as 5).<br>
+        <b>Daily rate:</b> starts at the person's restaurant day rate on the Employees list; type a different one if needed. If the rate changed during the year, type the new rate and the week it started: weeks before that use the first rate.<br>
+        Overtime, bonuses and allowances are not counted. Extra (on-call) staff are not included.</div></details>
+    </div>
+  </div>
+
   <div class="wrap hidden" id="v-mon">
     <div class="card">
       <b>Monthly summary</b> <span class="note">Each week belongs to the month it ends in. Only finalized weeks are counted.</span>
@@ -543,15 +580,259 @@ async function enterApp() {
   setTimeout(() => loadRequests(true), 900); if (!window._reqTimer) window._reqTimer = setInterval(() => { if (!document.hidden && TOKEN) loadRequests(true); }, 120000);
 }
 function showTab(t) {
-  ['pay', 'ros', 'beo', 'emp', 'clk', 'mon', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
-  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', beo: 'Event BEOs', emp: 'Employees', clk: 'ID clock', mon: 'Monthly summary', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
+  ['pay', 'ros', 'beo', 'emp', 'clk', 'mon', 'evm', 'thm', 'rec'].forEach(x => { $('v-' + x).classList.toggle('hidden', x !== t); $('tab-' + x).classList.toggle('on', x === t); });
+  { const nm = { pay: 'Weekly payroll', ros: 'Schedule', beo: 'Event BEOs', emp: 'Employees', clk: 'ID clock', mon: 'Monthly summary', evm: 'Event manpower', thm: '13th month', rec: 'Records' }; const el = $('top-sub'); if (el) el.textContent = nm[t]; }
   if (t === 'pay' && cur) schedCatchUpAll(false, false);   // a schedule edited on another tab shows up here
   if (t === 'mon') loadMonths();
   if (t === 'clk') loadClock();
   if (t === 'rec') loadRecords();
   if (t === 'ros') { loadRoster(); loadRequests(); loadNotes(); }
   if (t === 'beo') boLoad();
+  if (t === 'thm') thmLoad();
+  if (t === 'evm') evmLoad();
 }
+
+// ============================================================ Event manpower: regular staff on the event's dates + the event's extra staff = what the event's manpower cost
+const EVM = { doc: '', saved: {}, weeks: {}, loading: false };
+const EVM_WORK = { p: 'Prep', e: 'Event', s: 'Styling' };
+function evmQuotes() { return (BOS.quotes || []).filter(q => /^(confirmed|fully paid)$/i.test(String(q.quoteStatus || '')) && boIso(String(q.eventDate || '').slice(0, 10))); }
+function evmDocOf(q) { return String(q.docNumber || q.id || ''); }
+function evmLabel(q) { const d = boIso(String(q.eventDate || '').slice(0, 10)); return `${q.clientName || 'Client'} · ${q.occasion || 'Event'}${d ? ' (' + fmtD(d) + ')' : ''}`; }
+function evmTotalOf(q) { return +q.grandTotal || +((q.postBill || {}).total) || 0; }
+function evmDefaultDates(q) { const a = boIso(String(q.eventDate || '').slice(0, 10)), e = boEnd(q) || a; const out = [addDays(a, -1)]; for (let d = a; d <= e && out.length < 20; d = addDays(d, 1)) out.push(d); return out; }
+async function evmLoad(force) {
+  const sel = $('evm-sel'); $('evm-body').innerHTML = '<p class="note">Loading the events…</p>';
+  const [q, s] = await Promise.all([BOS.quotes && BOS.quotes.length && !force ? BOS.quotes : boFetchQuotes(), apiGet0('em_list')]);
+  if (q) BOS.quotes = q;
+  if (s && s.ok) { EVM.saved = {}; s.items.forEach(x => { EVM.saved[x.doc] = x; }); } else if (s && s.error === 'Unknown request.') EVM.err = 'Deploy the latest employee_bridge.gs as a new version, then reload this page.';
+  if (force || !runs.length) await loadRuns();
+  const today = localToday(), qs = evmQuotes().slice().sort((a, b) => String(b.eventDate).localeCompare(String(a.eventDate)));
+  const up = qs.filter(x => (boEnd(x) || '') >= today).reverse(), past = qs.filter(x => (boEnd(x) || '') < today);
+  sel.innerHTML = `<option value="">Choose an event…</option>${up.length ? `<optgroup label="Coming up">${up.map(x => `<option value="${esc(evmDocOf(x))}">${esc(evmLabel(x))}</option>`).join('')}</optgroup>` : ''}${past.length ? `<optgroup label="Done">${past.map(x => `<option value="${esc(evmDocOf(x))}">${esc(evmLabel(x))}</option>`).join('')}</optgroup>` : ''}`;
+  if (!qs.length) { $('evm-body').innerHTML = `<p class="note" style="color:#b91c1c">${esc(BOS.qerr || 'No confirmed events found in the Events Builder.')}</p>`; return; }
+  if (EVM.doc && qs.some(x => evmDocOf(x) === EVM.doc)) { sel.value = EVM.doc; evmPick(EVM.doc); } else $('evm-body').innerHTML = '<p class="note">Choose an event above.</p>';
+}
+async function evmWeek(id) { if (!EVM.weeks[id]) { const o = await apiGet0('run', { run_id: id }); if (o && o.ok) EVM.weeks[id] = o; } return EVM.weeks[id]; }
+async function evmPick(doc) {
+  EVM.doc = doc; if (!doc) { $('evm-body').innerHTML = '<p class="note">Choose an event above.</p>'; return; }
+  const q = evmQuotes().find(x => evmDocOf(x) === doc); if (!q) return;
+  const dates = evmDates(q), lo = dates[0] || '', hi = dates[dates.length - 1] || '';
+  const near = runs.filter(r => r.end >= addDays(lo, -7) && r.start <= addDays(hi, 14));
+  $('evm-body').innerHTML = '<p class="note">Reading the payroll weeks…</p>';
+  await Promise.all(near.map(r => evmWeek(r.id)));
+  if (EVM.doc === doc) evmRender();
+}
+function evmDates(q) { const s = EVM.saved[evmDocOf(q)]; return (s && s.dates && s.dates.length ? s.dates : evmDefaultDates(q)).slice().sort(); }
+function evmOff(doc) { return new Set(((EVM.saved[doc] || {}).off) || []); }
+/** The cost of one person's prep, event or styling work on one day of a payroll week: the day's pay at that work's rate, plus that day's overtime. */
+function evmDayCost(inputs, j) {
+  const a = applyDays(normInputs(inputs || {})), u = k => +((a[k] || [])[j]) || 0, out = [];
+  const ot = (() => { const c = Object.assign({}, a, { ot: (a.ot || []).map((h, k) => k === j ? h : 0) }); const o = otCalc(c); return o.otEvent + o.otSty; })();
+  [['p', u('prep'), +a.ratePrep || 0], ['e', u('ev'), evRate(a)], ['s', u('sty'), +a.rateSty || 0]].forEach(([w, n, rate]) => { if (n > 0) out.push({ w, days: n, rate, pay: r2(n * rate) }); });
+  if (out.length) out[0].ot = r2(ot);
+  return out;
+}
+function evmMatchExtra(r, q, doc) {
+  if (r.eventDoc) return r.eventDoc === doc;
+  // an event typed by hand counts when it names the client: every word of the client's name is in it ("julius and reyna wedding" for "Julius & Reyna")
+  const n = s => String(s || '').toLowerCase().replace(/[^a-z0-9ñ]+/g, ' ').trim(), ev = n(r.event), words = n(q.clientName).split(' ').filter(w => w.length >= 3 && !/^(and|the|mr|mrs|ms|of)$/.test(w));
+  if (!ev) return false; if (ev === n(evmLabel(q))) return true; const ew = new Set(ev.split(' '));
+  return words.length > 0 && words.every(w => ew.has(w));
+}
+function evmData() {
+  const doc = EVM.doc, q = evmQuotes().find(x => evmDocOf(x) === doc); if (!q) return null;
+  const dates = evmDates(q), dset = new Set(dates), off = evmOff(doc), reg = [], extra = [], noWeek = [];
+  dates.forEach(dt => { if (!runs.some(r => r.start <= dt && r.end >= dt)) noWeek.push(dt); });
+  const others = {}; evmQuotes().forEach(x => { if (evmDocOf(x) === doc) return; evmDefaultDates(x).slice(1).forEach(d => { if (dset.has(d)) (others[d] = others[d] || []).push(evmLabel(x)); }); });
+  Object.values(EVM.weeks).forEach(o => { const run = o.run; if (!run) return;
+    (o.lines || []).forEach(l => { for (let j = 0; j < 7; j++) { const dt = addDays(run.start, j); if (!dset.has(dt)) continue;
+      evmDayCost(l.inputs, j).forEach(c => { const key = l.empId + '|' + dt; reg.push(Object.assign({ key, empId: l.empId, name: l.empName, date: dt, week: run, on: !off.has(key), clash: others[dt] || [] }, c, { total: r2(c.pay + (c.ot || 0)) })); }); } });
+    (run.extra || []).forEach((r, k) => { if (evmMatchExtra(r, q, doc)) extra.push(Object.assign({}, r, { week: run, amt: r2((+r.days || 0) * (+r.rate || 0) + (+r.allow || 0)) })); });
+  });
+  reg.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  const regT = r2(reg.filter(r => r.on).reduce((a, r) => a + r.total, 0)), exT = r2(extra.reduce((a, r) => a + r.amt, 0));
+  return { q, doc, dates, reg, extra, noWeek, regT, exT, total: r2(regT + exT), evTotal: evmTotalOf(q), pax: +q.paxCount || 0 };
+}
+function evmRender() {
+  const D = evmData(); if (!D) return; const q = D.q;
+  const kpi = (v, t, id) => `<div style="flex:1;min-width:150px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff"><div style="font-size:20px;font-weight:800"${id ? ` data-testid="${id}"` : ''}>${v}</div><div class="note">${t}</div></div>`;
+  const pct = D.evTotal > 0 ? (D.total / D.evTotal * 100).toFixed(1) + '% of the event total ' + P(D.evTotal) : 'Event total not found in the quotation';
+  $('evm-body').innerHTML = `
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b style="font-size:15px">${esc(q.clientName || '')}</b> · ${esc(q.occasion || '')} · ${esc(boPretty(String(q.eventDate).slice(0, 10)))} · ${D.pax || '?'} pax <span class="note">${esc(D.doc)}</span></div>${EVM.err ? `<span class="note" style="color:#b91c1c">${esc(EVM.err)}</span>` : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${kpi(P(D.total), 'Total manpower cost', 'evm-total')}${kpi(P(D.regT), 'Regular staff', 'evm-reg')}${kpi(P(D.exT), 'Extra staff', 'evm-extra')}${kpi(D.pax ? P(D.total / D.pax) : '—', 'Per pax')}${kpi(D.evTotal ? (D.total / D.evTotal * 100).toFixed(1) + '%' : '—', pct)}</div>
+    <div style="margin-top:12px"><b>Dates counted</b> <span class="note">The event's dates and the day before for prep. Add or take off a date if the prep was on another day.</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">${D.dates.map(d => `<span class="chip" style="background:#eef6f0">${esc(boPretty(d))}${D.noWeek.includes(d) ? ' <span style="color:#b45309">(no payroll week yet)</span>' : ''} <a href="#" onclick="evmDate('${d}',false);return false" title="Take this date off" style="margin-left:4px;color:#991b1b;text-decoration:none">✕</a></span>`).join('')}
+        <input type="date" id="evm-add-date" style="padding:5px;border:1px solid var(--line);border-radius:8px"><button class="btn" onclick="evmDate($('evm-add-date').value,true)">+ Add date</button></div></div>
+    <div style="margin-top:14px"><b>Regular staff</b> <span class="note">Everyone with prep, event or styling duty on those dates in the weekly payroll. Untick a day that was for another event.</span>
+      ${D.reg.length ? `<div style="overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Count</th><th>Date</th><th>Employee</th><th>Work</th><th class="num">Days</th><th class="num">Rate</th><th class="num">Pay</th><th class="num">Overtime</th><th class="num">Total</th></tr></thead><tbody>
+        ${D.reg.map(r => `<tr data-testid="evm-reg-row" style="${r.on ? '' : 'opacity:.45'}"><td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="evmToggle('${escAttr(r.key)}',this.checked)" aria-label="Count ${esc(r.name)} on ${esc(r.date)}"></td><td>${esc(boPretty(r.date))}${r.clash.length ? `<div class="note" style="color:#b45309">Also that day: ${esc(r.clash.join(', '))}</div>` : ''}</td><td>${esc(r.name)}</td><td>${EVM_WORK[r.w]}</td><td class="num">${r.days}</td><td class="num">${P(r.rate)}</td><td class="num">${P(r.pay)}</td><td class="num">${r.ot ? P(r.ot) : ''}</td><td class="num"><b>${P(r.total)}</b></td></tr>`).join('')}
+        <tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Regular staff</td><td class="num">${P(D.regT)}</td></tr></tbody></table></div>` : `<p class="note" style="margin-top:4px">Nobody has prep, event or styling duty on these dates in the payroll yet.${D.noWeek.length ? ' Some dates have no payroll week yet.' : ''}</p>`}</div>
+    <div style="margin-top:14px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>Extra staff</b> <span class="note">On-call people put under this event in the weekly payroll's Extra staff.</span></div><button class="btn pri" data-testid="evm-add-extra" onclick="evmAddExtra()">+ Add extra staff for this event</button></div>
+      ${D.extra.length ? `<div style="overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Name</th><th>Dates of duty</th><th>Work</th><th class="num">Days</th><th class="num">Pay per day</th><th class="num">Allowance</th><th class="num">Total</th><th>Payroll week</th></tr></thead><tbody>
+        ${D.extra.map(r => `<tr data-testid="evm-extra-row"><td>${esc(r.name || '(no name)')}</td><td>${esc(evmXsDates(r, r.week))}${xsTime(r.tin) ? `<div class="note">${esc(xsT12(r.tin) + ' – ' + xsT12(r.tout))}</div>` : ''}</td><td>${esc(XS_WORK[r.work] || 'Event')}</td><td class="num">${r.days || ''}</td><td class="num">${P(r.rate)}</td><td class="num">${r.allow ? P(r.allow) : ''}</td><td class="num"><b>${P(r.amt)}</b></td><td><a href="#" onclick="evmOpenWeek('${escAttr(r.week.id)}');return false">${esc(fmtD(r.week.start))}</a></td></tr>`).join('')}
+        <tr style="font-weight:800;background:#ecf5ef"><td colspan="6">Extra staff</td><td class="num">${P(D.exT)}</td><td></td></tr></tbody></table></div>` : '<p class="note" style="margin-top:4px">No extra staff under this event yet.</p>'}</div>`;
+}
+function evmXsDates(r, run) { const a = r.date || run.start, b = r.dateTo && r.dateTo > a ? r.dateTo : a; return a === b ? boPretty(a) : boPretty(a) + ' to ' + boPretty(b); }
+async function evmSave(patch) {
+  const doc = EVM.doc, q = evmQuotes().find(x => evmDocOf(x) === doc); if (!q) return;
+  const s = Object.assign({ doc, dates: evmDates(q), off: [...evmOff(doc)] }, EVM.saved[doc] || {}, patch); EVM.saved[doc] = s; evmRender();
+  const o = await api0('em_save', { doc, dates: s.dates, off: s.off }); if (!o || !o.ok) toast('Not saved: ' + ((o && o.error) || 'no internet') + '. Try again.', true);
+}
+function evmDate(d, add) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) { toast('Pick a date first.', true); return; }
+  const q = evmQuotes().find(x => evmDocOf(x) === EVM.doc); let ds = evmDates(q).filter(x => x !== d); if (add) ds.push(d); ds.sort();
+  if (!ds.length) { toast('Keep at least one date.', true); return; }
+  evmSave({ dates: ds }).then(() => evmPick(EVM.doc));
+}
+function evmToggle(key, on) { const s = evmOff(EVM.doc); if (on) s.delete(key); else s.add(key); evmSave({ off: [...s] }); }
+let XS_PREFILL = null;
+function evmOpenWeek(id) { showTab('pay'); openRun(id); }
+function evmAddExtra() {
+  const q = evmQuotes().find(x => evmDocOf(x) === EVM.doc); if (!q) return;
+  const d = boIso(String(q.eventDate || '').slice(0, 10)), run = runs.find(r => r.start <= d && r.end >= d);
+  if (!run) { toast(`There is no payroll week for ${fmtD(d)} yet. Make it first in Weekly payroll (+ New week), then come back.`, true); return; }
+  if (run.status === 'Finalized') { toast('The payroll week of ' + fmtD(d) + ' is already finalized, so no one can be added to it.', true); return; }
+  XS_PREFILL = { event: evmLabel(q), eventDoc: evmDocOf(q), date: d }; EVM.weeks = {};
+  showTab('pay'); Promise.resolve(openRun(run.id)).then(() => setTimeout(() => { if (XS_PREFILL && cur && cur.id === run.id) xsAdd(1); }, 300));
+}
+function evmPrint() {
+  const D = evmData(); if (!D) { toast('Choose an event first.', true); return; }
+  $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS: Event manpower</h3><p style="margin:2px 0 8px">${esc(D.q.clientName || '')} · ${esc(D.q.occasion || '')} · ${esc(String(D.q.eventDate).slice(0, 10))} · ${D.pax} pax · ${esc(D.doc)}</p>
+    <p><b>Total manpower ${P(D.total)}</b> (regular ${P(D.regT)}, extra ${P(D.exT)})${D.evTotal ? ` · ${(D.total / D.evTotal * 100).toFixed(1)}% of the event total ${P(D.evTotal)}` : ''}${D.pax ? ` · ${P(D.total / D.pax)} per pax` : ''}</p>
+    <table class="pt"><thead><tr><th>Date</th><th>Name</th><th>Work</th><th>Days</th><th>Rate</th><th>OT</th><th>Total</th></tr></thead><tbody>
+    ${D.reg.filter(r => r.on).map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${EVM_WORK[r.w]}</td><td>${r.days}</td><td>${P(r.rate)}</td><td>${r.ot ? P(r.ot) : ''}</td><td>${P(r.total)}</td></tr>`).join('')}
+    ${D.extra.map(r => `<tr><td>${esc(evmXsDates(r, r.week))}</td><td>${esc(r.name)} (extra)</td><td>${esc(XS_WORK[r.work] || 'Event')}</td><td>${r.days}</td><td>${P(r.rate)}</td><td>${r.allow ? 'allow. ' + P(r.allow) : ''}</td><td>${P(r.amt)}</td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="6">TOTAL</td><td>${P(D.total)}</td></tr></tbody></table></div>`;
+  window.print();
+}
+// ============================================================ 13th month: a yearly sheet of days per payroll week × daily rate ÷ 12
+// For a year kept on paper the days are typed per week; weeks done in this app fill in by themselves. Saved on the Employee script (Thirteenth_Month).
+const THM = { year: 0, rows: {}, app: {}, dirty: {}, timer: null, saving: false, err: '', loaded: '' };
+const THM_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The payroll weeks of a year: every Friday that falls in the year (a week belongs to the year it starts in). */
+function thmWeeks(y) { let d = y + '-01-01'; while (dow(d) !== 'Fr') d = addDays(d, 1); const out = []; while (d.slice(0, 4) === String(y)) { out.push(d); d = addDays(d, 7); } return out; }
+function thmWeekOf(dt, weeks) { for (let i = weeks.length - 1; i >= 0; i--) if (weeks[i] <= dt) return weeks[i]; return ''; }
+/** Days in one app payroll week for one person: a day with any work counts once (two shifts = 1); a day of less than a full shift counts 0.5. */
+function thmAppDays(inputs) {
+  const d = applyDays(inputs || {}); let n = 0;
+  for (let j = 0; j < 7; j++) { const u = ['rest', 'prep', 'ev', 'sty'].reduce((a, k) => a + (+((d[k] || [])[j]) || 0), 0); if (u >= 1) n += 1; else if (u > 0) n += 0.5; }
+  return n;
+}
+function thmLocalKey(y) { return 'eyns_13th_unsaved_' + y; }
+async function thmLoad(force) {
+  const ys = $('thm-year'), nowY = new Date().getFullYear();
+  if (!ys.options.length) ys.innerHTML = [nowY + 1, nowY, nowY - 1, nowY - 2].map(y => `<option value="${y}" ${y === nowY ? 'selected' : ''}>${y}</option>`).join('');
+  const y = +ys.value || nowY;
+  if (Object.keys(THM.dirty).length && THM.year && THM.year !== y) await thmFlush();
+  THM.year = y; $('thm-msg').textContent = 'Loading…';
+  if (force || !runs.length) await loadRuns();
+  const weeks = thmWeeks(y), want = runs.filter(r => r.start >= weeks[0] && r.start <= weeks[weeks.length - 1]);
+  const [o, ...got] = await Promise.all([apiGet0('thm_get', { year: y })].concat(want.map(r => apiGet0('run', { run_id: r.id }))));
+  if (!o || !o.ok) { $('thm-msg').innerHTML = `<span style="color:#b91c1c">${esc((o && o.error === 'Unknown request.') ? 'Deploy the latest employee_bridge.gs as a new version, then reload this page.' : ((o && o.error) || 'Could not load the 13th month sheet.'))}</span>`; return; }
+  THM.rows = {}; o.rows.forEach(r => { THM.rows[r.empId] = { name: r.name, weeks: r.weeks || {}, rate: r.rate, rate2: r.rate2, rate2From: r.rate2From }; });
+  try { const un = JSON.parse(localStorage.getItem(thmLocalKey(y)) || '{}'); Object.keys(un).forEach(id => { THM.rows[id] = un[id]; THM.dirty[id] = 1; }); } catch (e) {}   // typed here but not saved yet
+  THM.app = {}; got.forEach((g, i) => { if (!g || !g.ok) return; const wk = thmWeekOf(want[i].start, weeks) || want[i].start;
+    (g.lines || []).forEach(l => { const n = thmAppDays(l.inputs); if (!n) return; const a = THM.app[l.empId] || (THM.app[l.empId] = {}); a[wk] = (a[wk] || 0) + n; }); });
+  const miss = got.filter(g => !g || !g.ok).length;
+  $('thm-msg').textContent = `${weeks.length} payroll weeks in ${y}. ${want.length ? want.length + ' of them are in this app and fill in by themselves.' : 'None are in this app, so type the days from your payroll records.'}${miss ? ' ' + miss + ' week(s) could not be read; press Refresh.' : ''}`;
+  thmRender(); thmChip(); if (Object.keys(THM.dirty).length) thmQueue();
+}
+function thmRow(id) { const e = employees.find(x => x.id === id) || {}; return THM.rows[id] || (THM.rows[id] = { name: e.name || '', weeks: {}, rate: '', rate2: '', rate2From: '' }); }
+function thmCalc(id) {
+  const e = employees.find(x => x.id === id) || {}, r = THM.rows[id] || { weeks: {} }, a = THM.app[id] || {}, weeks = thmWeeks(THM.year), half = $('thm-half').checked;
+  const rate = r.rate !== '' && r.rate != null ? +r.rate : (+e.rateRest || 0), rate2 = r.rate2 !== '' && r.rate2 != null ? +r.rate2 : 0;
+  let days = 0, basic = 0, typed = 0;
+  weeks.forEach(w => { const t = r.weeks[w]; const v = t !== undefined && t !== '' ? +t : (a[w] || 0); if (t !== undefined && t !== '') typed++; const c = half ? Math.floor(v) : v; days += c; basic += c * (rate2 && r.rate2From && w >= r.rate2From ? rate2 : rate); });
+  return { days: r2(days), rate, rate2, basic: r2(basic), pay: r2(basic / 12), typed };
+}
+function thmPeople() {
+  const ids = new Set(employees.filter(e => e.active !== false).map(e => e.id)), left = $('thm-left').checked;
+  employees.filter(e => e.active === false).forEach(e => { if (left || THM.rows[e.id] || THM.app[e.id]) ids.add(e.id); });
+  Object.keys(THM.rows).concat(Object.keys(THM.app)).forEach(id => ids.add(id));
+  const nm = id => (employees.find(x => x.id === id) || {}).name || (THM.rows[id] || {}).name || id;
+  return [...ids].sort((a, b) => { const ea = employees.find(x => x.id === a), eb = employees.find(x => x.id === b); return ((ea && ea.active === false) - (eb && eb.active === false)) || nm(a).localeCompare(nm(b)); }).map(id => ({ id, name: nm(id), e: employees.find(x => x.id === id) || {} }));
+}
+function thmRender() {
+  const tb = $('thm-table'); if (!tb || !THM.year) return;
+  const weeks = thmWeeks(THM.year), P0 = thmPeople(); THM.people = P0.map(p => p.id);
+  const months = []; weeks.forEach(w => { const m = +w.slice(5, 7) - 1; if (months.length && months[months.length - 1].m === m) months[months.length - 1].n++; else months.push({ m, n: 1 }); });
+  const st = 'position:sticky;left:0;z-index:2;background:#fff;min-width:170px;box-shadow:1px 0 0 var(--line)';
+  const head1 = `<tr><th style="${st};z-index:3;top:0"></th><th colspan="5" style="text-align:center;top:0">For each person</th>${months.map(x => `<th colspan="${x.n}" style="text-align:center;border-left:1px solid var(--line)">${THM_MON[x.m]}</th>`).join('')}</tr>`;
+  const head2 = `<tr><th style="${st};z-index:3">Employee</th><th class="num">Days</th><th class="num">Daily rate</th><th class="num" title="Only if the rate changed during the year">New rate</th><th title="The first week the new rate was paid">From week</th><th class="num">13th month</th>${weeks.map((w, i) => `<th class="num" style="font-weight:600;min-width:44px${i && w.slice(5, 7) !== weeks[i - 1].slice(5, 7) ? ';border-left:1px solid var(--line)' : ''}" title="Week of ${fmtD(w)} to ${fmtD(addDays(w, 6))}">${+w.slice(8)}</th>`).join('')}</tr>`;
+  const cellS = 'width:40px;padding:4px 3px;border:1px solid var(--line);border-radius:6px;text-align:center;font-size:13px';
+  let tot = 0, totD = 0;
+  const body = P0.map((p, ri) => {
+    const r = THM.rows[p.id] || { weeks: {}, rate: '', rate2: '', rate2From: '' }, a = THM.app[p.id] || {}, c = thmCalc(p.id); tot += c.pay; totD += c.days;
+    return `<tr data-testid="thm-row" data-emp="${esc(p.id)}"><td style="${st}"><b>${esc(p.name)}</b>${p.e.position ? `<div class="note">${esc(p.e.position)}</div>` : ''}${p.e.active === false ? '<div class="note" style="color:#9a3412">No longer active</div>' : ''}</td>
+      <td class="num"><b id="thm-d-${ri}">${c.days}</b></td>
+      <td class="num"><input type="number" step="0.01" min="0" style="width:82px;${cellS.replace('width:40px;', '')}" data-testid="thm-rate" value="${r.rate === '' || r.rate == null ? '' : r.rate}" placeholder="${p.e.rateRest || 0}" onchange="thmSet('${escAttr(p.id)}','rate',this.value)"></td>
+      <td class="num"><input type="number" step="0.01" min="0" style="width:82px;${cellS.replace('width:40px;', '')}" data-testid="thm-rate2" value="${r.rate2 === '' || r.rate2 == null ? '' : r.rate2}" placeholder="—" onchange="thmSet('${escAttr(p.id)}','rate2',this.value)"></td>
+      <td><select style="padding:4px;border:1px solid var(--line);border-radius:6px;font-size:12px;min-width:92px" data-testid="thm-from" onchange="thmSet('${escAttr(p.id)}','rate2From',this.value)"><option value="">—</option>${weeks.map(w => `<option value="${w}" ${w === r.rate2From ? 'selected' : ''}>${fmtD(w)}</option>`).join('')}</select></td>
+      <td class="num"><b id="thm-p-${ri}" data-testid="thm-pay">${P(c.pay)}</b></td>
+      ${weeks.map((w, ci) => { const t = r.weeks[w], typed = t !== undefined && t !== ''; const v = typed ? t : (a[w] || '');
+        return `<td style="padding:2px${ci && w.slice(5, 7) !== weeks[ci - 1].slice(5, 7) ? ';border-left:1px solid var(--line)' : ''}"><input inputmode="decimal" data-r="${ri}" data-c="${ci}" style="${cellS}${typed ? '' : ';color:#6b7280;font-style:italic;background:#f9fafb'}" value="${v === '' ? '' : v}" placeholder="${a[w] ? '' : '·'}" title="${esc(p.name)}, week of ${fmtD(w)}${a[w] ? ' (in this app: ' + a[w] + ')' : ''}" onchange="thmCell(this)" onpaste="thmPaste(event,this)" onkeydown="thmKey(event,this)"></td>`; }).join('')}</tr>`;
+  }).join('');
+  tb.innerHTML = `<thead style="position:sticky;top:0;z-index:4;background:#fff">${head1}${head2}</thead><tbody>${body}
+    <tr style="font-weight:700;background:#eef6f0"><td style="${st};background:#eef6f0">TOTAL for ${P0.length} people</td><td class="num">${r2(totD)}</td><td colspan="3"></td><td class="num" data-testid="thm-total">${P(tot)}</td><td colspan="${weeks.length}"></td></tr></tbody>`;
+}
+function thmMark(id) { THM.dirty[id] = 1; try { const un = {}; Object.keys(THM.dirty).forEach(k => { un[k] = THM.rows[k]; }); localStorage.setItem(thmLocalKey(THM.year), JSON.stringify(un)); } catch (e) {} thmQueue(); thmChip(); }
+function thmSet(id, k, v) { const r = thmRow(id); r[k] = k === 'rate2From' ? v : (v === '' ? '' : Math.max(0, +v || 0)); thmMark(id); thmRender(); }
+function thmCellVal(id, w, raw) {
+  const r = thmRow(id), s = String(raw == null ? '' : raw).trim().replace(',', '.');
+  if (s === '') { delete r.weeks[w]; return true; }
+  const n = +s; if (!isFinite(n) || n < 0 || n > 7) return false;
+  r.weeks[w] = Math.round(n * 2) / 2; return true;
+}
+function thmCell(el) {
+  const id = THM.people[+el.dataset.r], w = thmWeeks(THM.year)[+el.dataset.c];
+  if (!thmCellVal(id, w, el.value)) { toast('Type the number of days, from 0 to 7 (half days as .5).', true); el.value = (THM.rows[id].weeks[w] ?? ''); return; }
+  thmMark(id); thmRefreshRow(+el.dataset.r); el.style.color = ''; el.style.fontStyle = ''; el.style.background = '';
+}
+function thmRefreshRow(ri) {
+  const id = THM.people[ri], c = thmCalc(id); const d = $('thm-d-' + ri), p = $('thm-p-' + ri); if (d) d.textContent = c.days; if (p) p.textContent = P(c.pay);
+  const tot = THM.people.reduce((a, x) => a + thmCalc(x).pay, 0), t = document.querySelector('[data-testid=thm-total]'); if (t) t.textContent = P(tot);
+}
+/** Paste from Excel: a row of numbers fills the weeks to the right; several rows fill the people below. */
+function thmPaste(ev, el) {
+  const txt = (ev.clipboardData || window.clipboardData).getData('text'); if (!/[\t\n]/.test(txt.trim())) return;
+  ev.preventDefault(); const r0 = +el.dataset.r, c0 = +el.dataset.c, weeks = thmWeeks(THM.year); let bad = 0, n = 0;
+  txt.replace(/\r/g, '').replace(/\n$/, '').split('\n').forEach((line, i) => { const id = THM.people[r0 + i]; if (!id) return;
+    line.split('\t').forEach((cell, j) => { const w = weeks[c0 + j]; if (!w) return; if (thmCellVal(id, w, cell)) n++; else bad++; }); thmMark(id); });
+  thmRender(); toast(`${n} week(s) filled.${bad ? ' ' + bad + ' cell(s) were not numbers from 0 to 7 and were skipped.' : ''}`, !!bad);
+}
+function thmKey(ev, el) {
+  const r = +el.dataset.r, c = +el.dataset.c, go = (rr, cc) => { const n = document.querySelector(`#thm-table input[data-r="${rr}"][data-c="${cc}"]`); if (n) { ev.preventDefault(); n.focus(); n.select(); } };
+  if (ev.key === 'Enter' || ev.key === 'ArrowDown') go(r + 1, c); else if (ev.key === 'ArrowUp') go(r - 1, c);
+  else if (ev.key === 'ArrowRight' && el.selectionStart === el.value.length) go(r, c + 1); else if (ev.key === 'ArrowLeft' && el.selectionStart === 0) go(r, c - 1);
+}
+function thmQueue() { clearTimeout(THM.timer); THM.timer = setTimeout(thmFlush, 1200); }
+async function thmFlush() {
+  clearTimeout(THM.timer); if (THM.saving) { thmQueue(); return; }
+  const ids = Object.keys(THM.dirty); if (!ids.length) return; const y = THM.year;
+  THM.saving = true; thmChip();
+  const rows = ids.map(id => ({ empId: id, name: (employees.find(x => x.id === id) || {}).name || THM.rows[id].name || '', weeks: THM.rows[id].weeks, rate: THM.rows[id].rate, rate2: THM.rows[id].rate2, rate2From: THM.rows[id].rate2From }));
+  const o = await api0('thm_save', { year: y, rows });
+  THM.saving = false;
+  if (o && o.ok) { ids.forEach(id => { if (JSON.stringify(rows.find(r => r.empId === id).weeks) === JSON.stringify(THM.rows[id].weeks)) delete THM.dirty[id]; }); THM.err = '';
+    try { if (!Object.keys(THM.dirty).length) localStorage.removeItem(thmLocalKey(y)); } catch (e) {} }
+  else { THM.err = (o && o.error) || 'No internet'; setTimeout(thmQueue, 8000); }
+  thmChip(); if (Object.keys(THM.dirty).length && !THM.err) thmQueue();
+}
+function thmChip() { const c = $('thm-save'); if (!c) return; const n = Object.keys(THM.dirty).length;
+  c.textContent = THM.saving ? 'Saving…' : THM.err ? 'Not saved yet: ' + THM.err + '. Kept on this device, will try again.' : n ? 'Saving soon…' : 'All saved';
+  c.style.background = THM.err ? '#fee2e2' : n || THM.saving ? '#fef3c7' : '#dcfce7'; }
+function thmPrint() {
+  if (!THM.year || !THM.people) { toast('Open the 13th month tab first.', true); return; }
+  const L = THM.people.map(id => ({ id, name: (employees.find(x => x.id === id) || {}).name || (THM.rows[id] || {}).name || id, r: THM.rows[id] || {}, c: thmCalc(id) })).filter(x => x.c.days > 0);
+  if (!L.length) { toast('Nothing to print yet.', true); return; }
+  const tot = L.reduce((a, x) => a + x.c.pay, 0);
+  $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant: 13th month pay ${THM.year}</h3><p style="margin:2px 0 8px">Days worked × daily rate ÷ 12${$('thm-half').checked ? ' (half days left out)' : ''}. Printed ${esc(new Date().toLocaleDateString('en-PH'))}</p>
+    <table class="pt"><thead><tr><th>Employee</th><th>Days</th><th>Daily rate</th><th>Basic pay</th><th>13th month</th><th>Signature</th></tr></thead><tbody>
+    ${L.map(x => `<tr><td>${esc(x.name)}</td><td>${x.c.days}</td><td>${P(x.c.rate)}${x.c.rate2 && x.r.rate2From ? '<br>' + P(x.c.rate2) + ' from ' + esc(fmtD(x.r.rate2From)) : ''}</td><td>${P(x.c.basic)}</td><td><b>${P(x.c.pay)}</b></td><td style="width:120px"></td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="4">TOTAL</td><td>${P(tot)}</td><td></td></tr></tbody></table></div>`;
+  window.print();
+}
+window.addEventListener('beforeunload', e => { if (THM && Object.keys(THM.dirty).length) { thmFlush(); } });
 
 // ============================================================ Event BEOs: pick a lead per team for each confirmed event; the lead fills in their part in the portal
 const BO_DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbxM1j8A3J5X2Rc5Yvpf_0xBQ3kzKVHRt5w7KP_kMmd7HVA9xZ36kJmYGnlAWp09R56G7Q/exec';
@@ -1874,16 +2155,56 @@ function renderWeekSummary() {
 const XS_WORK = { event: 'Event', prep: 'Event prep', styling: 'Styling', rest: 'Restaurant' };
 function xsAmt(r) { return r2((+r.days || 0) * (+r.rate || 0) + (+r.allow || 0)); }
 function xsTotal() { return r2((cur && cur.extra || []).reduce((a, r) => a + xsAmt(r), 0)); }
-function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, event: String(r.event || '').trim().slice(0, 80), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
-function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return; r[f] = f === 'paid' ? !!v : (f === 'days' || f === 'rate' || f === 'allow') ? Math.max(0, +v || 0) : v; dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event') recalcTotals(); }
+const xsTime = v => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '';
+function xsHrs(r) { const a = xsTime(r.tin), b = xsTime(r.tout); if (!a || !b) return 0; let m = (+b.slice(0, 2) * 60 + +b.slice(3)) - (+a.slice(0, 2) * 60 + +a.slice(3)); if (m <= 0) m += 1440; return Math.round(m / 6) / 10; }   // past midnight counts to the next day
+function xsDates(r) { const a = r.date || cur.start, b = r.dateTo && r.dateTo > a ? r.dateTo : a; return a === b ? dow(a) + ' ' + a.slice(8).replace(/^0/, '') : dow(a) + ' ' + a.slice(8).replace(/^0/, '') + ' to ' + dow(b) + ' ' + b.slice(8).replace(/^0/, ''); }
+function xsT12(v) { v = xsTime(v); if (!v) return ''; let h = +v.slice(0, 2); const ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; return h + ':' + v.slice(3) + ' ' + ap; }
+/** Extra staff cost per event: people, days, hours, pay, allowance, total. Event names match without caring about capitals or spaces. */
+function xsByEvent(L) {
+  const m = new Map();
+  (L || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).forEach(r => {
+    const name = String(r.event || '').trim().replace(/\s+/g, ' '), key = name.toLowerCase() || '~';
+    const g = m.get(key) || { event: name || 'No event named', none: !name, people: new Set(), days: 0, hrs: 0, pay: 0, allow: 0, total: 0, paid: 0 };
+    g.people.add(String(r.name || '').trim().toLowerCase() || ('row' + Math.random())); g.days += +r.days || 0; g.hrs += xsHrs(r) * Math.max(1, +r.days || 1);
+    g.pay += r2((+r.days || 0) * (+r.rate || 0)); g.allow += +r.allow || 0; g.total += xsAmt(r); if (r.paid) g.paid += xsAmt(r); m.set(key, g);
+  });
+  return [...m.values()].map(g => ({ ...g, people: g.people.size, total: r2(g.total), paid: r2(g.paid), hrs: Math.round(g.hrs * 10) / 10 })).sort((a, b) => (a.none - b.none) || b.total - a.total);
+}
+function xsEventBox(L, forPrint) {
+  const G = xsByEvent(L); if (!G.length) return '';
+  const row = g => `<tr${g.none ? ' style="color:#9a3412"' : ''}><td><b>${esc(g.event)}</b></td><td class="num">${g.people}</td><td class="num">${+g.days.toFixed(2)}</td><td class="num">${g.hrs ? g.hrs + ' h' : ''}</td><td class="num">${P(g.pay)}</td><td class="num">${g.allow ? P(g.allow) : ''}</td><td class="num"><b>${P(g.total)}</b></td>${forPrint ? '' : `<td class="num">${g.paid ? P(g.paid) : ''}</td>`}</tr>`;
+  const head = `<tr><th>Event</th><th>People</th><th>Person-days</th><th>Hours</th><th>Pay</th><th>Allowance</th><th>Manpower cost</th>${forPrint ? '' : '<th>Already paid</th>'}</tr>`;
+  if (forPrint) return `<h4 style="margin:12px 0 4px">Extra staff by event</h4><table class="pt"><thead>${head}</thead><tbody>${G.map(row).join('')}</tbody></table>`;
+  return `<div data-testid="xs-by-event" style="margin-top:10px;border:1px solid #cfe3d6;border-radius:10px;padding:8px 10px;background:#f6fbf8"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>Manpower cost by event (extra staff this week)</b><span class="note">Use it to judge a bonus or a limit for the next event.</span></div>
+    <table class="t" style="margin-top:6px"><thead>${head}</thead><tbody>${G.map(row).join('')}</tbody></table>${G.some(g => g.none) ? '<div class="note" style="color:#9a3412">Some rows have no event. Type the event so they count under it.</div>' : ''}</div>`;
+}
+function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, dateTo: r.dateTo && r.dateTo > (r.date || cur.start) ? r.dateTo : '', tin: xsTime(r.tin), tout: xsTime(r.tout), event: String(r.event || '').trim().slice(0, 80), eventDoc: String(r.eventDoc || ''), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
+function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return;
+  if (f === 'event') { const q = evmQuotes().find(x => evmLabel(x) === String(v).trim()); r.eventDoc = q ? evmDocOf(q) : ''; } r[f] = f === 'paid' ? !!v : (f === 'days' || f === 'rate' || f === 'allow') ? Math.max(0, +v || 0) : v;
+  if (f === 'date' || f === 'dateTo') {   // dates of duty: To is never before From; Days follows the number of dates (can still be typed, e.g. 0.5)
+    if (r.dateTo && r.dateTo <= r.date) r.dateTo = '';
+    const a = r.date || cur.start, b = r.dateTo || a; r.days = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+    dirty = true; stashDraft(); renderExtra(); recalcTotals(); return; }
+  if (f === 'tin' || f === 'tout') { const h = document.getElementById('xs-hrs-' + k); if (h) h.textContent = xsHrs(r) ? xsHrs(r) + ' h' : ''; }
+  dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event' && f !== 'tin' && f !== 'tout') recalcTotals(); xsSumRefresh(); }
+/** Confirmed events within a month of this payroll week, offered in the Event box so extra staff are tied to the right event. */
+function xsEventLabels() { if (!cur) return []; if (!BOS.quotes || !BOS.quotes.length) { if (!xsEventLabels.asked) { xsEventLabels.asked = 1; boFetchQuotes().then(q => { if (q) { BOS.quotes = q; renderExtra(); } }); } return []; }
+  const lo = addDays(cur.start, -31), hi = addDays(cur.end, 31); return evmQuotes().filter(q => { const d = String(q.eventDate).slice(0, 10); return d >= lo && d <= hi; }).map(evmLabel); }
+function xsSumRefresh() {   // refresh the by-event box and the event pick-list without redrawing the rows (keeps the cursor where it is)
+  if (!cur) return; const L = cur.extra || [], dl = document.getElementById('xs-events');
+  if (dl) dl.innerHTML = [...new Set(L.map(r => String(r.event || '').trim()).filter(Boolean).concat(xsEventLabels()))].map(n => `<option value="${esc(n)}">`).join('');
+  const b = document.querySelector('[data-testid=xs-by-event]'); if (!b) return; const h = xsEventBox(L);
+  if (h) { const t = document.createElement('div'); t.innerHTML = h; b.replaceWith(t.firstElementChild); } else b.remove(); }
 function xsAdd(n) {
   if (!cur || cur.status === 'Finalized') return; cur.extra = cur.extra || [];
   const last = cur.extra[cur.extra.length - 1] || {}; n = n || 1;
   if (n > 1) {
     const ev = (prompt('Event name for these ' + n + ' people (for example: Santos wedding)', last.event || '') || '').trim();
     const rate = +(prompt('Pay per day for each person (₱)', last.rate || '') || 0);
-    for (let k = 0; k < n; k++) cur.extra.push({ name: '', date: last.date || cur.start, event: ev, work: last.work || 'event', days: 1, rate: rate, allow: 0, paid: false });
-  } else cur.extra.push({ name: '', date: last.date || cur.start, event: last.event || '', work: last.work || 'event', days: 1, rate: last.rate || 0, allow: 0, paid: false });
+    const evq = evmQuotes().find(x => evmLabel(x) === ev);
+    for (let k = 0; k < n; k++) cur.extra.push({ name: '', date: last.date || cur.start, dateTo: last.dateTo || '', tin: last.tin || '', tout: last.tout || '', event: ev, eventDoc: evq ? evmDocOf(evq) : '', work: last.work || 'event', days: last.days || 1, rate: rate, allow: 0, paid: false });
+  } else if (XS_PREFILL) { const p = XS_PREFILL; XS_PREFILL = null; cur.extra.push({ name: '', date: p.date >= cur.start && p.date <= cur.end ? p.date : cur.start, dateTo: '', tin: '', tout: '', event: p.event, eventDoc: p.eventDoc, work: 'event', days: 1, rate: last.rate || 0, allow: 0, paid: false });
+  } else cur.extra.push({ name: '', date: last.date || cur.start, dateTo: last.dateTo || '', tin: last.tin || '', tout: last.tout || '', event: last.event || '', eventDoc: last.eventDoc || '', work: last.work || 'event', days: last.days || 1, rate: last.rate || 0, allow: 0, paid: false });
   dirty = true; stashDraft(); recalcTotals(); setTimeout(() => { const el = document.getElementById('xs-name-' + (cur.extra.length - n)); if (el) el.focus(); }, 30);
 }
 function xsAddMany() { const n = Math.floor(+(prompt('How many extra people?', '8') || 0)); if (n >= 1 && n <= 60) xsAdd(n); }
@@ -1893,10 +2214,12 @@ function renderExtra() {
   if (fin && !L.length) { box.innerHTML = ''; return; }
   const days = Array.from({ length: 7 }, (_, k) => addDays(cur.start, k)), dis = fin ? 'disabled' : '';
   const inp = 'style="width:100%;padding:5px 6px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px"';
+  const evNames = [...new Set(L.map(r => String(r.event || '').trim()).filter(Boolean).concat(xsEventLabels()))];
   const rows = L.map((r, k) => `<tr>
+    <td><input data-testid="xs-event-${k}" list="xs-events" style="width:100%;padding:5px 6px;border:1.5px solid #15803d;border-radius:7px;font-size:13px;font-weight:700;background:#f0fdf4" ${dis} value="${esc(r.event || '')}" placeholder="Which event?" oninput="xsEdit(${k},'event',this.value)"></td>
     <td><input id="xs-name-${k}" ${inp} ${dis} value="${esc(r.name || '')}" placeholder="Full name" oninput="xsEdit(${k},'name',this.value)"></td>
-    <td><select ${inp} ${dis} onchange="xsEdit(${k},'date',this.value)">${days.map(d => `<option value="${d}" ${d === r.date ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select></td>
-    <td><input ${inp} ${dis} value="${esc(r.event || '')}" placeholder="Event" oninput="xsEdit(${k},'event',this.value)"></td>
+    <td><div style="display:flex;gap:3px;align-items:center"><select data-testid="xs-from-${k}" ${inp} ${dis} title="First day of duty" onchange="xsEdit(${k},'date',this.value)">${days.map(d => `<option value="${d}" ${d === r.date ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select><span class="note">to</span><select data-testid="xs-to-${k}" ${inp} ${dis} title="Last day of duty" onchange="xsEdit(${k},'dateTo',this.value)"><option value="">same day</option>${days.filter(d => d > (r.date || cur.start)).map(d => `<option value="${d}" ${d === r.dateTo ? 'selected' : ''}>${dow(d)} ${d.slice(8).replace(/^0/, '')}</option>`).join('')}</select></div></td>
+    <td><div style="display:flex;gap:3px;align-items:center"><input type="time" data-testid="xs-in-${k}" ${inp} ${dis} value="${esc(xsTime(r.tin))}" title="Time in" onchange="xsEdit(${k},'tin',this.value)"><span class="note">–</span><input type="time" data-testid="xs-out-${k}" ${inp} ${dis} value="${esc(xsTime(r.tout))}" title="Time out" onchange="xsEdit(${k},'tout',this.value)"></div><div class="note" id="xs-hrs-${k}" style="text-align:right">${xsHrs(r) ? xsHrs(r) + ' h' : ''}</div></td>
     <td><select ${inp} ${dis} onchange="xsEdit(${k},'work',this.value)">${Object.keys(XS_WORK).map(w => `<option value="${w}" ${w === (r.work || 'event') ? 'selected' : ''}>${XS_WORK[w]}</option>`).join('')}</select></td>
     <td><input type="number" min="0" step="0.5" ${inp} ${dis} value="${r.days || ''}" oninput="xsEdit(${k},'days',this.value)"></td>
     <td><input type="number" min="0" step="any" ${inp} ${dis} value="${r.rate || ''}" oninput="xsEdit(${k},'rate',this.value)"></td>
@@ -1907,14 +2230,14 @@ function renderExtra() {
   box.innerHTML = `<div class="card" style="margin-top:10px" data-testid="xs-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div><b>Extra staff this week</b> <span class="note">On-call people for an event, paid by the day. No deductions, not on the Employees list.</span></div>
       ${fin ? '' : '<div style="display:flex;gap:6px"><button class="btn" onclick="xsAdd(1)">+ Add a person</button><button class="btn" onclick="xsAddMany()">+ Add several</button></div>'}</div>
-    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:860px"><thead><tr><th style="width:20%">Name</th><th>Day</th><th style="width:18%">Event</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
-      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="7">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table></div>` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
+    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Event</th><th style="width:14%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
+      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table><datalist id="xs-events">${evNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>${xsEventBox(L)}` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
 }
 function xsPrint() {
   const L = (cur.extra || []).filter(r => xsAmt(r) > 0 || r.name); if (!L.length) return '';
-  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Name</th><th>Day</th><th>Event</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
-    ${L.map(r => `<tr><td>${esc(r.name || '')}</td><td>${esc(r.date || '')}</td><td>${esc(r.event || '')}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
-    <tr style="font-weight:700"><td colspan="7">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>`;
+  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Event</th><th>Name</th><th>Dates of duty</th><th>Time in – out</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
+    ${L.slice().sort((a, b) => (!String(a.event || '').trim() - !String(b.event || '').trim()) || String(a.event || '').trim().toLowerCase().localeCompare(String(b.event || '').trim().toLowerCase())).map(r => `<tr><td><b>${esc(r.event || '')}</b></td><td>${esc(r.name || '')}</td><td>${esc(xsDates(r))}</td><td>${xsTime(r.tin) || xsTime(r.tout) ? esc(xsT12(r.tin) + ' – ' + xsT12(r.tout)) : ''}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="8">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>${xsEventBox(L, true)}`;
 }
 function recalcTotals() {
   let t = { gross: 0, ded: 0, net: 0, def: 0, adj: 0, pay: 0, bal: 0, rest: 0, prep: 0, ev: 0, sty: 0, ot: 0 };
@@ -1980,7 +2303,7 @@ let AUTO_T = null;
 function autoSave() {
   if (!cur || !cur.id || cur.status === 'Finalized' || !dirty) return;
   cur.notes = ($('run-notes') || {}).value || cur.notes || '';
-  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines }, JSON.parse(JSON.stringify(cur))); dirty = false; clearDraft();
+  outQueue('run:' + cur.id, 'run_save', { id: cur.id, start: cur.start, notes: cur.notes, lines: cur.lines, extra: xsClean() }, JSON.parse(JSON.stringify(cur))); dirty = false; clearDraft();   // the extra staff go with every save, or the sheet would lose them
   if (!runs.some(r => r.id === cur.id)) { runs.unshift({ id: cur.id, start: cur.start, end: cur.end, status: 'Draft' }); try { fillRunSel(); } catch (e) {} }
 }
 function stashDraft() { clearTimeout(AUTO_T); AUTO_T = setTimeout(autoSave, 1200); try { if (cur && cur.status !== 'Finalized') { cur.notes = ($('run-notes') || {}).value || cur.notes; localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), cur })); } } catch (e) {} }
