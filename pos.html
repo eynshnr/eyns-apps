@@ -2007,7 +2007,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-170</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-173</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2402,11 +2402,11 @@
           <h4 id="ca-stmt-title" class="hidden"></h4>
           <div id="ca-stmt-actions" class="hidden flex flex-wrap items-center gap-2 text-xs">
             <details class="dd" id="ca-pay-dd">
-              <summary class="px-3.5 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i> Receive payment <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
+              <summary data-testid="ca-acct-pay" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold" title="Money for the client's whole account, not for particular slips"><i class="fa-solid fa-building-columns mr-1"></i> Pay on the whole account <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
               <div class="dd-panel">
-                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Pay everything open<small id="ca-pay-all-sub">The whole open balance</small></button>
-                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Payment on account (sulong)<small>Any amount. It goes to the oldest bills first.</small></button>
-                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">To pay only some bills (or just one), tick them in the list below.</p>
+                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Full payment: clear the whole balance<small id="ca-pay-all-sub">The whole open balance</small></button>
+                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Partial payment (sulong)<small>Any amount the client gives. The POS puts it on the oldest bills first.</small></button>
+                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">Paying for particular OS slips instead? Tick them in the list below and use the green <b>Pay the ticked slips</b> button.</p>
               </div>
             </details>
             <button type="button" onclick="openSiIssue()" class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i> Service Invoice</button>
@@ -2686,13 +2686,13 @@
   <div id="col-void-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
       <div class="bg-rose-900 text-white px-5 py-3.5 flex items-start justify-between gap-3">
-        <div class="min-w-0"><h3 class="text-base font-extrabold">Void reservation fee</h3><p id="cv-sub" class="text-[11px] text-rose-200 truncate"></p></div>
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Void this payment</h3><p id="cv-sub" class="text-[11px] text-rose-200 truncate"></p></div>
         <button type="button" data-close onclick="closeModal('col-void-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-rose-800 hover:bg-rose-700 text-xs font-bold">Close</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
         <div id="cv-info" class="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
-        <div><label class="block font-bold text-slate-700 mb-1">Reason (required)</label>
-          <input type="text" id="cv-reason" maxlength="140" placeholder="e.g. Client cancelled the event" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" /></div>
+        <div><label class="block font-bold text-slate-700 mb-1">Reason (required). This voids the payment only; the event stays booked.</label>
+          <input type="text" id="cv-reason" maxlength="140" placeholder="e.g. Entered by mistake, no money received" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" /></div>
         <p id="cv-note" class="text-slate-500"></p>
         <button type="button" id="cv-save" onclick="colVoidSave()" class="w-full py-3 rounded-xl bg-rose-800 hover:bg-rose-700 text-white font-extrabold text-sm">Void and refund</button>
       </div>
@@ -8419,14 +8419,14 @@ const eynsPush = (() => {
           </tr>
         `;
       }).join('') : `<tr><td colspan="6" class="py-5 text-center text-slate-400">No slips match. Clear the filters above to see all ${all.length}.</td></tr>`;
-      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).${shown.some(t => arRemaining(t) > 0.004) ? ' Tick the bills the client is paying, then press Receive payment for these.' : ''}`;
+      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).${shown.some(t => arRemaining(t) > 0.004) ? ' To pay particular slips, tick them and press Pay the ticked slips. For money not tied to particular slips, use Pay on the whole account at the top.' : ''}`;
       const ca = document.getElementById('cs-all'); if (ca) ca.checked = shown.length > 0 && shown.every(t => csSel.has(t.id));
       const sb = document.getElementById('cs-selbar'), tk = all.filter(t => csSel.has(t.id));
       if (!tk.length) { sb.classList.add('hidden'); sb.innerHTML = ''; return; }
       const tot = tk.reduce((a, t) => a + (Number(t.netAmount) || 0), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
       sb.classList.remove('hidden');
       sb.innerHTML = `<span class="font-bold text-sky-900">${tk.length} slip(s) ticked · ${formatPHP(tot)}${owed < tot - 0.004 ? ` · still owed ${formatPHP(owed)}` : ''}</span>
-        <button type="button" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment for these</button>
+        <button type="button" data-testid="cs-pay-ticked" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-square-check mr-1"></i>Pay the ticked slips (${tk.length})</button>
         <button type="button" onclick="openSiIssue(csIds())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice for these</button>
         <details class="dd"><summary class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800">More <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary><div class="dd-panel">
           <button type="button" class="dd-item" onclick="ddClose();printConsolidatedClientSOA(csIds())">Print SOA of these</button>
@@ -8544,7 +8544,7 @@ const eynsPush = (() => {
       const g = csGroups[cur];
       if (g) html += `<div class="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 flex flex-wrap items-center gap-2 text-xs">
           <div class="flex-1 min-w-[180px]"><p class="font-extrabold text-slate-900">${g.name ? escHtml(g.name) : 'Bills with no point person'}${g.dept ? ` <span class="font-semibold text-slate-500">· ${escHtml(g.dept)}</span>` : ''}</p><p class="text-[11px] text-slate-600">Owes <b class="font-mono text-amber-800">${P(g.owed)}</b> on ${g.open.length} open bill${g.open.length === 1 ? '' : 's'} (${g.ids.length} in all)</p></div>
-          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csPay(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Receive payment</button>
+          <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csPay(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-user-check mr-1"></i>Pay ${g.name ? escHtml(g.name.split(' ')[0]) + "'s" : 'these'} bills</button>
           <button type="button" ${g.open.length ? '' : 'disabled'} onclick="csGroupSoa(${cur})" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800 ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-print mr-1"></i>Print SOA</button>
           <button type="button" ${g.open.length ? '' : 'disabled'} onclick="openSiIssue(csGroups[${cur}].open.slice())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800 ${g.open.length ? '' : 'opacity-40'}"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice</button>
         </div>`;
@@ -8597,13 +8597,15 @@ const eynsPush = (() => {
     /** ids = slips already ticked on the statement (optional). */
     function openSiIssue(ids) {
       if (!selectedClientAccountName) { showToast('Pick a client first.', 'warning'); return; }
-      _siClient = selectedClientAccountName; _siSel = {}; _siAmt = ''; _siOverride = false; _siReason = ''; _siBuilt = false;
+      _siClient = selectedClientAccountName; _siSel = {}; _siAmt = ''; _siOverride = false; _siReason = ''; _siBuilt = false; _siThen = 'ar';
       _siF = { person: '', dept: '', q: '', from: '', to: '', sort: 'date-asc' };
       let skipped = 0;
       if (Array.isArray(ids)) ids.forEach(id => { const t = findTx(id); if (t && siSlipState(t) === 'free') _siSel[id] = 1; else skipped++; });
       renderSiIssue(); openModal('sv-modal');
       if (skipped) showToast(`${skipped} ticked slip(s) left out: already paid or already on an invoice.`, 'warning');
     }
+    let _siThen = 'ar';   // after issuing: 'ar' = the client pays later (stays A/R), 'pay' = the payment is received now
+    function siSetThen(v) { _siThen = v === 'pay' ? 'pay' : 'ar'; renderSiIssue(); }
     function siFilterChanged() { slipReadBar('sv', _siF); renderSiIssue(); }
     function siTickAll(on) {
       const shown = slipSort(slipFilter(siSlips(), _siF), _siF.sort);
@@ -8643,10 +8645,14 @@ const eynsPush = (() => {
       const money = T.ids.length ? `<div class="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-1.5">
           <div class="flex justify-between"><span>Slips selected (${T.ids.length})</span><span class="font-mono font-bold">${P(T.osTotal)}</span></div>
           <div class="flex justify-between items-center"><span class="font-bold">Amount printed on the invoice ₱</span><input id="sv-amount" type="number" min="0.01" step="0.01" value="${_siAmt === '' ? T.osTotal : _siAmt}" oninput="_siAmt=this.value;siMoneyOnly()" class="w-36 border border-stone-300 rounded-lg px-2 py-1 text-right font-mono font-bold"></div>
-          <div id="sv-money">${siMoneyHtml(T)}</div></div>` : '';
+          <div id="sv-money">${siMoneyHtml(T)}</div></div>
+        <div class="rounded-xl border border-stone-200 p-3 space-y-1.5" data-testid="sv-then"><p class="font-bold">Is the client paying now?</p>
+          <label class="flex items-start gap-2 cursor-pointer rounded-lg px-2 py-1.5 ${_siThen === 'ar' ? 'bg-amber-50 border border-amber-300' : 'border border-transparent'}"><input type="radio" name="sv-then" value="ar" ${_siThen === 'ar' ? 'checked' : ''} onchange="siSetThen('ar')" class="mt-0.5"><span><b>No, keep it as A/R</b><span class="block text-[11px] text-slate-500">The invoice goes to the client; they pay later. Receive it then with Receive payment on the invoice.</span></span></label>
+          <label class="flex items-start gap-2 cursor-pointer rounded-lg px-2 py-1.5 ${_siThen === 'pay' ? 'bg-emerald-50 border border-emerald-300' : 'border border-transparent'}"><input type="radio" name="sv-then" value="pay" ${_siThen === 'pay' ? 'checked' : ''} onchange="siSetThen('pay')" class="mt-0.5"><span><b>Yes, receive the payment now</b><span class="block text-[11px] text-slate-500">Right after the invoice is saved, the payment window opens (cash, check or bank, tax withheld).</span></span></label>
+        </div>` : '';
       document.getElementById('sv-extra').innerHTML = (hasAny && isOwnerRole() ? `<label class="flex items-start gap-2 text-[11px] bg-amber-50 border border-amber-200 rounded-lg p-2"><input type="checkbox" ${_siOverride ? 'checked' : ''} onchange="siSetOverride(this.checked)" class="mt-0.5"><span><b>Replace a lost invoice.</b> Only with the client's affidavit of loss. The old invoice is cancelled and the slips get the new number.</span></label>` : '')
         + (_siOverride ? `<input id="sv-reason" value="${escHtml(_siReason)}" oninput="_siReason=this.value" placeholder="Affidavit of loss: who signed it and the date" class="w-full border border-stone-300 rounded-lg px-3 py-2">` : '') + money;
-      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siIssueSave()" class="flex-[2] py-2.5 rounded-xl bg-sky-800 text-white font-bold ${T.ids.length ? '' : 'opacity-40'}">Issue invoice for ${T.ids.length || 'the'} slip${T.ids.length === 1 ? '' : 's'}</button>`;
+      document.getElementById('sv-foot').innerHTML = `<button onclick="closeModal('sv-modal')" class="flex-1 py-2.5 rounded-xl bg-white border border-stone-300 font-bold text-slate-700">Cancel</button><button onclick="siIssueSave()" class="flex-[2] py-2.5 rounded-xl bg-sky-800 text-white font-bold ${T.ids.length ? '' : 'opacity-40'}">Issue invoice for ${T.ids.length || 'the'} slip${T.ids.length === 1 ? '' : 's'}${_siThen === 'pay' ? ', then receive payment' : ' (pay later)'}</button>`;
     }
     function siMoneyHtml(T) {
       const P = formatPHP;
@@ -8681,8 +8687,9 @@ const eynsPush = (() => {
       T.ids.forEach(id => { const t = findTx(id); if (!t) return; t.laterSi = { number: no, date: today, by: appState.cashier || '' }; t.laterSiTyped = true; pushToGoogleSheets('Transaction_SI_Later', { txn_id: t.id, si_number: no, si_date: today, issued_by: appState.cashier || '' }); });
       saveAppState();
       closeModal('sv-modal'); try { inspectClientStatement(_siClient); renderSalesSummary(); } catch (e) {}
-      showToast(`${no} issued for ${T.ids.length} slip(s).${T.variance > 0 ? ' Variance ' + formatPHP(T.variance) + ', fee ' + formatPHP(T.fee) + '.' : ''}`);
+      showToast(`${no} issued for ${T.ids.length} slip(s).${T.variance > 0 ? ' Variance ' + formatPHP(T.variance) + ', fee ' + formatPHP(T.fee) + '.' : ''}${_siThen === 'pay' ? ' Now record the payment.' : ' It stays A/R until the client pays.'}`);
       setTimeout(prefetchNumbers, 400);
+      if (_siThen === 'pay') setTimeout(() => openSiPay(no), 250);
     }
 
     // ---- the invoices of one client, shown under the statement buttons ----
@@ -8836,7 +8843,7 @@ const eynsPush = (() => {
       const heldN = stats.unpaidTxs.filter(t => chargeState(t) === 'held').length;
       showConfirmDialog(
         `Settle All Open A/R — ${selectedClientAccountName}`,
-        `Record consolidated payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Receive payment on a billing instead.` : ''}`,
+        `Record consolidated payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Pay the ticked slipsnt on a billing instead.` : ''}`,
         () => settleArCharges(selectedClientAccountName, stats.unpaidTxs, null)
       );
     }
@@ -9977,7 +9984,7 @@ const eynsPush = (() => {
       const inDate = document.getElementById('ci-checkin-date');
       inDate.min = todayStr; inDate.value = date || todayStr;
       document.getElementById('ci-deposit').value = 0; _ciPayNow = null; _ciSc = null; ciScRefresh();
-      document.getElementById('ci-key').value = 200; document.getElementById('ci-key-method').value = 'Cash';
+      document.getElementById('ci-key').value = evrDoc(rec) ? 0 : 200; document.getElementById('ci-key-method').value = 'Cash';   // event rooms: no key deposit unless the cashier really takes one
       document.getElementById('ci-res-status').value = rec ? rec.status : 'Confirmed';
       const banner = document.getElementById('ci-res-banner');
       if (rec) {
@@ -10651,7 +10658,10 @@ const eynsPush = (() => {
       const soldDisc = roomDiscOf(g);
       if (soldDisc > 0) document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-violet-50/70"><td class="py-2 px-3 font-semibold text-violet-900">Senior / PWD discount on room already sold</td><td class="py-2 px-3 text-slate-500">${escHtml(hscLabel(g))}</td><td class="py-2 px-3 text-right font-mono font-bold text-violet-800">-${formatPHP(soldDisc)}</td></tr>`);
       { const sb = document.getElementById('folio-sc-text'); if (sb) sb.textContent = hscPeople(g).length ? `Senior / PWD card: ${hscLabel(g)}. 20% comes off the room and off meals charged to this room.` : 'No Senior / PWD card on this stay.'; }
-      const grossTotal = roomBaseTotal + extraBedTotal + foodTotal - paidRoom - soldDisc + hb.ov.fee;
+      // Event package room: the included nights are billed with the event, not here.
+      const evInc = g.eventIncluded ? Math.min(roomBaseTotal, Number(g.eventIncluded.value) || 0) : 0;
+      if (evInc > 0) document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-emerald-50/60" data-testid="folio-event-incl"><td class="py-2 px-3 font-semibold text-emerald-900">Room included in event ${escHtml(g.eventIncluded.doc || '')}</td><td class="py-2 px-3 text-slate-500">${Number(g.eventIncluded.nights) || g.nights} night(s), billed with the event</td><td class="py-2 px-3 text-right font-mono font-bold text-emerald-900">-${formatPHP(evInc)}</td></tr>`);
+      const grossTotal = roomBaseTotal + extraBedTotal + foodTotal - paidRoom - soldDisc - evInc + hb.ov.fee;
       const deposit = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
       const balanceDue = Math.max(0, grossTotal - hb.D - deposit);
       document.getElementById('folio-ov-label').textContent = hb.ov.fee > 0 ? ' + Overstay' : '';
