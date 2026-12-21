@@ -2014,7 +2014,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-181</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-182</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -5930,7 +5930,7 @@ const eynsPush = (() => {
 
     function clearCurrentOrder() {
       setBillingStep(false);
-      currentOrder.activeTabId = null;
+      currentOrder.activeTabId = null; currentOrder.mergeIntoTabId = null;
       currentOrder.resId = '';
       currentOrder.items = [];
       currentOrder.isScPwd = false;
@@ -5999,8 +5999,12 @@ const eynsPush = (() => {
       const timeNow = getCurrentTimeStr();
       const osId = `OS-${appState.nextOsNumber}`;
 
-      let targetLabel = currentOrder.tableNumber;
-      if (currentOrder.orderType === 'Take-Out') {
+      // An order from the order pad for one exact open tab goes into that tab, whatever its name.
+      const intoTab = currentOrder.mergeIntoTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.mergeIntoTabId) : null;
+      if (currentOrder.mergeIntoTabId && !intoTab) { showToast('That tab was already closed or billed.', 'error'); return; }
+      let targetLabel = intoTab ? intoTab.targetLabel : currentOrder.tableNumber;
+      if (intoTab) { /* keep the tab's own name */ }
+      else if (currentOrder.orderType === 'Take-Out') {
         const custName = (document.getElementById('takeout-customer-name')?.value || '').trim();
         targetLabel = custName ? `Take-Out (${custName})` : `Take-Out Tab #${(appState.parkedTabs || []).length + 1}`;
       } else if (currentOrder.orderType === 'Room Charge') {
@@ -6017,7 +6021,8 @@ const eynsPush = (() => {
       }
 
       let existingTab = null;
-      if (currentOrder.activeTabId) {
+      if (intoTab) existingTab = intoTab;
+      else if (currentOrder.activeTabId) {
         existingTab = (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId);
       } else {
         existingTab = (appState.parkedTabs || []).find(
@@ -6041,7 +6046,7 @@ const eynsPush = (() => {
         }
         existingTab.salesClassification = currentOrder.salesClassification;
         existingTab.targetLabel = targetLabel;
-        if (currentOrder.orderType === 'Room Charge') existingTab.roomNumber = currentOrder.roomNumber;
+        if (currentOrder.orderType === 'Room Charge' && !intoTab) existingTab.roomNumber = currentOrder.roomNumber;
         saveAppState();
         pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
 
@@ -13343,9 +13348,12 @@ const eynsPush = (() => {
       (o.items || []).forEach(i => { const m = (MENU_ITEMS || []).find(x => x.id === i.id); if (!m) { missing.push(i.name); return; } items.push({ id: m.id, name: m.name, price: m.price, qty: Number(i.qty) || 1, note: i.note || '' }); });
       if (missing.length) { showToast(`${missing.join(', ')} is not on this till's menu. Refresh the POS, or turn the order down.`, 'error'); return false; }
       if (o.kind === 'room') { const rm = (appState.rooms || []).find(r => String(r.number) === String(o.target)); if (!rm || rm.status !== 'Occupied') { showToast(`Room ${o.target} has no guest checked in on this till. Turn the order down or check the room.`, 'error'); return false; } }
+      const intoTab = o.kind === 'tab' ? (appState.parkedTabs || []).find(t => t.id === o.tabId) : null;
+      if (o.kind === 'tab' && !intoTab) { showToast(`The tab "${o.target}" is no longer open on this till. Turn the order down, or put it on the screen by hand.`, 'error'); return false; }
       floorMarkDone(id);   // never taken twice, even if the sheet has not heard yet
-      setOrderType(o.kind === 'room' ? 'Room Charge' : o.kind === 'table' ? 'Dine-In' : 'Take-Out');
-      if (o.kind === 'table') currentOrder.tableNumber = o.target; else if (o.kind === 'room') currentOrder.roomNumber = String(o.target);
+      if (intoTab) { setOrderType(intoTab.orderType || 'Dine-In'); currentOrder.mergeIntoTabId = intoTab.id; if (intoTab.orderType === 'Room Charge') currentOrder.roomNumber = intoTab.roomNumber || ''; }
+      else setOrderType(o.kind === 'room' ? 'Room Charge' : o.kind === 'table' ? 'Dine-In' : 'Take-Out');
+      if (o.kind === 'table') currentOrder.tableNumber = o.target; else if (o.kind === 'room') currentOrder.roomNumber = String(o.target); else if (intoTab) currentOrder.tableNumber = intoTab.targetLabel;
       renderOrderTypeDetail();
       if (o.kind === 'takeout') { const n = document.getElementById('takeout-customer-name'); if (n) n.value = o.target; }
       if (o.kind === 'table') { const s = document.getElementById('table-select') || document.querySelector('#order-type-detail-container select'); if (s) s.value = o.target; }
@@ -13355,6 +13363,7 @@ const eynsPush = (() => {
       const before = JSON.stringify((appState.parkedTabs || []).map(t => [t.id, (t.osNumbers || []).length]));
       await parkCurrentOrderToTab();
       if (currentOrder.items.length) { const s = floorDone(); s.delete(id); try { localStorage.setItem(FLOOR_DONE_KEY, JSON.stringify(Array.from(s))); } catch (e) {} showToast('The order could not be put into a tab. It is still waiting.', 'error'); clearCurrentOrder(); return false; }
+      currentOrder.mergeIntoTabId = null;
       const tab = (appState.parkedTabs || []).find(t => { const b = JSON.parse(before).find(x => x[0] === t.id); return !b || b[1] !== (t.osNumbers || []).length; }) || null;
       const os = tab ? (tab.osNumbers || []).slice(-1)[0] || '' : '';
       o.status = 'Accepted'; o.os = os;

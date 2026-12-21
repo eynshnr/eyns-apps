@@ -28,6 +28,14 @@
   .where { display:flex; gap:6px; }
   .where button { flex:1; padding:12px 6px; border-radius:12px; border:1.5px solid var(--line); background:#fff; font-weight:800; min-height:48px; }
   .where button.on { border-color:var(--green); background:#E8F2EC; color:var(--deep); }
+  .where button { line-height:1.15; }
+  .grid button { position:relative; }
+  .grid button.open::after { content:""; position:absolute; top:6px; right:6px; width:8px; height:8px; border-radius:50%; background:var(--gold, #D4A545); }
+  .otabs { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+  .otabs button { display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:52px; padding:8px 12px; border-radius:12px; border:1.5px solid var(--line); background:#fff; text-align:left; font-weight:800; }
+  .otabs button small { display:block; font-weight:600; color:var(--mute); }
+  .otabs button.on { background:var(--green); color:#fff; border-color:var(--green); } .otabs button.on small { color:#dfe; }
+  .otabs .n { font-size:13px; font-weight:700; color:var(--mute); white-space:nowrap; } .otabs button.on .n { color:#dfe; }
   .grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-top:10px; }
   .grid button { min-height:48px; border-radius:10px; border:1.5px solid var(--line); background:#fff; font-weight:800; }
   .grid button.on { background:var(--green); color:#fff; border-color:var(--green); }
@@ -92,7 +100,7 @@
     <div id="p-new">
       <div class="card">
         <h3>Where is it for?</h3>
-        <div class="where"><button type="button" id="w-table" onclick="setKind('table')">Table</button><button type="button" id="w-room" onclick="setKind('room')">Room service</button><button type="button" id="w-takeout" onclick="setKind('takeout')">Take-out</button></div>
+        <div class="where"><button type="button" id="w-table" onclick="setKind('table')">Table</button><button type="button" id="w-room" onclick="setKind('room')">Room service</button><button type="button" id="w-takeout" onclick="setKind('takeout')">Take-out</button><button type="button" id="w-tab" onclick="setKind('tab')">Open tab</button></div>
         <div id="pick"></div>
       </div>
       <div class="card">
@@ -144,7 +152,7 @@
       const o = await get('floor_menu');
       if (!o.ok) { if (!quiet) toast(o.error || 'Could not load the menu.'); if (o.code === 'FORBIDDEN') $('menu').innerHTML = '<p class="err">' + esc(o.error) + '</p>'; return; }
       DATA = o; ME = o.me || ME; $('who').textContent = ME ? 'Signed in as ' + ME : 'EYNS';
-      try { localStorage.setItem('eyns_order_menu', JSON.stringify({ menu: o.menu, rooms: o.rooms, tables: o.tables })); } catch (e) {}
+      try { localStorage.setItem('eyns_order_menu', JSON.stringify({ menu: o.menu, rooms: o.rooms, tables: o.tables, tabs: o.tabs || [] })); } catch (e) {}
       renderPick(); renderCats(); renderMenu(); renderMine();
     } catch (e) { if (!quiet) toast(e.message || 'No internet.'); }
   }
@@ -155,14 +163,18 @@
   }
 
   // ---- where the order goes ----
-  window.setKind = k => { ORD.kind = k; ORD.target = ''; ['table', 'room', 'takeout'].forEach(x => $('w-' + x).classList.toggle('on', x === k)); renderPick(); renderBar(); };
+  window.setKind = k => { ORD.kind = k; ORD.target = ''; ['table', 'room', 'takeout', 'tab'].forEach(x => $('w-' + x).classList.toggle('on', x === k)); renderPick(); renderBar(); };
   function renderPick() {
     const b = $('pick');
-    if (ORD.kind === 'table') b.innerHTML = '<div class="grid">' + Array.from({ length: DATA.tables || 15 }, (_, i) => i + 1).map(n => `<button type="button" class="${ORD.target === String(n) ? 'on' : ''}" onclick="pickT('${n}')" aria-label="Table ${n}">${n}</button>`).join('') + '</div>';
+    const openT = new Set((DATA.tabs || []).filter(t => t.type === 'Dine-In').map(t => (String(t.label).match(/^Table #?(\d+)$/i) || [])[1]).filter(Boolean));
+    if (ORD.kind === 'table') b.innerHTML = '<div class="grid">' + Array.from({ length: DATA.tables || 15 }, (_, i) => i + 1).map(n => `<button type="button" class="${ORD.target === String(n) ? 'on' : ''}${openT.has(String(n)) ? ' open' : ''}" onclick="pickT('${n}')" aria-label="Table ${n}${openT.has(String(n)) ? ', has an open tab' : ''}">${n}</button>`).join('') + '</div>' + (openT.size ? '<p class="note" style="margin:8px 0 0">A dot means the table already has an open tab. The order is added to it.</p>' : '');
+    else if (ORD.kind === 'tab') b.innerHTML = (DATA.tabs || []).length ? '<div class="otabs">' + DATA.tabs.slice().sort((x, y) => String(x.label).localeCompare(String(y.label), undefined, { numeric: true })).map(t => `<button type="button" class="${ORD.target === t.id ? 'on' : ''}" data-tab="${esc(t.id)}" onclick="pickT(this.dataset.tab)"><span>${esc(t.label || t.id)}<small>${esc(tabType(t.type))}</small></span><span class="n">${Number(t.dishes) || 0} dish${Number(t.dishes) === 1 ? '' : 'es'}</span></button>`).join('') + '</div>' : '<p class="note" style="margin:10px 0 0">No open tabs on the POS right now.</p>';
     else if (ORD.kind === 'room') b.innerHTML = DATA.rooms && DATA.rooms.length ? '<div class="rooms">' + DATA.rooms.map(r => `<button type="button" class="${ORD.target === r.number ? 'on' : ''}" onclick="pickT('${esc(r.number)}')">Room ${esc(r.number)}<small>${esc(r.guest || 'guest')}</small></button>`).join('') + '</div><p class="note">Charged to the room. Only rooms with a guest checked in are shown.</p>' : '<p class="note">No room has a guest checked in right now.</p>';
     else if (ORD.kind === 'takeout') b.innerHTML = `<div style="margin-top:10px"><input type="text" id="tname" placeholder="Customer name (optional)" value="${esc(ORD.name)}" oninput="setName(this.value)" maxlength="40"></div>`;
-    else b.innerHTML = '<p class="note" style="margin:10px 0 0">Choose a table, room service or take-out.</p>';
+    else b.innerHTML = '<p class="note" style="margin:10px 0 0">Choose a table, room service, take-out, or an open tab on the POS.</p>';
   }
+  function tabType(t) { return ({ 'Dine-In': 'Dine-in', 'Take-Out': 'Take-out', 'Room Charge': 'Room charge', 'Event Charge': 'Event' })[t] || t; }
+  function tabLabel(id) { const t = (DATA.tabs || []).find(x => x.id === id); return t ? (t.label || t.id) : 'Open tab'; }
   window.pickT = t => { ORD.target = String(t); renderPick(); renderBar(); };
   window.setName = v => { ORD.name = v; };
 
@@ -181,7 +193,7 @@
     $('bar-n').textContent = n + (n === 1 ? ' item' : ' items'); $('bar-t').textContent = P(t) + (ORD.kind && (ORD.target || ORD.kind === 'takeout') ? ' · ' + whereTxt() : ' · choose where it is for');
     $('bar-go').disabled = !n || !ORD.kind || (ORD.kind !== 'takeout' && !ORD.target);
   }
-  function whereTxt() { return ORD.kind === 'table' ? 'Table ' + ORD.target : ORD.kind === 'room' ? 'Room ' + ORD.target : 'Take-out' + (ORD.name ? ' (' + ORD.name + ')' : ''); }
+  function whereTxt() { return ORD.kind === 'table' ? 'Table ' + ORD.target : ORD.kind === 'room' ? 'Room ' + ORD.target : ORD.kind === 'tab' ? tabLabel(ORD.target) : 'Take-out' + (ORD.name ? ' (' + ORD.name + ')' : ''); }
 
   // ---- review and send ----
   window.openReview = () => {
@@ -204,7 +216,7 @@
     const ref = 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const data = { client_ref: ref, kind: ORD.kind, target: ORD.kind === 'takeout' ? (ORD.name || 'Take-out') : ORD.target, items: L.map(l => ({ id: l.id, qty: l.qty, note: l.note })), notes: ORD.note };
     const q = outGet(); q.push({ data, at: Date.now(), where: whereTxt(), lines: L }); outPut(q);   // kept on this phone until the sheet has it, so a lost connection never loses an order
-    ORD = { kind: ORD.kind, target: ORD.kind === 'table' ? '' : ORD.target, name: '', items: {}, notes: {}, note: '' };
+    ORD = { kind: ORD.kind, target: ORD.kind === 'table' || ORD.kind === 'tab' ? '' : ORD.target, name: '', items: {}, notes: {}, note: '' };
     closeReview(); renderMenu(); renderPick(); renderBar(); toast('Sending…');
     await sendOutbox(true);
   };
