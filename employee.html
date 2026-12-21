@@ -328,7 +328,7 @@
   </div>
   <div class="wrap hidden" id="v-thm">
     <div class="card" data-testid="thm-card">
-      <b>13th month pay</b> <span class="note">Days present × daily rate ÷ 12. A day counts once if the person worked that day, whatever the number of shifts.</span>
+      <b>13th month pay</b> <span class="note">Basic pay for the days present ÷ 12. Each day is at the day rate of its own payroll week. A day counts once if the person worked that day, whatever the number of shifts.</span>
       <div class="bar" style="margin:8px 0 0;flex-wrap:wrap;gap:8px">
         <label><b>Year</b> <select id="thm-year" onchange="thmLoad()" style="padding:7px;border-radius:9px;border:1px solid var(--line)"></select></label>
         <label class="note" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="thm-draft" checked onchange="thmRender()"> Count weeks not finalized yet</label>
@@ -340,7 +340,7 @@
       <div style="overflow:auto;margin-top:8px"><table class="t" id="thm-table"></table></div>
       <details style="margin-top:8px"><summary class="note" style="cursor:pointer;font-weight:700">How this is worked out</summary><div class="note" style="margin-top:4px;line-height:1.5">
         Days present come from the weekly payroll: each date in the year where the person had restaurant, prep, event or styling work counts as 1 day. Two shifts on one day is still 1 day. Overtime, bonuses and allowances are not counted.<br>
-        The daily rate starts at each person's restaurant day rate on the Employees list. You can change it here, and you can add or take off days with Adjust (for example, December days not yet in payroll). These changes stay on this device only and do not change payroll.<br>
+        Each day is valued at the restaurant day rate written in that week's payroll, so a raise in the middle of the year is counted correctly (the rate column shows each rate and how many days). A week saved without a rate uses today's rate from the Employees list. "Use one rate" lets you type one rate for all days instead. Days added with Adjust (for example, December days not yet in payroll) use the latest rate. These changes stay on this device only and do not change payroll.<br>
         People who left during the year are listed if they have days. Extra (on-call) staff are not included.</div></details>
     </div>
   </div>
@@ -613,14 +613,20 @@ function thmCompute() {
     if (!(id in THM.fin)) return; if (!withDraft && !THM.fin[id]) return;
     (o.lines || []).forEach(l => {
       const p = per[l.empId] || (per[l.empId] = { id: l.empId, name: l.empName, dates: {}, months: Array(12).fill(0), draftDays: 0 });
-      thmDates(run, l.inputs).forEach(dt => { if (dt.slice(0, 4) !== y || p.dates[dt]) return; p.dates[dt] = 1; p.months[+dt.slice(5, 7) - 1]++; if (!THM.fin[id]) p.draftDays++; });
+      const wr = +(l.inputs || {}).rateRest || 0;   // the restaurant day rate written in THAT week's payroll
+      thmDates(run, l.inputs).forEach(dt => { if (dt.slice(0, 4) !== y || p.dates[dt]) return; p.dates[dt] = wr; p.months[+dt.slice(5, 7) - 1]++; if (!THM.fin[id]) p.draftDays++; });
     });
   });
   const E = thmEdits(THM.year), byId = {}; employees.forEach(e => { byId[e.id] = e; });
   const rows = Object.values(per).map(p => {
-    const e = byId[p.id] || {}, ed = E[p.id] || {}, days = Object.keys(p.dates).length, adj = +ed.adj || 0, rate = ed.rate != null ? +ed.rate : (+e.rateRest || 0);
-    const total = Math.max(0, days + adj);
-    return { id: p.id, name: e.name || p.name, position: e.position || '', active: e.active !== false && !!byId[p.id], days, adj, total, rate, rateEdited: ed.rate != null, months: p.months, draftDays: p.draftDays, pay: r2(total * rate / 12) };
+    const e = byId[p.id] || {}, ed = E[p.id] || {}, ds = Object.keys(p.dates).sort(), days = ds.length, adj = +ed.adj || 0, nowRate = +e.rateRest || 0;
+    // Each day at the rate of its own week. A week saved without a rate uses today's rate. A rate typed here replaces all of them.
+    const dayRate = dt => p.dates[dt] > 0 ? p.dates[dt] : nowRate;
+    const latest = days ? dayRate(ds[days - 1]) : nowRate, over = ed.rate != null;
+    const segs = []; ds.forEach(dt => { const r = dayRate(dt), last = segs[segs.length - 1]; if (last && last.rate === r) { last.days++; last.to = dt; } else segs.push({ rate: r, days: 1, from: dt, to: dt }); });
+    const basicDays = over ? days * +ed.rate : ds.reduce((a, dt) => a + dayRate(dt), 0);
+    const adjAmt = adj * (over ? +ed.rate : latest), basic = r2(Math.max(0, basicDays + adjAmt)), total = Math.max(0, days + adj);
+    return { id: p.id, name: e.name || p.name, position: e.position || '', active: e.active !== false && !!byId[p.id], days, adj, total, rate: over ? +ed.rate : latest, rateEdited: over, segs: over ? [] : segs, months: p.months, draftDays: p.draftDays, basic, pay: r2(basic / 12) };
   }).filter(r => r.days > 0 || r.adj);
   rows.sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name)); THM.rows = rows; return rows;
 }
@@ -629,23 +635,26 @@ function thmRender() {
   if (!rows.length) { tb.innerHTML = '<tr><td class="note">No days found for this year.</td></tr>'; return; }
   const inp = 'style="width:78px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;text-align:right"';
   const tot = rows.reduce((a, r) => a + r.pay, 0), td = rows.reduce((a, r) => a + r.total, 0);
-  tb.innerHTML = `<thead><tr><th>Employee</th>${THM_MON.map(m => `<th class="num" style="font-weight:600">${m}</th>`).join('')}<th class="num">Days present</th><th class="num">Adjust</th><th class="num">Days counted</th><th class="num">Daily rate</th><th class="num">13th month</th></tr></thead><tbody>
+  tb.innerHTML = `<thead><tr><th>Employee</th>${THM_MON.map(m => `<th class="num" style="font-weight:600">${m}</th>`).join('')}<th class="num">Days present</th><th class="num">Adjust</th><th class="num">Days counted</th><th class="num">Daily rate</th><th class="num">Basic pay earned</th><th class="num">13th month</th></tr></thead><tbody>
     ${rows.map(r => `<tr data-testid="thm-row" data-emp="${esc(r.id)}"><td><b>${esc(r.name)}</b>${r.position ? `<div class="note">${esc(r.position)}</div>` : ''}${!r.active ? '<div class="note" style="color:#9a3412">No longer active</div>' : ''}</td>
       ${r.months.map(n => `<td class="num note">${n || ''}</td>`).join('')}
       <td class="num"><b>${r.days}</b>${r.draftDays ? `<div class="note" title="Days in weeks not finalized yet">${r.draftDays} not final</div>` : ''}</td>
       <td class="num"><input type="number" step="0.5" ${inp} value="${r.adj || ''}" placeholder="0" data-testid="thm-adj" onchange="thmSaveEdit('${escAttr(r.id)}','adj',this.value)"></td>
       <td class="num"><b>${+r.total.toFixed(2)}</b></td>
-      <td class="num"><input type="number" step="0.01" ${inp} value="${r.rate || ''}" data-testid="thm-rate" onchange="thmSaveEdit('${escAttr(r.id)}','rate',this.value)" title="${r.rateEdited ? 'Changed here' : 'From the Employees list'}">${r.rateEdited ? '<div class="note">changed</div>' : ''}</td>
+      <td class="num" data-testid="thm-rates">${r.rateEdited
+        ? `<input type="number" step="0.01" ${inp} value="${r.rate || ''}" data-testid="thm-rate" onchange="thmSaveEdit('${escAttr(r.id)}','rate',this.value)"><div class="note">one rate for all days · <a href="#" onclick="thmSaveEdit('${escAttr(r.id)}','rate','');return false">use the weekly rates</a></div>`
+        : `${r.segs.map(g => `<div style="white-space:nowrap">${P(g.rate)} <span class="note">× ${g.days}${r.segs.length > 1 ? ` (${THM_MON[+g.from.slice(5, 7) - 1]} ${+g.from.slice(8)} to ${THM_MON[+g.to.slice(5, 7) - 1]} ${+g.to.slice(8)})` : ''}</span></div>`).join('')}<a href="#" class="note" onclick="thmSaveEdit('${escAttr(r.id)}','rate',${r.rate || 0});return false">use one rate</a>`}</td>
+      <td class="num">${P(r.basic)}</td>
       <td class="num"><b data-testid="thm-pay">${P(r.pay)}</b></td></tr>`).join('')}
-    <tr style="font-weight:700;background:#eef6f0"><td>TOTAL for ${rows.length} people</td><td colspan="12"></td><td></td><td></td><td class="num">${+td.toFixed(2)}</td><td></td><td class="num" data-testid="thm-total">${P(tot)}</td></tr></tbody>`;
+    <tr style="font-weight:700;background:#eef6f0"><td>TOTAL for ${rows.length} people</td><td colspan="12"></td><td></td><td></td><td class="num">${+td.toFixed(2)}</td><td></td><td class="num">${P(rows.reduce((a, r) => a + r.basic, 0))}</td><td class="num" data-testid="thm-total">${P(tot)}</td></tr></tbody>`;
 }
 function thmPrint() {
   const rows = THM.rows.length ? THM.rows : thmCompute(); if (!rows.length) { toast('Nothing to print yet.', true); return; }
   const tot = rows.reduce((a, r) => a + r.pay, 0);
-  $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant: 13th month pay ${THM.year}</h3><p style="margin:2px 0 8px">Days present × daily rate ÷ 12. Printed ${esc(new Date().toLocaleDateString('en-PH'))}${$('thm-draft').checked && rows.some(r => r.draftDays) ? ' · includes weeks not finalized yet' : ''}</p>
-    <table class="pt"><thead><tr><th>Employee</th><th>Days present</th><th>Adjust</th><th>Days counted</th><th>Daily rate</th><th>13th month</th><th>Signature</th></tr></thead><tbody>
-    ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.days}</td><td>${r.adj || ''}</td><td>${+r.total.toFixed(2)}</td><td>${P(r.rate)}</td><td><b>${P(r.pay)}</b></td><td style="width:120px"></td></tr>`).join('')}
-    <tr style="font-weight:700"><td colspan="5">TOTAL</td><td>${P(tot)}</td><td></td></tr></tbody></table></div>`;
+  $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS Hotel &amp; Restaurant: 13th month pay ${THM.year}</h3><p style="margin:2px 0 8px">Basic pay for the days present (each day at its own week's rate) ÷ 12. Printed ${esc(new Date().toLocaleDateString('en-PH'))}${$('thm-draft').checked && rows.some(r => r.draftDays) ? ' · includes weeks not finalized yet' : ''}</p>
+    <table class="pt"><thead><tr><th>Employee</th><th>Days present</th><th>Adjust</th><th>Days counted</th><th>Daily rate</th><th>Basic pay earned</th><th>13th month</th><th>Signature</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.days}</td><td>${r.adj || ''}</td><td>${+r.total.toFixed(2)}</td><td>${r.rateEdited || r.segs.length <= 1 ? P(r.rate) : r.segs.map(g => P(g.rate) + ' × ' + g.days).join('<br>')}</td><td>${P(r.basic)}</td><td><b>${P(r.pay)}</b></td><td style="width:120px"></td></tr>`).join('')}
+    <tr style="font-weight:700"><td colspan="6">TOTAL</td><td>${P(tot)}</td><td></td></tr></tbody></table></div>`;
   window.print();
 }
 
