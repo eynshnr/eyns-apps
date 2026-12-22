@@ -2021,7 +2021,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-186</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-187</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3664,7 +3664,8 @@ const eynsPush = (() => {
           // Numbers already on rounds in open tabs (and sales still waiting to send) are taken too: they are not saved sales yet,
           // and leaving them out let the counter step back and give the same OS number to two tabs. The counter never goes backwards.
           const osUsed = appState.transactions.concat((appState.parkedTabs || []).map(t => ({ id: [t.id].concat(t.osNumbers || []).join('+') })), (readOutbox() || []).map(x => ({ id: x && x.data && (x.data.id || x.data.txn_id) || '' })));
-          appState.nextOsNumber = Math.max(deriveNextDocNumber(osUsed, 'OS', 1001), Number(appState.nextOsNumber) || 0);
+          appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, deriveNextDocNumber(appState.transactions, 'OS', 1001) - 1);   // the highest number the sheet has shown us
+          if (!appState.osHeld) appState.nextOsNumber = Math.max(deriveNextDocNumber(osUsed, 'OS', 1001), Number(appState.nextOsNumber) || 0);   // a number already handed to this sale stays put
           appState.nextFolioReceiptNumber = Math.max(deriveNextDocNumber(appState.transactions.concat(appState.transactions.filter(t => t.laterSi).map(t => ({ id: t.laterSi.number }))), 'SI', 501), appState.siHeld ? appState.nextFolioReceiptNumber : 0);
         }
 
@@ -3889,6 +3890,7 @@ const eynsPush = (() => {
         saveAppState();
         updateSheetsBadge(true);
         refreshAllViews();
+        setTimeout(() => { try { osPoolTopUp(); } catch (e) {} }, 1500);
 
         if (menuBadge) {
           menuBadge.textContent = `Sheet Synced (${MENU_ITEMS.length} items)`;
@@ -4772,6 +4774,42 @@ const eynsPush = (() => {
 
     // ---- Order numbers come from the sheet, one at a time, so two devices can never clash ----
     let numberBusy = false;
+    // ---- OS NUMBER STOCK: numbers reserved from the sheet ahead of time, used first, so weak Wi-Fi never forces the till to guess. ----
+    const OS_POOL_SIZE = 19;   // with the one used now, 20: the most the sheet hands out at once
+    let osPoolBusy = false;
+    function osTakenSet() {
+      const t = new Set(), add = v => (String(v || '').match(/OS-(\d+)/gi) || []).forEach(m => t.add(Number(m.replace(/\D/g, ''))));
+      (appState.transactions || []).forEach(x => { add(x.id); add(x.osNumber); });
+      (appState.parkedTabs || []).forEach(x => (x.osNumbers || []).forEach(add));
+      try { readOutbox().forEach(x => x && x.data && add(x.data.id || x.data.txn_id)); } catch (e) {}
+      try { failedRead().forEach(x => x && x.data && add(x.data.id)); } catch (e) {}
+      try { backList().forEach(x => { add(x.id); add(x.docNo); }); } catch (e) {}
+      return t;
+    }
+    function osPoolAdd(from, n) { const p = Array.isArray(appState.osPool) ? appState.osPool : []; for (let k = 0; k < n; k++) if (!p.includes(from + k)) p.push(from + k); appState.osPool = p.sort((a, b) => a - b); saveAppState(); }
+    function osPoolTake() {
+      const p = Array.isArray(appState.osPool) ? appState.osPool : []; if (!p.length) return 0;
+      const taken = osTakenSet();
+      while (p.length) { const n = p.shift(); if (!taken.has(n)) { appState.osPool = p; return n; } }
+      appState.osPool = p; return 0;
+    }
+    // Keep the stock topped up while the internet is good. Only when nothing is waiting to send, so the sheet already knows every number used here.
+    async function osPoolTopUp() {
+      if (osPoolBusy || !isClaimedTill() || navigator.onLine === false || workOffline() || netShaky() || readOutbox().length) return;
+      if ((appState.osPool || []).length >= 10) return;
+      osPoolBusy = true;
+      try {
+        const out = await issueNumberFromSheet('OS', 20 - (appState.osPool || []).length);
+        if (out && out.ok && out.number) { osPoolAdd(out.number, Math.max(1, Number(out.count) || 1)); appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, out.number + (Number(out.count) || 1) - 1); saveAppState(); }
+      } catch (e) {} finally { osPoolBusy = false; }
+    }
+    // Last resort (no stock and no internet): above every number this till has ever seen or been given, skipping any in use.
+    function osLocalNext() {
+      const taken = osTakenSet(); let n = Math.max(Number(appState.nextOsNumber) || 1001, (Number(appState.osServerHigh) || 0) + 1, Math.max(0, ...taken) + 1);
+      for (let g = 0; g < 5000 && taken.has(n); g++) n++;
+      return n;
+    }
+    setInterval(() => { try { osPoolTopUp(); } catch (e) {} }, 60000);
     async function issueNumberFromSheet(prefix, count) {
       const sess = authSession.get();
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000); // a dead connection must not freeze the till
@@ -4800,6 +4838,9 @@ const eynsPush = (() => {
         if (need.os && !appState.osHeld) wanted.push('OS');
         // Service Invoice numbers are NOT issued by the app: the cashier types the number from the BIR booklet (askSiNumber).
         for (const prefix of wanted) {
+          // 1) The stock of numbers this till reserved from the sheet earlier. They are already taken in the sheet's name,
+          //    so they can never clash, online or offline. This is the normal path, and it needs no internet.
+          if (prefix === 'OS') { const n = osPoolTake(); if (n) { appState.nextOsNumber = n; appState.osHeld = true; saveAppState(); setTimeout(() => osPoolTopUp(), 300); continue; } }
           // Send everything sold so far first, so the sheet never hands out a number we already used offline.
           // Never wait long for the internet at Bill Out: the send gets 4 seconds. If anything is still unsent, or the connection is
           // known to be shaky or switched off, the till carries on with its own next number (the same safe offline path).
@@ -4807,7 +4848,7 @@ const eynsPush = (() => {
           const skipNet = workOffline() || (netShaky() && isClaimedTill());
           if (!skipNet && readOutbox().length) { try { await Promise.race([flushOutbox(false), new Promise(r => setTimeout(r, 4000))]); } catch (e) {} }
           if (skipNet || (readOutbox().length && isClaimedTill())) offline = true;
-          else { try { out = await issueNumberFromSheet(prefix); markOnline(); } catch (e) { offline = true; markFail(); } }
+          else { try { out = await issueNumberFromSheet(prefix, prefix === 'OS' ? 1 + OS_POOL_SIZE : 1); markOnline(); } catch (e) { offline = true; markFail(); } }
           if (out && out.code === 'LOGIN_REQUIRED') {
             authSession.clear();
             await requireSignIn();
@@ -4817,7 +4858,7 @@ const eynsPush = (() => {
             if (quiet) return false;
             // No connection. The POS tablet is the only device that sells, so it can safely carry on with its own next number.
             if (isClaimedTill()) {
-              if (prefix === 'OS') appState.osHeld = true; else appState.siHeld = true;
+              if (prefix === 'OS') { appState.nextOsNumber = osLocalNext(); appState.osHeld = true; } else appState.siHeld = true;
               saveAppState();
               showToast('No connection: using the next number on this tablet. It will sync when the internet is back.', 'warning');
               continue;
@@ -4826,7 +4867,11 @@ const eynsPush = (() => {
             return false;
           }
           if (!out.ok) { if (!quiet) showToast(out.error || 'Could not get a new order number. Try again.', 'error'); return false; }
-          if (prefix === 'OS') { appState.nextOsNumber = Math.max(out.number, appState.nextOsNumber || 0); appState.osHeld = true; }
+          if (prefix === 'OS') {
+            // the sheet's number is used now; any extra numbers it gave go into the stock for the next sales
+            appState.nextOsNumber = out.number; appState.osHeld = true;
+            const cnt = Math.max(1, Number(out.count) || 1); osPoolAdd(out.number + 1, cnt - 1); appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, out.number + cnt - 1);
+          }
           else { appState.nextFolioReceiptNumber = Math.max(out.number, appState.nextFolioReceiptNumber || 0); appState.siHeld = true; }
           saveAppState();
         }
