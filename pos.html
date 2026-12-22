@@ -1980,6 +1980,13 @@
         </button>
       </div>
 
+      <div id="slip-copy-bar" class="hidden no-print px-4 py-2 bg-white border-b border-stone-200 flex items-center gap-2 flex-wrap text-xs" role="group" aria-label="Which copy to print">
+        <span class="font-bold text-slate-600">Print:</span>
+        <button type="button" data-copy="owner" onclick="slipCopy('owner')" class="px-3 py-1.5 rounded-lg font-bold">Owner's copy</button>
+        <button type="button" data-copy="customer" onclick="slipCopy('customer')" class="px-3 py-1.5 rounded-lg font-bold">Customer's copy</button>
+        <button type="button" data-copy="both" onclick="slipCopy('both')" class="px-3 py-1.5 rounded-lg font-bold">Both</button>
+        <span id="slip-copy-hint" class="text-[11px] text-slate-500"></span>
+      </div>
       <div class="p-6 bg-stone-200/80 overflow-y-auto flex-1 flex justify-center items-start">
         <div id="receipt-preview-paper" class="bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full max-w-[380px] shrink-0"></div>
       </div>
@@ -2014,7 +2021,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-184</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-185</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -15130,7 +15137,8 @@ const eynsPush = (() => {
     // =========================================================================
     // 10. RECEIPT, FOLIO INVOICE & A4 SUMMARY PRINT ENGINE
     // =========================================================================
-    function orderSlipHtml(tx) {
+    function orderSlipHtml(tx, copy) {
+      const customer = copy === 'customer';
       const itemsHtml = (tx.items || [])
         .map(
           i => `
@@ -15154,7 +15162,7 @@ const eynsPush = (() => {
             <p class="font-extrabold text-sm tracking-tight">EYNS' HOTEL & RESTAURANT</p>
             <p class="text-[10px]">Brgy. Poblacion, Catanauan, Quezon</p>
             <p class="text-[10px] font-bold mt-0.5">${docTitle}</p>
-            <p class="text-[11px] font-extrabold mt-1 border border-slate-700 rounded py-0.5">OWNER'S COPY · keep for our records</p>
+            <p class="text-[11px] font-extrabold mt-1 border${customer ? '-2 border-slate-800' : ' border-slate-700'} rounded py-0.5">${customer ? "CUSTOMER'S COPY" : "OWNER'S COPY · keep for our records"}</p>
           </div>
           <div class="text-[11px] space-y-0.5 border-b border-dashed border-slate-400 pb-2">
             <div class="flex justify-between"><span>Doc #:</span><span class="font-bold">${tx.id}</span></div>
@@ -15176,8 +15184,12 @@ const eynsPush = (() => {
               <div class="font-bold">SC / PWD DISCOUNT (RA 9994 / RA 10754)</div>
               ${(tx.scPeople || []).map(p => `<div>${escHtml(p.name)}, ID ${escHtml(p.id)}</div>`).join('')}
               <div class="flex justify-between"><span>Discounted share${Number(tx.scDiners) > Number(tx.scHolders) ? ` (${tx.scHolders} of ${tx.scDiners})` : ''}:</span><span>${formatPHP(tx.scEligible)}</span></div>
-              <div class="flex justify-between"><span>Less SC/PWD discount:</span><span>-${formatPHP((Number(tx.vatLess) || 0) + (Number(tx.scDiscount) || 0))}</span></div>
-              <div class="pt-3">Signature: ____________________</div></div>` : ''}
+              ${Number(tx.scDiners) > Number(tx.scHolders) ? `<div class="text-[9px] text-slate-500 pl-2">(the food is shared by ${tx.scDiners}; ${tx.scHolders} ${Number(tx.scHolders) === 1 ? 'has' : 'have'} an SC/PWD card, so ${tx.scHolders} of ${tx.scDiners} shares are discounted)</div>` : ''}
+              <div class="flex justify-between"><span>Share without VAT (÷ 1.12):</span><span>${formatPHP(scR2(Number(tx.scEligible) / 1.12))}</span></div>
+              ${Number(tx.vatLess) > 0 ? `<div class="flex justify-between"><span>Less VAT (12%):</span><span>-${formatPHP(tx.vatLess)}</span></div>` : ''}
+              <div class="flex justify-between"><span>Less 20% discount:</span><span>-${formatPHP(Number(tx.scDiscount) || 0)}</span></div>
+              <div class="flex justify-between font-bold"><span>Total SC/PWD discount:</span><span>-${formatPHP((Number(tx.vatLess) || 0) + (Number(tx.scDiscount) || 0))}</span></div>
+              ${customer ? '' : '<div class="pt-3">Signature: ____________________</div>'}</div>` : ''}
             <div class="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-300">
               <span>TOTAL DUE:</span>
               <span>${formatPHP(tx.netAmount)}</span>
@@ -15196,10 +15208,36 @@ const eynsPush = (() => {
       `;
     }
     /** The slip for a sale. A bill paid in two payments passes the second slip as `more`: both are shown, and printed, as one roll with a cut line between them. */
-    function openOrderSlipReceipt(tx, more) {
-      const cut = '<div class="my-3 border-t-2 border-dashed border-slate-500 text-center text-[9px] text-slate-500 pt-0.5">- - - cut here - - -</div>';
-      const html = [tx].concat(more || []).map(orderSlipHtml).join(cut);
-      showPrintPreviewModal(`Document — ${tx.id}${(more || []).length ? ' + ' + more.map(m => m.id).join(' + ') : ''}`, html, 'max-w-[360px]');
+    // Which copy of a sale slip to print. "Both" = the owner's copy, a cut line, then the customer's copy, on one roll.
+    // A sale with an SC/PWD discount starts on Both (the guest keeps the computation). Otherwise the last choice of Owner or Both is kept on this device.
+    const SLIP = { tx: null, more: null, copy: 'owner' };
+    let SLIP_OPENING = false;
+    const SLIP_CUT = '<div class="my-3 border-t-2 border-dashed border-slate-500 text-center text-[9px] text-slate-500 pt-0.5">- - - cut here - - -</div>';
+    function slipCopyHtml(tx, more, copy) {
+      const one = c => [tx].concat(more || []).map(t => orderSlipHtml(t, c)).join(SLIP_CUT);
+      return copy === 'both' ? one('owner') + SLIP_CUT + one('customer') : one(copy);
+    }
+    function openOrderSlipReceipt(tx, more, copy) {
+      let pref = 'owner'; try { pref = localStorage.getItem('eyns_slip_copy') === 'both' ? 'both' : 'owner'; } catch (e) {}
+      const sc = [tx].concat(more || []).some(t => Number(t.scEligible) > 0 || (Number(t.discountAmount) > 0 && t.paymentMethod !== 'House Use'));
+      SLIP.tx = tx; SLIP.more = more || null; SLIP.copy = copy || (sc ? 'both' : pref);
+      SLIP_OPENING = true;
+      try { showPrintPreviewModal(`Document — ${tx.id}${(more || []).length ? ' + ' + more.map(m => m.id).join(' + ') : ''}`, slipCopyHtml(tx, more, SLIP.copy), 'max-w-[360px]'); }
+      finally { SLIP_OPENING = false; }
+      slipCopyBar(sc);
+    }
+    function slipCopyBar(sc) {
+      const bar = document.getElementById('slip-copy-bar'); if (!bar) return; bar.classList.remove('hidden');
+      bar.querySelectorAll('[data-copy]').forEach(b => { const on = b.dataset.copy === SLIP.copy; b.className = `px-3 py-1.5 rounded-lg font-bold ${on ? 'bg-emerald-900 text-white' : 'bg-stone-100 text-slate-700 hover:bg-stone-200'}`; b.setAttribute('aria-pressed', on); });
+      const h = document.getElementById('slip-copy-hint'); if (h) h.textContent = sc === true ? 'SC/PWD discount: give the guest their copy.' : '';
+    }
+    function slipCopy(copy) {
+      if (!SLIP.tx) return;
+      SLIP.copy = copy; if (copy !== 'customer') { try { localStorage.setItem('eyns_slip_copy', copy); } catch (e) {} }
+      const html = slipCopyHtml(SLIP.tx, SLIP.more, copy);
+      document.getElementById('receipt-preview-paper').innerHTML = html; document.getElementById('print-area').innerHTML = html;
+      const sc = [SLIP.tx].concat(SLIP.more || []).some(t => Number(t.scEligible) > 0);
+      slipCopyBar(sc);
     }
 
     function openGuestFolioReceipt(tx) {
@@ -15790,6 +15828,7 @@ const eynsPush = (() => {
       syncPaperLenUi();
       paper.innerHTML = innerHtml;
       document.getElementById('print-area').innerHTML = innerHtml;
+      { const bar = document.getElementById('slip-copy-bar'); if (bar && !SLIP_OPENING) { bar.classList.add('hidden'); SLIP.tx = null; } }
       openModal('receipt-modal');
       syncSlipUi();
       if (_lastPrintKind === 'receipt' && slipDest() !== 'window' && slipAuto()) setTimeout(rawbtPrintSlip, 200);   // the slip prints by itself when it opens
