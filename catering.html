@@ -80,6 +80,13 @@
       box-shadow: 0 20px 50px rgba(29, 17, 12, 0.14);
       margin: 0 auto;
     }
+    /* On screen only: a red line where each A4 page ends, so a quotation that needs a 2nd page shows it before printing. */
+    @media screen {
+      .a4-sheet:not(.beo-sheet-block) {
+        background-image: linear-gradient(to bottom, transparent 297mm, rgba(190, 18, 60, .7) 297mm, rgba(190, 18, 60, .7) calc(297mm + 2px), transparent calc(297mm + 2px), transparent 594mm, rgba(190, 18, 60, .7) 594mm, rgba(190, 18, 60, .7) calc(594mm + 2px), transparent calc(594mm + 2px));
+        background-repeat: no-repeat;
+      }
+    }
 
     @media screen and (max-width: 1024px) {
       .a4-wrapper {
@@ -91,7 +98,16 @@
     .step-in { animation: stepIn .35s cubic-bezier(.2,.7,.2,1) both; }
     @keyframes stepIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { .step-in { animation: none; } }
+    /* Print exactly what the preview shows: an A4 page with no extra browser margin, and the sheet at the same width and padding as on screen. */
+    @page { size: A4; margin: 0; }
     @media print {
+      html, body { width: 210mm; }
+      /* the page frame around the sheet adds no space when printing (its padding pushed the sheet onto a 2nd page) */
+      #root, #root > div, main { padding: 0 !important; margin: 0 !important; min-height: 0 !important; gap: 0 !important; }
+      /* Only the sheet goes on paper. At A4 width the app's top bar, steps and totals cards were printing as a first page. */
+      #root *:not(:has(.print-only-container)):not(.print-only-container):not(.print-only-container *) { display: none !important; }
+      #root *:has(.print-only-container) { display: block !important; padding: 0 !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; background: transparent !important; min-height: 0 !important; height: auto !important; position: static !important; overflow: visible !important; }
+      .print-only-container { display: block !important; position: static !important; }
       body {
         background: #FFFFFF !important;
         margin: 0 !important;
@@ -108,11 +124,10 @@
         box-shadow: none !important;
       }
       .a4-sheet {
-        width: 100% !important;
-        min-height: auto !important;
+        width: 210mm !important;
+        min-height: 296mm !important;   /* a hair under 297mm, so a full page never spills a blank 2nd page */
         box-shadow: none !important;
         margin: 0 !important;
-        padding: 8mm !important;
       }
       tr, .print-avoid-break {
         break-inside: avoid;
