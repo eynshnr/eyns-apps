@@ -1,7 +1,7 @@
 /* EYNS offline cache (POS, Employee app and the Apps home page) and phone notifications.
    Keeps a copy of the POS page, the Employee page, its styling and its icons on the tablet, so the POS still opens with no internet.
    It never touches calls to Google Apps Script: sales, sign-in and numbers always go to the real server. */
-const CACHE = 'eyns-pos-cache-v46';
+const CACHE = 'eyns-pos-cache-v47';
 const CORE = [
   './pos.html',
   './catering.html',
@@ -66,9 +66,13 @@ self.addEventListener('fetch', e => {
     // The page and its files: try the network first so updates arrive, fall back to the saved copy when offline.
     e.respondWith((async () => {
       try {
-        const res = await fetch(req, { cache: 'no-cache' });   // always check for a newer copy, so a new upload shows up at once
-        if (res && res.ok) { const c = await caches.open(CACHE); c.put(req, res.clone()); }
-        return res;
+        // Always check for a newer copy, so a new upload shows up at once. On weak Wi-Fi, wait at most 4 seconds, then open the saved copy
+        // (the newer one is still saved for next time when it arrives).
+        const net = fetch(req, { cache: 'no-cache' }).then(async res => { if (res && res.ok) { const c = await caches.open(CACHE); await c.put(req, res.clone()); } return res; });
+        const c0 = await caches.open(CACHE), saved = await c0.match(req, { ignoreSearch: true });
+        if (!saved) return await net;
+        net.catch(() => {});
+        return await Promise.race([net, new Promise(r => setTimeout(() => r(saved), 4000))]);
       } catch (err) {
         const c = await caches.open(CACHE);
         return (await c.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await c.match(/employee\.html$/.test(url.pathname) ? './employee.html' : /apps\.html$/.test(url.pathname) ? './apps.html' : /catering\.html$/.test(url.pathname) ? './catering.html' : './pos.html') : undefined) || Response.error();
