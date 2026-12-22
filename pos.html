@@ -2021,7 +2021,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-185</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-186</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3507,11 +3507,10 @@ const eynsPush = (() => {
       let maxNum = fallbackStart - 1;
       (list || []).forEach(item => {
         const idStr = String(item.id || item.txn_id || '');
-        const match = idStr.match(new RegExp(`${prefix}-(\\d+)`, 'i'));
-        if (match) {
-          const n = parseInt(match[1], 10);
+        (idStr.match(new RegExp(`${prefix}-(\\d+)`, 'gi')) || []).forEach(m => {   // every number, e.g. both in "OS-1695+OS-1758"
+          const n = parseInt(m.replace(/\D/g, ''), 10);
           if (!isNaN(n) && n > maxNum) maxNum = n;
-        }
+        });
       });
       return maxNum + 1;
     }
@@ -3662,7 +3661,10 @@ const eynsPush = (() => {
             };
           });
 
-          appState.nextOsNumber = Math.max(deriveNextDocNumber(appState.transactions, 'OS', 1001), appState.osHeld ? appState.nextOsNumber : 0);
+          // Numbers already on rounds in open tabs (and sales still waiting to send) are taken too: they are not saved sales yet,
+          // and leaving them out let the counter step back and give the same OS number to two tabs. The counter never goes backwards.
+          const osUsed = appState.transactions.concat((appState.parkedTabs || []).map(t => ({ id: [t.id].concat(t.osNumbers || []).join('+') })), (readOutbox() || []).map(x => ({ id: x && x.data && (x.data.id || x.data.txn_id) || '' })));
+          appState.nextOsNumber = Math.max(deriveNextDocNumber(osUsed, 'OS', 1001), Number(appState.nextOsNumber) || 0);
           appState.nextFolioReceiptNumber = Math.max(deriveNextDocNumber(appState.transactions.concat(appState.transactions.filter(t => t.laterSi).map(t => ({ id: t.laterSi.number }))), 'SI', 501), appState.siHeld ? appState.nextFolioReceiptNumber : 0);
         }
 
@@ -4488,9 +4490,43 @@ const eynsPush = (() => {
           <p class="mt-1 text-[11px] text-slate-700"><b>What to do:</b> ${/started fresh/i.test(String(f.error || '')) ? 'This was made before the owner pressed Start fresh, so it was trial data. If it was a real sale, ring it up again. Then remove it from this list.' : clash ? 'Another device already saved a different record under this number, so this one never reached the sheet. Ring this sale up again on the POS (it gets a new number), take no extra money, and write the new number on the customer\'s slip. Then remove it from this list.' : 'Fix what the reason says, then enter it again on the POS and remove it from this list.'}</p>
           <div class="mt-2 flex flex-wrap gap-1.5">
             <button type="button" onclick="failedCopy(${i})" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-bold">Copy details</button>
+            ${failedCanRenumber(f) ? `<button type="button" onclick="failedRenumber(${i})" data-testid="failed-renumber" class="px-2.5 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white font-bold">Give it a new number and save</button>` : ''}
             ${own ? `<button type="button" onclick="failedRemove(${i})" class="px-2.5 py-1.5 rounded-lg bg-rose-700 text-white font-bold">Done, remove from this list</button>` : '<span class="text-[10px] text-slate-500 self-center">Only the owner or manager can remove it from this list.</span>'}
           </div></div>`; }).join('') : '<p class="text-center text-slate-500 py-6">Nothing here. Every record reached the sheet.</p>';
       openModal('failed-modal');
+    }
+    // A sale refused only because its OS number was already used: save it under the next free number instead of ringing it up again.
+    function failedCanRenumber(f) {
+      const d = (f && f.data) || {};
+      return !!f && f.sheet === 'POS_Transactions' && /ID_CONFLICT|already used by a different record/i.test(String(f.error || '') + ' ' + String(f.code || '')) && /^OS-\d+$/.test(String(d.id || '')) && !d.splitOf && !d.siNumber;
+    }
+    let failedRenumbering = false;
+    async function failedRenumber(i) {
+      if (failedRenumbering) return;
+      const L = failedRead(), f = L[i]; if (!failedCanRenumber(f)) return;
+      const d = f.data, oldNo = String(d.id);
+      failedRenumbering = true;
+      try {
+        if (!(await ensureNumbers({ os: true }))) return;
+        // the new number must not be one already in use here either
+        const taken = new Set(); appState.transactions.concat((appState.parkedTabs || []).map(t => ({ id: [t.id].concat(t.osNumbers || []).join('+') }))).forEach(t => (String(t.id || '').match(/OS-(\d+)/gi) || []).forEach(m => taken.add(Number(m.replace(/\D/g, '')))));
+        while (taken.has(Number(appState.nextOsNumber))) appState.nextOsNumber = Number(appState.nextOsNumber) + 1;
+        const newNo = `OS-${appState.nextOsNumber}`;
+        appState.nextOsNumber = Number(appState.nextOsNumber) + 1; appState.osHeld = false;
+        const rec = Object.assign({}, d, { id: newNo, osNumber: newNo, renumberedFrom: oldNo });
+        // the copy kept on this device: the one with the same number, time, amount and items (another sale may hold the old number)
+        const same = t => t.id === oldNo && String(t.time) === String(d.time) && Number(t.netAmount) === Number(d.netAmount) && JSON.stringify(t.items || []) === JSON.stringify(d.items || []);
+        const k = appState.transactions.findIndex(same);
+        if (k >= 0) appState.transactions[k] = Object.assign({}, appState.transactions[k], { id: newNo, osNumber: newNo, renumberedFrom: oldNo }); else appState.transactions.push(rec);
+        saveAppState();
+        pushToGoogleSheets('POS_Transactions', rec);
+        L.splice(i, 1); try { localStorage.setItem(FAILED_KEY, JSON.stringify(L)); } catch (e) {}
+        try { audit && audit('SALE_RENUMBERED', newNo, { from: oldNo, amount: Number(d.netAmount) || 0 }); } catch (e) {}
+        updateOutboxPill(); closeModal('failed-modal');
+        try { renderSalesSummary(); } catch (e) {}
+        alert(`Saved as ${newNo}.\n\nThe customer's slip shows ${oldNo}. Write ${newNo} on our copy, or reprint it now.`);
+        openOrderSlipReceipt(appState.transactions.find(t => t.id === newNo) || rec);
+      } finally { failedRenumbering = false; }
     }
     function failedCopy(i) {
       const f = failedRead()[i]; if (!f) return; const x = failedLabel(f);
@@ -15153,7 +15189,7 @@ const eynsPush = (() => {
 
       const docTitle =
         tx.salesClassification === 'Takeouts (OS Only)'
-          ? (/ payment \d of 2$/.test(String(tx.detail || '')) ? 'ORDER SLIP (OS) ONLY' : 'ORDER SLIP (OS) — SERVICE INVOICE ISSUED WHEN PAID')
+          ? 'ORDER SLIP (OS)'
           : 'OFFICIAL ORDER SLIP & SERVICE INVOICE';
 
       return `
@@ -16243,7 +16279,7 @@ const eynsPush = (() => {
     // =========================================================================
     function refreshAllViews() {
       document.getElementById('cashier-select').value = appState.cashier || 'Maria Clara (AM)';
-      document.getElementById('summary-date-filter').value = getTodayDateStr();
+      { const f = document.getElementById('summary-date-filter'); if (f && !f.value) f.value = getTodayDateStr(); }   // keep the date someone picked to look back; a sync must not jump it to today
       renderBizDay();
       updateSheetsBadge();
       renderClientAccountDropdowns();
