@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-200</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-202</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4134,8 +4134,11 @@ const eynsPush = (() => {
         o.value = user.name; o.textContent = `${user.name} (${user.role})`; o.className = 'text-slate-900';
         sel.appendChild(o);
         sel.disabled = true;
+        const prevCashier = appState.cashier;
         appState.cashier = user.name;
         saveAppState();
+        // a different cashier is starting: check that every OS number of the last shift reached the sheet (never blocks the sign-in)
+        if (prevCashier && prevCashier !== user.name && isClaimedTill()) setTimeout(async () => { const r = await osShiftCheck('sign-in'); if (!r.ok) showToast(osCheckText(r), 'warning'); }, 1500);
       }
     }
 
@@ -4463,7 +4466,9 @@ const eynsPush = (() => {
       const epochChanged = !!(c.epoch && control.epoch && String(c.epoch) !== String(control.epoch));
       const localBiz = epochChanged ? '' : (control.bizDate || '');
       const seqBefore = Number(control.bizSeq) || 0;
+      const ownBefore = JSON.stringify([control.osOwner && control.osOwner.device, control.osOwner && control.osOwner.from]);
       control = Object.assign({}, control, c);
+      try { if (ownBefore !== JSON.stringify([control.osOwner && control.osOwner.device, control.osOwner && control.osOwner.from]) && appState && appState.osHeld) { appState.osHeld = false; saveAppState(); } } catch (e) {}   // the till or its start changed: a number set aside earlier is not valid
       // A close done here that has not reached the sheet yet must not be undone by an older answer from the sheet.
       // But when the owner sets the date by hand (the sheet's change counter went up), every tablet takes it, even if it moves the date back.
       const ownerReset = !epochChanged && (Number(c.bizSeq) || 0) > seqBefore && c.bizDate;
@@ -4496,7 +4501,7 @@ const eynsPush = (() => {
     }
     async function sendHeartbeat() {
       try {
-        const out = await directPost('Device_Heartbeat', { device_id: deviceId, name: deviceLabel() || deviceId, unsent: readOutbox().length, failed: failedCount(), lastSavedAt: lastSavedMs() ? new Date(lastSavedMs()).toISOString() : '', page: 'pos' });
+        const out = await directPost('Device_Heartbeat', { device_id: deviceId, name: deviceLabel() || deviceId, unsent: readOutbox().length, unsentOs: osWaitingIds().length, failed: failedCount(), lastOs: osLastUsedHere() ? osFmt(osLastUsedHere()) : '', lastSavedAt: lastSavedMs() ? new Date(lastSavedMs()).toISOString() : '', page: 'pos' });
         if (out && out.ok && out.control) applyControl(out.control);
       } catch (e) {}
     }
@@ -4508,8 +4513,16 @@ const eynsPush = (() => {
       if (control.posDeviceId && control.posDeviceId !== deviceId && !window.confirm(`The till is now "${control.posDeviceName || control.posDeviceId}". Make THIS device the till instead? Only one device can take sales. Entries still waiting on the old device will still be saved when it reconnects.`)) return;
       try { localStorage.setItem(DEVNAME_KEY, name); } catch (e) {}
       try {
-        const out = await directPost('Device_Claim_POS', { device_id: deviceId, name });
-        if (out && out.ok) { applyControl(out.control); showToast(`${name} is now the till. Only this device can take sales.`); }
+        let out = await directPost('Device_Claim_POS', { device_id: deviceId, name });
+        if (out && !out.ok && out.code === 'TILL_NOT_CLEAR') {
+          const go = window.confirm(`${out.error}\n\nBest: open the POS on the old till, let it send everything, then try again.\n\nMake THIS device the till anyway? To be safe, the next ${out.skip} OS numbers are kept for the old till's unsent sales, and this device starts after them.`);
+          if (!go) return;
+          out = await directPost('Device_Claim_POS', { device_id: deviceId, name, force: true });
+        }
+        if (out && out.ok) {
+          applyControl(out.control); appState.osPool = []; appState.osHeld = false; saveAppState();
+          const h = out.handover; showToast(`${name} is now the till.${h ? ` Its OS numbers start at ${h.from}${h.skipped ? ` (${h.skipped} numbers kept for the old till)` : ''}.` : ''}`);
+        }
         else showToast((out && out.error) || 'Could not change the till.', 'error');
       } catch (e) { showToast('No connection. The till can only be changed while online.', 'error'); }
     }
@@ -4971,6 +4984,20 @@ const eynsPush = (() => {
       // the number set aside for the next sale is not printed yet: drop it too if it is from the old series
       if (Number(appState.nextOsNumber) < from) { appState.osHeld = false; appState.nextOsNumber = from; }
     }
+    // ---- The till owns the OS series (script v69+): it numbers by itself from the sheet's start for it, and the sheet checks the order. ----
+    function ownsOsSeries() { const o = control.osOwner; return !!(o && o.device && o.device === deviceId && isClaimedTill() && Number(o.from) > 0); }
+    function osPaperSet() { const paper = new Set(); try { backList().forEach(x => (String(x.id || '') + ' ' + String(x.docNo || '')).replace(/OS-?\s*(\d+)/gi, (m, d) => { paper.add(parseInt(d, 10)); return m; })); } catch (e) {} return paper; }
+    function osLastUsedHere() { const taken = osTakenSet(), paper = osPaperSet(); let hi = 0; taken.forEach(n => { if (!paper.has(n) && n > hi) hi = n; }); return hi; }
+    function osOwnFloor() { const o = control.osOwner || {}; return Math.max(Number(o.from) || 0, (Number(o.last) || 0) + 1, osLastUsedHere() + 1); }
+    function osOwnNext() {
+      const o = control.osOwner || {}, taken = osTakenSet();
+      // never below: the start the sheet gave this till, the last number the sheet has seen, or the last one used here
+      let n = Math.max(Number(o.from) || 0, (Number(o.last) || 0) + 1, osLastUsedHere() + 1, Number((appState.osSeries || {}).from) || 0);
+      if (Number(appState.nextOsNumber) > n) n = Number(appState.nextOsNumber);   // this till's own counter never goes back
+      while (taken.has(n)) n++;
+      return n;
+    }
+    function osWaitingIds() { return readOutbox().filter(x => x && x.data && /OS-/i.test(String(x.data.id || x.data.txn_id || '')) && /POS_Transactions|Parked_Tabs/.test(String(x.sheet || ''))).map(x => String(x.data.id || x.data.txn_id)); }
     function osPoolTake() {
       const p = Array.isArray(appState.osPool) ? appState.osPool : []; if (!p.length) return 0;
       const taken = osTakenSet();
@@ -4979,7 +5006,7 @@ const eynsPush = (() => {
     }
     // Keep the stock topped up while the internet is good. Only when nothing is waiting to send, so the sheet already knows every number used here.
     async function osPoolTopUp() {
-      if (window.__posBlocked) return;
+      if (window.__posBlocked || ownsOsSeries()) return;
       if (osPoolBusy || numberBusy || !isClaimedTill() || navigator.onLine === false || workOffline() || netShaky() || readOutbox().length) return;
       if ((appState.osPool || []).length >= 10) return;
       osPoolBusy = true; let done; osPoolWait = new Promise(r => { done = r; });
@@ -5014,7 +5041,7 @@ const eynsPush = (() => {
         const r = await fetch(DEFAULT_WEBHOOK_URL, {
           method: 'POST', signal: ctl.signal,
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ sheet: 'Number_Issue', data: { prefix, count: req.count, rid: req.rid }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') })
+          body: JSON.stringify({ sheet: 'Number_Issue', data: { prefix, count: req.count, rid: req.rid, device: deviceId }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') })
         });
         const out = await r.json();
         try { localStorage.removeItem(RK); } catch (e) {}
@@ -5035,9 +5062,15 @@ const eynsPush = (() => {
       numberBusy = true;
       try {
         const wanted = [];
+        // A number set aside before the till changed (or before the sheet moved the start) is not valid any more: drop it.
+        if (need.os && appState.osHeld && (control.osOwner && control.osOwner.device) && (!ownsOsSeries() || Number(appState.nextOsNumber) < osOwnFloor() || osTakenSet().has(Number(appState.nextOsNumber)))) appState.osHeld = false;
         if (need.os && !appState.osHeld) wanted.push('OS');
         // Service Invoice numbers are NOT issued by the app: the cashier types the number from the BIR booklet (askSiNumber).
         for (const prefix of wanted) {
+          // 0) This device is the till and owns the OS series: it counts by itself, online or offline. Nothing to ask the sheet.
+          if (prefix === 'OS' && ownsOsSeries()) { appState.nextOsNumber = osOwnNext(); appState.osHeld = true; saveAppState(); continue; }
+          // Another device is the till and owns the series: this one must never give out an OS number (it could clash with the till's).
+          if (prefix === 'OS' && control.osOwner && control.osOwner.device && control.osOwner.device !== deviceId) { if (!quiet) showToast(`Only the till (${control.osOwner.name || control.posDeviceName || 'the POS device'}) gives out OS numbers. Take the sale on the till.`, 'warning'); return false; }
           // 1) The stock of numbers this till reserved from the sheet earlier. They are already taken in the sheet's name,
           //    so they can never clash, online or offline. This is the normal path, and it needs no internet.
           if (prefix === 'OS' && osPoolWait && !(appState.osPool || []).length) { try { await Promise.race([osPoolWait, new Promise(r => setTimeout(r, 4000))]); } catch (e) {} }   // a top-up already on its way: use it, so numbers stay in order
@@ -12880,6 +12913,27 @@ const eynsPush = (() => {
       return total;
     }
     // ---- End of shift: each cashier counts the drawer. The next cashier starts from this count. ----
+    // ---- Shift change: send everything waiting, ask the sheet for its latest OS, and compare with this till. Never blocks. ----
+    async function osShiftCheck(reason) {
+      try { for (let i = 0; i < 6 && readOutbox().length; i++) { await flushOutbox(true); await new Promise(r => setTimeout(r, 150)); } } catch (e) {}
+      let online = false; try { const out = await directPost('Device_Heartbeat', { device_id: deviceId, name: deviceLabel() || deviceId, unsent: readOutbox().length, unsentOs: osWaitingIds().length, failed: failedCount(), lastOs: osLastUsedHere() ? osFmt(osLastUsedHere()) : '', page: 'pos' }); if (out && out.ok) { online = true; if (out.control) applyControl(out.control); } } catch (e) {}
+      const here = osLastUsedHere(), sheet = Number((control.osOwner || {}).last) || 0;
+      const waiting = osWaitingIds(), missing = ((control.osOwner || {}).missing || []).filter(m => !waiting.some(w => w.includes(m)));
+      const r = { at: new Date().toISOString(), reason, online, here: here ? osFmt(here) : '', sheet: sheet ? osFmt(sheet) : '', waiting: waiting.length, waitingIds: waiting.slice(0, 6), failed: failedCount(), missing: missing.slice(0, 8) };
+      r.ok = online && !r.waiting && !r.failed && !r.missing.length && (!here || sheet >= here);
+      appState.osLastCheck = r; saveAppState(); return r;
+    }
+    function osCheckText(r) {
+      if (!r) return '';
+      if (r.ok) return r.here ? `OS check: all OS numbers up to ${r.here} are on the sheet.` : 'OS check: no OS numbers used yet.';
+      const parts = [];
+      if (r.waiting) parts.push(`${r.waiting} sale${r.waiting === 1 ? '' : 's'} not on the sheet yet (${r.waitingIds.join(', ')}${r.waiting > r.waitingIds.length ? ', …' : ''}). They send when the Wi-Fi is back.`);
+      if (r.failed) parts.push(`${r.failed} item${r.failed === 1 ? '' : 's'} refused by the sheet: open "Not saved" and fix ${r.failed === 1 ? 'it' : 'them'}.`);
+      if (r.missing && r.missing.length) parts.push(`The sheet is missing ${r.missing.join(', ')}: not on this till either. Check the paper slip${r.missing.length === 1 ? '' : 's'} and tell the owner.`);
+      if (!r.online) parts.push('Could not reach the sheet to compare (no internet).');
+      else if (!r.waiting && r.here && r.sheet && Number(r.here.replace(/\D/g, '')) > Number(r.sheet.replace(/\D/g, ''))) parts.push(`Last OS here ${r.here}, on the sheet ${r.sheet}.`);
+      return 'OS check: ' + parts.join(' ');
+    }
     function shiftList(date) { return (appState.shiftCounts || []).filter(c => c.date === date).sort((a, b) => String(a.at).localeCompare(String(b.at))); }
     function shiftExpected(date) {
       const l = shiftList(date), prev = l[l.length - 1] || null, mv = cashMovementFor(date);
@@ -12901,6 +12955,9 @@ const eynsPush = (() => {
           <td class="py-1.5 text-right font-mono" id="denom-sub-${String(d).replace('.', '_')}">₱0.00</td></tr>`;
       }).join('');
       denomRecalc(); openModal('denom-modal');
+      const box = document.getElementById('denom-oscheck') || (() => { const d = document.createElement('p'); d.id = 'denom-oscheck'; const intro = document.getElementById('denom-intro'); intro.parentNode.insertBefore(d, intro.nextSibling); return d; })();
+      box.textContent = 'OS check: sending and comparing with the sheet…'; box.className = 'mt-2 text-xs font-semibold rounded-lg px-3 py-2 bg-stone-100 text-slate-700';
+      osShiftCheck('shift count').then(r => { box.textContent = osCheckText(r); box.className = 'mt-2 text-xs font-semibold rounded-lg px-3 py-2 ' + (r.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'); });
     }
     function shiftSlipHtml(c) {
       const lines = DENOMS.filter(d => c.denoms && c.denoms[d]).map(d => `<div class="flex justify-between"><span>${d === 0.25 ? '25¢' : '₱' + d} × ${c.denoms[d]}</span><span>${formatPHP(d * c.denoms[d])}</span></div>`).join('');
@@ -12914,6 +12971,7 @@ const eynsPush = (() => {
         <div class="flex justify-between"><span>Should be:</span><span>${formatPHP(c.expected)}</span></div>
         <div class="flex justify-between text-sm font-extrabold"><span>${st}</span><span></span></div>
         ${c.note ? `<div>Note: ${escHtml(c.note)}</div>` : ''}
+        ${c.osCheck ? `<div class="border-t border-dashed border-slate-400 pt-1">${escHtml(c.osCheck)}</div>` : ''}
         <div class="pt-6 flex justify-between"><span>Cashier: ____________</span><span>Received: ____________</span></div></div>`;
     }
     // A cashier who is short at the end of a shift is charged for it: it goes to Staff Deductions as a staff charge ("For Payroll Deduction"),
@@ -12939,6 +12997,7 @@ const eynsPush = (() => {
       const x = shiftExpected(_denomDate), now = new Date();
       const c = { id: localId('SH'), date: _denomDate, time: getCurrentTimeStr(), at: now.toISOString(), cashier: appState.cashier || '', actual: total, expected: x.expected, base: x.base, moveAt: Math.round(cashMovementFor(_denomDate) * 100) / 100, denoms: den, note: (document.getElementById('denom-note').value || '').trim().slice(0, 120) };
       const last = document.getElementById('denom-lastshift').checked;
+      if (appState.osLastCheck && Date.now() - new Date(appState.osLastCheck.at).getTime() < 30 * 60000) c.osCheck = osCheckText(appState.osLastCheck);
       (appState.shiftCounts = appState.shiftCounts || []).push(c);
       if (last) { const e = appState.dayCash[_denomDate] = appState.dayCash[_denomDate] || {}; e.actual = total; e.denoms = den; pushToGoogleSheets('Day_Cash', { date: _denomDate, actual: total, denoms: den }); }
       saveAppState();
