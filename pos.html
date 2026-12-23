@@ -2021,7 +2021,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-188</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-189</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2608,7 +2608,7 @@
           <span class="inline-flex rounded-lg overflow-hidden border border-stone-300 font-bold">
             <button type="button" id="evb-m-list" onclick="evbMode('list')" class="px-3 py-2">List</button><button type="button" id="evb-m-cal" onclick="evbMode('cal')" class="px-3 py-2 border-l border-stone-300">Calendar</button>
           </span>
-          <select id="evb-filter" onchange="renderEventsBoard()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white font-bold"><option value="up">Coming up</option><option value="today">Today</option><option value="past">Past</option><option value="cancelled">Cancelled</option><option value="all">Everything</option></select>
+          <select id="evb-filter" onchange="renderEventsBoard()" class="px-2 py-2 rounded-lg border border-stone-300 bg-white font-bold"><option value="up">Coming up</option><option value="today">Today</option><option value="tobill">Finished, still to bill</option><option value="past">Past</option><option value="cancelled">Cancelled</option><option value="all">Everything</option></select>
           <input type="search" id="evb-q" oninput="renderEventsBoard()" placeholder="Search client, occasion, venue, quote no." class="flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-stone-300" />
         </div>
         <div id="evb-summary" class="flex items-center justify-between rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 font-semibold text-slate-700"></div>
@@ -13694,7 +13694,7 @@ const eynsPush = (() => {
         return;
       }
       let rows = all.filter(e => match(e) && (f === 'cancelled' ? e.status === 'Cancelled' : f === 'all' ? true : EVB_ACTIVE.includes(e.status)
-        && (f === 'up' ? e.dateTo >= t && !e.closed : f === 'today' ? e.dateFrom <= t && e.dateTo >= t : e.dateTo < t || e.closed)));
+        && (f === 'up' ? e.dateTo >= t && !e.closed : f === 'today' ? e.dateFrom <= t && e.dateTo >= t : f === 'tobill' ? e.dateTo < t && !e.closed && !e.billed && e.status !== 'Fully Paid' : e.dateTo < t || e.closed)));
       rows.sort((a, b) => f === 'past' || f === 'all' ? (b.dateFrom + b.startMin).localeCompare(a.dateFrom + a.startMin) : (a.dateFrom + String(a.startMin).padStart(5, '0')).localeCompare(b.dateFrom + String(b.startMin).padStart(5, '0')));
       const live = rows.filter(e => EVB_ACTIVE.includes(e.status));
       const tot = live.reduce((x, e) => x + e.total, 0), hold = live.reduce((x, e) => x + evbHeld(e), 0);
@@ -13712,6 +13712,7 @@ const eynsPush = (() => {
     const evbb = { id: '', mode: 'fully_paid', method: 'Cash', date: '', or: '', dep: new Set(), adj: null };
     const evbFind = id => (appState.eventBookings || []).find(x => x.id === id);
     function evbAccount(e) {
+      if (evbb && evbb.acct && evbb.id === e.id) return evbb.acct;   // picked or created on the bill just now
       const list = appState.clientAccounts || [];
       const byId = e.accountId ? list.find(c => String(c.id) === String(e.accountId)) : null;
       if (byId) return { id: String(byId.id), name: byId.name };
@@ -13743,7 +13744,7 @@ const eynsPush = (() => {
         if (document.getElementById('evb-bill-modal').classList.contains('hidden')) return;   // closed while loading
       }
       const e = evbFind(id); if (!e) { closeModal('evb-bill-modal'); showToast('This event is no longer on the board. It may have been changed or billed.', 'warning'); return; }
-      evbb.adj = null; evbb.pendOk = false; evbb.id = id; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
+      evbb.adj = null; evbb.pendOk = false; evbb.id = id; evbb.acct = null; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
       evbb.xs = new Set(evbExtras(e).filter(x => x.pre).map(x => x.t.id)); evbb.xsMore = false;
       renderEvbBill(); openModal('evb-bill-modal');
@@ -13792,6 +13793,56 @@ const eynsPush = (() => {
           <span class="col-span-3 sm:col-span-1 font-mono text-right text-[11px]">${formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0)))}</span>
           <button type="button" onclick="evbAdjDel(${i})" class="col-span-1 text-rose-700 font-bold" aria-label="Remove line">✕</button></div>`).join('');
     }
+    // ---- Bill-to for an event charged to A/R: suggest a close match, or create the account from the quotation in one tap ----
+    const evbSquash = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    function evbGuessAccounts(e) {
+      const names = [e.bill && e.bill.accountName, e.org, e.client].map(evbSquash).filter(x => x.length >= 3);
+      const phone = String(e.contact || '').replace(/\D/g, '').slice(-10);
+      return (appState.clientAccounts || []).filter(c => c.active !== false).filter(c => {
+        const n = evbSquash(c.name), p = String(c.phone || '').replace(/\D/g, '').slice(-10);
+        return names.some(x => x === n || (x.length >= 5 && (n.includes(x) || x.includes(n)) && n.length >= 5)) || (phone.length >= 7 && p === phone);
+      }).slice(0, 3);
+    }
+    function evbNewName(e) { return String(e.org || e.client || '').trim().replace(/\s+/g, ' '); }
+    function evbNoAcctHtml(e) {
+      const g = evbGuessAccounts(e), nm = evbNewName(e);
+      return `<span class="block text-rose-700 font-semibold">No client account linked yet.</span>
+        ${g.length ? `<span class="block text-[11px] text-slate-600 mt-1">This looks like:</span><span class="flex flex-wrap gap-1 mt-0.5">${g.map(c => `<button type="button" onclick="evbUseAcct('${escHtml(String(c.id)).replace(/'/g, '')}')" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-700 text-emerald-900 font-bold" data-testid="evbb-use">Use "${escHtml(c.name)}"</button>`).join('')}</span>` : ''}
+        ${nm ? `<button type="button" onclick="evbNewAcct()" class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold" data-testid="evbb-new">Create the client account "${escHtml(nm)}" and bill</button><span class="block text-[10px] text-slate-500 mt-0.5">Uses the name${e.contact ? ' and number' : ''} on the quotation.${currentRole === 'owner' || currentRole === 'manager' ? '' : ' Needs the approval password.'}</span>` : ''}`;
+    }
+    function evbUseAcct(id) {
+      const c = (appState.clientAccounts || []).find(x => String(x.id) === String(id)); if (!c) return;
+      evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); showToast(`Billing to ${c.name}.`);
+    }
+    let evbNewBusy = false;
+    async function evbNewAcct() {
+      const e = evbFind(evbb.id); if (!e || evbNewBusy) return;
+      const name = evbNewName(e); if (!name) return;
+      const data = { name, type: e.org ? 'Corporate / Business' : 'Individual', contactPerson: e.org ? (e.client || '') : '', phone: String(e.contact || '').slice(0, 40), terms: '15 Days' };
+      evbNewBusy = true;
+      try {
+        let out = await directPost('Client_Save', data);
+        if (out && (out.code === 'NEEDS_APPROVAL' || out.code === 'APPROVAL_FAILED')) {
+          const ap = await askCredentials({ title: 'Owner approval needed', note: `Add the client account "${name}": type the approval password. Don't have it? Ask the owner.`, needName: false, pinLabel: 'Approval password' });
+          if (!ap) { showToast('Cancelled. No account was added.', 'warning'); return; }
+          out = await directPost('Client_Save', Object.assign({}, data, { approval: { code: String(ap.pin || '').trim() } }));
+        }
+        if (out && out.ok && out.client) {
+          const c = out.client; appState.clientAccounts = (appState.clientAccounts || []).filter(x => String(x.id) !== String(c.id)).concat([Object.assign({ active: true }, c)]); saveAppState();
+          evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); try { renderClientAccountsDirectory(); } catch (x) {}
+          showToast(`Client account "${c.name}" added (${c.id}). Check the bill, then post it.`); return;
+        }
+        // the sheet already has this client (same name written another way): use that account
+        if (out && /already exists \(([^)]+)\)/.test(String(out.error || ''))) {
+          const id = String(out.error).match(/already exists \(([^)]+)\)/)[1];
+          if (!(appState.clientAccounts || []).some(x => String(x.id) === id)) { try { await syncFromGoogleSheets(false); } catch (x) {} }
+          const c = (appState.clientAccounts || []).find(x => String(x.id) === id);
+          if (c) { evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); showToast(`"${c.name}" is already a client account. Billing to it.`); return; }
+        }
+        showToast((out && out.error) || 'Could not add the account. Check the connection and try again.', 'error');
+      } catch (x) { showToast('No connection. Adding a client needs the internet; try again in a moment.', 'error'); }
+      finally { evbNewBusy = false; }
+    }
     function renderEvbBill() {
       const e = evbFind(evbb.id), box = document.getElementById('evbb-body'); if (!e || !box) return;
       const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
@@ -13824,7 +13875,7 @@ const eynsPush = (() => {
           <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" onchange="evbb.date=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" /></label>
           ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
           <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
-          : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2"><span class="block font-bold text-slate-700">Bill to</span>${acct ? escHtml(acct.name) : '<span class="text-rose-700 font-semibold">No client account. Link this client in the Events Builder first.</span>'}</div>`}
+          : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? escHtml(acct.name) : evbNoAcctHtml(e)}</div>`}
         </div>
         <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'Next you can type the Service Invoice number, or press Skip and issue it later. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
         <button type="button" onclick="evbPost()" class="w-full px-4 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm active:scale-95 transition">${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</button>`;
