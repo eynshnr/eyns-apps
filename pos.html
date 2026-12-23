@@ -813,113 +813,15 @@
       <div id="reservation-board" class="hidden"></div>
 
       <!-- COLLECTIONS SECTION: Downpayments & Reservations -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2">
-        <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-sky-200 shadow-xs">
-          <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-stone-100">
-            <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
-              <i class="fa-solid fa-hand-holding-dollar"></i>
-            </div>
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Record Collection (Downpayment / Reservation)</h3>
-              <p class="text-xs text-slate-500">Held in Cash Box until full payment & Service Invoice is issued</p>
-            </div>
-          </div>
-          <form id="collection-form" onsubmit="submitCollectionEntry(event)" class="space-y-3 text-xs">
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">How is this reservation secured? *</label>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="col-basis-group">
-                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
-                  <input type="radio" name="col-basis" value="50% Downpayment" checked onchange="onCollectionBasisChange()" class="mt-0.5" />
-                  <span><strong class="block">50% downpayment</strong><span class="text-[10px] text-slate-500">Half of the contract total, collected now</span></span>
-                </label>
-                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
-                  <input type="radio" name="col-basis" value="Reservation Fee" onchange="onCollectionBasisChange()" class="mt-0.5" />
-                  <span><strong class="block">Reservation fee</strong><span class="text-[10px] text-slate-500">A specific amount you set</span></span>
-                </label>
-                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
-                  <input type="radio" name="col-basis" value="Bill Later" onchange="onCollectionBasisChange()" class="mt-0.5" />
-                  <span><strong class="block">Billed client</strong><span class="text-[10px] text-slate-500">No money now. Reserved, billed after the event</span></span>
-                </label>
-              </div>
-              <p id="col-basis-hint" class="text-[10px] text-slate-500 mt-1"></p>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Client / Guest Name *</label>
-                <input type="text" id="col-client-name" required placeholder="e.g., Santos Wedding / Room 201" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Reservation / Event Type *</label>
-                <select id="col-type" onchange="onCollectionTypeChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
-                  <option value="Hotel Room Reservation">Hotel Room Reservation</option>
-                  <option value="Event / Catering Downpayment">Event / Catering Downpayment</option>
-                  <option value="Function Hall Booking">Function Hall Booking</option>
-                </select>
-              </div>
-            </div>
-            <div id="col-hotel-fields" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3 bg-sky-50/60 border border-sky-200 rounded-xl p-3">
-              <div class="col-span-2">
-                <label class="block font-bold text-slate-700 mb-1">Room to reserve *</label>
-                <select id="col-room" onchange="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Nights *</label>
-                <input type="number" id="col-nights" min="1" max="60" value="1" oninput="onCollectionDatesChanged('nights')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Pax</label>
-                <input type="number" id="col-pax" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div class="col-span-2 sm:col-span-4">
-                <label class="block font-bold text-slate-700 mb-1">Guest contact #</label>
-                <input type="text" id="col-contact" placeholder="0917-XXX-XXXX" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <p id="col-room-note" class="col-span-2 sm:col-span-4 text-[11px] text-sky-900"></p>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label id="col-amount-label" class="block font-bold text-slate-700 mb-1">Downpayment Collected (₱) *</label>
-                <input type="number" step="0.01" min="1" id="col-amount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:outline-none" />
-              </div>
-              <div>
-                <label id="col-total-label" class="block font-bold text-slate-700 mb-1">Total Contract / Bill (₱)</label>
-                <input type="number" step="0.01" min="0" id="col-contract-total" oninput="recomputeHalfDownpayment()" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Payment Method *</label>
-                <select id="col-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
-                  <option value="Cash">Cash</option>
-                  <option value="GCash">Bank Payment</option>
-                </select>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label id="col-date-label" class="block font-bold text-slate-700 mb-1">Event / Check-In Date</label>
-                <input type="date" id="col-target-date" oninput="onCollectionDatesChanged('in')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div id="col-checkout-box" class="hidden">
-                <label class="block font-bold text-slate-700 mb-1">Check-out date *</label>
-                <input type="date" id="col-checkout" oninput="onCollectionDatesChanged('out')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Notes / Ref #</label>
-                <input type="text" id="col-notes" placeholder="e.g., 50% DP for 80 pax catering" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" />
-              </div>
-            </div>
-            <button type="submit" id="col-submit-btn" class="w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs shadow-sm transition">
-              + Record Downpayment Collection
-            </button>
-          </form>
-        </div>
-
-        <div class="lg:col-span-7 bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
+      <div class="pt-2">
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
           <div class="p-4 bg-stone-50 border-b border-stone-200 flex items-center justify-between">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Active Collections Ledger (Unbilled Deposits)</h3>
-              <p class="text-[11px] text-slate-500">Click "Issue SI & Recognize Sale" once full balance is paid</p>
+              <p class="text-[11px] text-slate-500">Money held for reservations and events. Press "Issue SI & Recognize Sale" once the full balance is paid.</p>
             </div>
-            <span id="collections-count-badge" class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900">0 Held</span>
+            <span class="flex items-center gap-2"><span id="collections-count-badge" class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900">0 Held</span>
+              <button type="button" onclick="openCollectionForm()" data-testid="col-open" class="px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i>Record a downpayment or reservation</button></span>
           </div>
           <div class="overflow-x-auto max-h-72">
             <table class="w-full text-left border-collapse text-xs">
@@ -2001,7 +1903,7 @@
             <input id="paper-len" type="number" inputmode="numeric" min="60" max="600" step="10" value="" placeholder="Auto" onchange="setPaperLen(this.value)" class="w-14 px-1.5 py-2 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-center"> mm</span>
         </label>
         <button id="print-pdf-btn" onclick="saveReportPdf()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-emerald-900 text-emerald-900 text-xs font-bold shadow-sm flex items-center gap-2" title="Makes an A4 PDF file. Open it and print it on the A4 printer. Use this if Print sends the report to the POS printer.">
-          <i class="fa-solid fa-file-pdf"></i> Save as A4 PDF
+          <i class="fa-solid fa-file-pdf"></i> Print on the A4 printer
         </button>
         <button onclick="shareReceiptAsJpeg()" class="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow-sm flex items-center gap-2" title="Save as a picture, or share it straight to Messenger">
           <i class="fa-solid fa-image"></i> Share as JPEG
@@ -2021,7 +1923,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-190</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-191</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2618,6 +2520,125 @@
   </div>
 
   <!-- Events board: take a reservation fee or downpayment without leaving the board -->
+  <!-- Record a downpayment / reservation (opened from Reservations & Deposits, New reservation, online requests) -->
+  <div id="col-form-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+        <div class="bg-white p-5 rounded-2xl shadow-2xl max-w-xl w-full border border-sky-200">
+          <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-stone-100">
+            <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
+              <i class="fa-solid fa-hand-holding-dollar"></i>
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Record Collection (Downpayment / Reservation)</h3>
+              <p class="text-xs text-slate-500">Held in Cash Box until full payment & Service Invoice is issued</p>
+            </div>
+            <button type="button" data-close onclick="closeModal('col-form-modal')" class="ml-auto shrink-0 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 text-xs font-bold">Close</button>
+          </div>
+          <form id="collection-form" onsubmit="submitCollectionEntry(event)" class="space-y-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">How is this reservation secured? *</label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="col-basis-group">
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="50% Downpayment" checked onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">50% downpayment</strong><span class="text-[10px] text-slate-500">Half of the contract total, collected now</span></span>
+                </label>
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="Reservation Fee" onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">Reservation fee</strong><span class="text-[10px] text-slate-500">A specific amount you set</span></span>
+                </label>
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="Bill Later" onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">Billed client</strong><span class="text-[10px] text-slate-500">No money now. Reserved, billed after the event</span></span>
+                </label>
+              </div>
+              <p id="col-basis-hint" class="text-[10px] text-slate-500 mt-1"></p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Client / Guest Name *</label>
+                <input type="text" id="col-client-name" required placeholder="e.g., Santos Wedding / Room 201" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Reservation / Event Type *</label>
+                <select id="col-type" onchange="onCollectionTypeChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
+                  <option value="Hotel Room Reservation">Hotel Room Reservation</option>
+                  <option value="Event / Catering Downpayment">Event / Catering Downpayment</option>
+                  <option value="Function Hall Booking">Function Hall Booking</option>
+                </select>
+              </div>
+            </div>
+            <div id="col-hotel-fields" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3 bg-sky-50/60 border border-sky-200 rounded-xl p-3">
+              <div class="col-span-2">
+                <label class="block font-bold text-slate-700 mb-1">Room to reserve *</label>
+                <select id="col-room" onchange="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Nights *</label>
+                <input type="number" id="col-nights" min="1" max="60" value="1" oninput="onCollectionDatesChanged('nights')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Pax</label>
+                <input type="number" id="col-pax" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div class="col-span-2 sm:col-span-4">
+                <label class="block font-bold text-slate-700 mb-1">Guest contact #</label>
+                <input type="text" id="col-contact" placeholder="0917-XXX-XXXX" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <p id="col-room-note" class="col-span-2 sm:col-span-4 text-[11px] text-sky-900"></p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label id="col-amount-label" class="block font-bold text-slate-700 mb-1">Downpayment Collected (₱) *</label>
+                <input type="number" step="0.01" min="1" id="col-amount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:outline-none" />
+              </div>
+              <div>
+                <label id="col-total-label" class="block font-bold text-slate-700 mb-1">Total Contract / Bill (₱)</label>
+                <input type="number" step="0.01" min="0" id="col-contract-total" oninput="recomputeHalfDownpayment()" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Payment Method *</label>
+                <select id="col-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
+                  <option value="Cash">Cash</option>
+                  <option value="GCash">Bank Payment</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label id="col-date-label" class="block font-bold text-slate-700 mb-1">Event / Check-In Date</label>
+                <input type="date" id="col-target-date" oninput="onCollectionDatesChanged('in')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div id="col-checkout-box" class="hidden">
+                <label class="block font-bold text-slate-700 mb-1">Check-out date *</label>
+                <input type="date" id="col-checkout" oninput="onCollectionDatesChanged('out')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Notes / Ref #</label>
+                <input type="text" id="col-notes" placeholder="e.g., 50% DP for 80 pax catering" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" />
+              </div>
+            </div>
+            <button type="submit" id="col-submit-btn" class="w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs shadow-sm transition">
+              + Record Downpayment Collection
+            </button>
+          </form>
+        </div>
+  </div>
+  <!-- How to print an A4 report on a PC whose Chrome prints straight to the slip printer -->
+  <div id="a4-help-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[90] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-stone-200 text-sm">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 rounded-t-2xl">
+        <div><h3 class="font-extrabold">A4 PDF saved</h3><p id="a4h-name" class="text-[11px] text-emerald-300 break-all"></p></div>
+        <button type="button" data-close onclick="closeModal('a4-help-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Done</button>
+      </div>
+      <div class="p-5 space-y-2.5 text-slate-700">
+        <p>Chrome on this PC prints straight to the slip printer, so print the PDF from <b>Microsoft Edge</b>:</p>
+        <p><b>1.</b> Open the <b>Downloads</b> folder (or press Ctrl+J in Chrome, then <b>Show in folder</b>).</p>
+        <p><b>2.</b> Right-click the PDF, <b>Open with</b>, <b>Microsoft Edge</b>.</p>
+        <p><b>3.</b> Press <b>Ctrl+P</b>, pick the <b>A4 printer</b>, paper <b>A4</b>, then Print.</p>
+        <p class="text-[11px] text-slate-500">Tip: set Edge as the PDF app once (right-click a PDF, Open with, Choose another app, Edge, Always). Then the PDF opens in Edge with a double-click.</p>
+        <label class="flex items-center gap-2 text-xs text-slate-600 pt-1"><input type="checkbox" onchange="a4HelpOff(this.checked)"> Don't show these steps again on this PC</label>
+      </div>
+    </div>
+  </div>
   <div id="evb-fee-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
@@ -5394,14 +5415,13 @@ const eynsPush = (() => {
     }
     function printHouseReport() {
       const f = document.getElementById('house-from').value, to = document.getElementById('house-to').value; if (!(f && to && f <= to)) return;
-      document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${houseReportHtml(f, to)}</div>`;
-      applyPaperStyle(false); window.print();
+      closeModal('house-modal');
+      showPrintPreviewModal(`House report ${f} to ${to}`, `<div style="font-family:Arial,sans-serif;color:#0f172a">${houseReportHtml(f, to)}</div>`, 'max-w-[820px]');
     }
     function printFinancials() {
       const m = document.getElementById('fin-month').value;
-      document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${finHtml(finCompute(m))}</div>`;
-      applyPaperStyle(false);
-      window.print();
+      closeModal('fin-modal');
+      showPrintPreviewModal(`Financials ${m}`, `<div style="font-family:Arial,sans-serif;color:#0f172a">${finHtml(finCompute(m))}</div>`, 'max-w-[820px]');
     }
 
     function openModal(id) {
@@ -5412,7 +5432,10 @@ const eynsPush = (() => {
       const box = el.firstElementChild;
       if (box && box.tagName === 'DIV') { box.style.maxHeight = 'calc(100dvh - 1.5rem)'; box.style.overflowY = 'auto'; }
       // A popup with its own Close button in the header does not need the floating one.
-      if (box && box.querySelector('[data-close]')) return;
+      // Any button inside the popup that closes it counts (the X in the header, a Close button), so there are never two.
+      if (box && (box.querySelector('[data-close]') || [...box.querySelectorAll('button[onclick]')].some(x => x.getAttribute('onclick').replace(/\s/g, '').includes(`closeModal('${id}')`) && x.offsetParent !== null))) {
+        const old = el.querySelector(':scope > .modal-x'); if (old) old.remove(); return;
+      }
       let b = el.querySelector(':scope > .modal-x');
       if (!b) {
         b = document.createElement('button'); b.type = 'button'; b.className = 'modal-x';
@@ -9939,10 +9962,11 @@ const eynsPush = (() => {
       if (name === 'resv') { try { onCollectionTypeChange(); } catch (e) {} }
       if (name === 'cal') { try { renderReservationCalendar(); } catch (e) { console.error(e); } }
     }
+    function openCollectionForm() { try { onCollectionTypeChange(); } catch (e) {} openModal('col-form-modal'); setTimeout(() => { const n = document.getElementById('col-client-name'); if (n && !n.value) n.focus(); }, 60); }
     function newReservationShortcut() {
       setHotelSection('resv');
       const t = document.getElementById('col-type'); if (t && t.value !== 'Hotel Room Reservation') { t.value = 'Hotel Room Reservation'; onCollectionTypeChange(); }
-      const f = document.getElementById('collection-form'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => { const n = document.getElementById('col-client-name'); if (n) n.focus(); }, 350); }
+      openCollectionForm(); { setTimeout(() => { const n = document.getElementById('col-client-name'); if (n) n.focus(); }, 350); }
     }
 
 
@@ -11828,7 +11852,7 @@ const eynsPush = (() => {
         rsvAttachEntry(rec, entry);
       }
       saveAppState();
-      document.getElementById('collection-form').reset();
+      document.getElementById('collection-form').reset(); closeModal('col-form-modal');
       onCollectionTypeChange();
       renderRoomRack(); renderCollectionsTable();
       showToast(`Room ${room.number} reserved for ${clientName}, arriving ${prettyDay(targetDate)}${amount > 0 ? `. ${formatPHP(amount)} held.` : '. No money taken.'}`);
@@ -11906,7 +11930,7 @@ const eynsPush = (() => {
       saveAppState();
       pushToGoogleSheets('Collections_Log', entry);
 
-      document.getElementById('collection-form').reset();
+      document.getElementById('collection-form').reset(); closeModal('col-form-modal');
       onCollectionBasisChange();
       renderRoomRack();
       renderCollectionsTable();
@@ -16374,6 +16398,13 @@ const eynsPush = (() => {
       printAsText();
     }
     /** A4 PDF of the report on screen, so it can be printed from any PDF viewer on any printer. It never touches the print window, so a till that prints silently to the POS printer cannot take it. */
+    // This PC's Chrome sends every Print straight to the slip printer (the --kiosk-printing shortcut), so an A4 report goes out as a PDF and is printed from Edge, which shows the printer choice.
+    function a4HelpShow(name, n) {
+      let skip = false; try { skip = localStorage.getItem('eyns_a4_help') === 'off'; } catch (e) {}
+      if (skip) { showToast(`A4 PDF saved (${n} page${n === 1 ? '' : 's'}): ${name}. Open it with Edge, Ctrl+P, choose the A4 printer.`); return; }
+      document.getElementById('a4h-name').textContent = `${name} (${n} page${n === 1 ? '' : 's'})`; openModal('a4-help-modal');
+    }
+    function a4HelpOff(on) { try { localStorage.setItem('eyns_a4_help', on ? 'off' : 'on'); } catch (e) {} }
     async function saveReportPdf() {
       try {
         const blob = await receiptPictureBlob('image/png', 1, { outW: 1240 });
@@ -16403,7 +16434,7 @@ const eynsPush = (() => {
         const pdf = new Blob(chunks, { type: 'application/pdf' });
         const name = (document.getElementById('receipt-modal-title').textContent || 'report').replace(/[^\w.-]+/g, '_').slice(0, 60) + '.pdf';
         const a = document.createElement('a'); a.href = URL.createObjectURL(pdf); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        showToast('A4 PDF saved (' + pages.length + ' page' + (pages.length === 1 ? '' : 's') + '). Open it and print on the A4 printer.');
+        a4HelpShow(name, pages.length);
       } catch (e) { showToast('Could not make the PDF here. Use Print, then choose "Save as PDF".', 'warning'); }
     }
     function printAsText() { applyPaperStyle(_lastPrintKind === 'receipt'); window.print(); }
