@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-202</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-204</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2197,6 +2197,10 @@
           <h4 class="font-bold text-slate-900 text-[12px]">OS number series</h4>
           <p class="text-slate-600">Continue the numbers of the paper OS booklets, so there is one OS series from the paper days to now. Type the first number the POS should use, with its zeros as on the paper (for example <b>026001</b>). It can only go up, and the sheet refuses any number already used or handed out.</p>
           <p id="ctl-os-now" class="text-slate-700"></p>
+          <div id="ctl-os-yymm" class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-1.5">
+            <p class="text-slate-700"><b>Year-month numbers</b>: OS-<u>YY</u><u>MM</u><u>nnnn</u>, for example <b class="font-mono">OS-26120001</b> for the first sale of December 2026. The 4-digit number restarts at 0001 every month (business day's month), up to 9,999 a month.</p>
+            <button type="button" onclick="osSeriesYymm()" class="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-xs">Switch to year-month numbers</button>
+          </div>
           <div class="flex flex-wrap items-center gap-2">
             <input id="ctl-os-start" type="text" inputmode="numeric" maxlength="9" placeholder="026001" class="w-36 px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold">
             <button type="button" onclick="osSeriesSave()" class="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-xs">Continue from this number</button>
@@ -3808,7 +3812,7 @@ const eynsPush = (() => {
             bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
         }
-        if (payload.osSeries && typeof payload.osSeries === 'object') { appState.osSeries = { digits: Number(payload.osSeries.digits) || 0, from: Number(payload.osSeries.from) || 0 }; osDropOldSeries(); }
+        if (payload.osSeries && typeof payload.osSeries === 'object') { appState.osSeries = { digits: Number(payload.osSeries.digits) || 0, from: Number(payload.osSeries.from) || 0, mode: payload.osSeries.mode || '' }; osDropOldSeries(); }
         if (payload.numberRegisters && Array.isArray(payload.numberRegisters.os) && Array.isArray(payload.numberRegisters.si)) {
           appState.numReg = { os: payload.numberRegisters.os, si: payload.numberRegisters.si, at: new Date().toISOString() };   // OS_Numbers and SI_Numbers tabs: every number, wherever it was used
         }
@@ -4468,7 +4472,7 @@ const eynsPush = (() => {
       const seqBefore = Number(control.bizSeq) || 0;
       const ownBefore = JSON.stringify([control.osOwner && control.osOwner.device, control.osOwner && control.osOwner.from]);
       control = Object.assign({}, control, c);
-      try { if (ownBefore !== JSON.stringify([control.osOwner && control.osOwner.device, control.osOwner && control.osOwner.from]) && appState && appState.osHeld) { appState.osHeld = false; saveAppState(); } } catch (e) {}   // the till or its start changed: a number set aside earlier is not valid
+      try { if (ownBefore !== JSON.stringify([control.osOwner && control.osOwner.device, control.osOwner && control.osOwner.from]) && appState && appState.osHeld) osReleaseHeld('the till or its start changed'); } catch (e) {}   // the till or its start changed: a number set aside earlier is not valid
       // A close done here that has not reached the sheet yet must not be undone by an older answer from the sheet.
       // But when the owner sets the date by hand (the sheet's change counter went up), every tablet takes it, even if it moves the date back.
       const ownerReset = !epochChanged && (Number(c.bizSeq) || 0) > seqBefore && c.bizDate;
@@ -4535,9 +4539,10 @@ const eynsPush = (() => {
     async function osSeriesLoad() {
       const el = document.getElementById('ctl-os-now'); if (!el) return; el.textContent = 'Checking the sheet…';
       try { const out = await directPost('OS_Series_Info', {}); if (!out || !out.ok) { el.textContent = (out && out.error) || 'Could not read the OS series. Check the connection.'; return; }
-        if (out.digits) appState.osSeries = { digits: out.digits, from: out.from };
+        if (out.digits) appState.osSeries = { digits: out.digits, from: out.from, mode: out.mode || '' };
+        const yb = document.getElementById('ctl-os-yymm'); if (yb) yb.classList.toggle('hidden', out.mode === 'yymm');
         el.innerHTML = `Highest OS number anywhere: <b class="font-mono">${escHtml(out.highestLabel || 'none yet')}</b>${out.highestWhere ? ` <span class="text-slate-500">(${escHtml(out.highestWhere)})</span>` : ''}.`
-          + (out.from ? ` The POS series continues the paper numbers since <b class="font-mono">${escHtml(osFmt(out.from))}</b>.` : ' The POS still uses its own series.');
+          + (out.mode === 'yymm' ? ` OS numbers follow the year and month (since <b class="font-mono">OS-${out.from}</b>).` : out.from ? ` The POS series continues the paper numbers since <b class="font-mono">${escHtml(osFmt(out.from))}</b>.` : ' The POS still uses its own series.');
       } catch (e) { el.textContent = 'No connection. Setting the OS series needs the internet.'; }
     }
     async function osSeriesSave() {
@@ -4545,6 +4550,19 @@ const eynsPush = (() => {
       if (!/^\d{1,9}$/.test(typed)) { showToast('Type the first number, digits only, like 026001.', 'warning'); return; }
       const want = 'OS-' + typed.padStart(Math.max(typed.length, String(parseInt(typed, 10)).length), '0');
       showConfirmDialog('Continue the OS numbers?', `From the next sale, the POS uses ${want}, then the numbers after it. This cannot be moved back down. Make sure no paper slip or booklet page at or above ${want} was ever used.`, () => osSeriesApply(typed, want));
+    }
+    async function osSeriesYymm() {
+      let info = null; try { info = await directPost('OS_Series_Info', {}); } catch (e) {}
+      if (!info || !info.ok) { showToast('No connection. Changing the OS numbers needs the internet.', 'error'); return; }
+      const want = 'OS-' + info.yymmStart;
+      showConfirmDialog('Switch to year-month OS numbers?', `From the next sale, OS numbers look like ${want}, ${'OS-' + (info.yymmStart + 1)}, … and restart at 0001 every month. Old numbers stay on their bills. This cannot be switched back.`, async () => {
+        try { const out = await directPost('OS_Series_Set', { mode: 'yymm', confirm: want });
+          if (!out || !out.ok) { showToast((out && out.error) || 'Not changed.', 'error'); return; }
+          appState.osSeries = { digits: out.digits, from: out.from, mode: out.mode }; appState.osPool = []; appState.osHeld = false; saveAppState();
+          try { await sendHeartbeat(); } catch (e) {}
+          showToast(`Done. The next OS number is ${want}.`); osSeriesLoad();
+        } catch (e) { showToast('No connection. Nothing was changed.', 'error'); }
+      });
     }
     async function osSeriesApply(typed, want) {
       try {
@@ -4976,20 +4994,40 @@ const eynsPush = (() => {
     }
     function osPoolAdd(from, n) { const p = Array.isArray(appState.osPool) ? appState.osPool : [], held = appState.osHeld ? Number(appState.nextOsNumber) : null, taken = osTakenSet(); for (let k = 0; k < n; k++) if (!p.includes(from + k) && from + k !== held && !taken.has(from + k)) p.push(from + k); appState.osPool = p.sort((a, b) => a - b); saveAppState(); }
     // OS numbers look like the paper booklets once the owner continues that series (Control, OS number series): OS-026001. Older POS numbers keep their look.
-    function osFmt(n) { n = Number(n); const s = appState.osSeries || {}; return 'OS-' + (s.digits && s.from && n >= s.from ? String(n).padStart(s.digits, '0') : String(n)); }
+    function osFmt(n) { n = Number(n); const s = Object.assign({}, appState.osSeries || {}, control.osSeries || {}); return 'OS-' + (s.digits && s.from && n >= s.from ? String(n).padStart(s.digits, '0') : String(n)); }
     // After the owner moves the OS series up, numbers left in this till's stock from the old series are not used (the sheet notes them as "Not used").
     function osDropOldSeries() {
       const from = Number((appState.osSeries || {}).from) || 0; if (!from) return;
       if (Array.isArray(appState.osPool)) appState.osPool = appState.osPool.filter(n => Number(n) >= from);
       // the number set aside for the next sale is not printed yet: drop it too if it is from the old series
-      if (Number(appState.nextOsNumber) < from) { appState.osHeld = false; appState.nextOsNumber = from; }
+      if (Number(appState.nextOsNumber) < from) { osReleaseHeld('the OS numbers changed to a new series'); appState.nextOsNumber = from; }
     }
     // ---- The till owns the OS series (script v69+): it numbers by itself from the sheet's start for it, and the sheet checks the order. ----
     function ownsOsSeries() { const o = control.osOwner; return !!(o && o.device && o.device === deviceId && isClaimedTill() && Number(o.from) > 0); }
     function osPaperSet() { const paper = new Set(); try { backList().forEach(x => (String(x.id || '') + ' ' + String(x.docNo || '')).replace(/OS-?\s*(\d+)/gi, (m, d) => { paper.add(parseInt(d, 10)); return m; })); } catch (e) {} return paper; }
     function osLastUsedHere() { const taken = osTakenSet(), paper = osPaperSet(); let hi = 0; taken.forEach(n => { if (!paper.has(n) && n > hi) hi = n; }); return hi; }
-    function osOwnFloor() { const o = control.osOwner || {}; return Math.max(Number(o.from) || 0, (Number(o.last) || 0) + 1, osLastUsedHere() + 1); }
+    // Year-month numbers (OS-YYMMnnnn): the month of the BUSINESS day, restarting at 0001 each month.
+    function osYymm() { const s = (control.osSeries && control.osSeries.mode) || (appState.osSeries && appState.osSeries.mode) || ''; return s === 'yymm'; }
+    function osMonthKey() { const m = /^(\d{4})-(\d{2})/.exec(getTodayDateStr()); return m ? Number(m[1].slice(2) + m[2]) : 0; }
+    function osYymmNext() {
+      const key = osMonthKey(), base = key * 10000, o = control.osOwner || {}, taken = osTakenSet(), paper = osPaperSet(), inMonth = x => Math.floor(Number(x) / 10000) === key;
+      let n = base + 1;
+      if (inMonth(o.from)) n = Math.max(n, Number(o.from));
+      if (inMonth(o.last)) n = Math.max(n, Number(o.last) + 1);
+      taken.forEach(x => { if (!paper.has(x) && inMonth(x)) n = Math.max(n, x + 1); });
+      if (inMonth(appState.nextOsNumber)) n = Math.max(n, Number(appState.nextOsNumber));
+      while (taken.has(n)) n++;
+      return n > base + 9999 ? 0 : n;   // the month's 9,999 numbers are used up: never spill into another month's numbers
+    }
+    // A number the till had set aside for the next sale but drops (till changed, month or series changed): tell the sheet, so it is not a silent gap.
+    function osReleaseHeld(reason) {
+      if (!appState.osHeld) return; const n = Number(appState.nextOsNumber); appState.osHeld = false;
+      if (n > 0 && !osTakenSet().has(n)) { try { pushToGoogleSheets('OS_Release', { numbers: [osFmt(n)], reason }); } catch (e) {} }
+      try { saveAppState(); } catch (e) {}
+    }
+    function osOwnFloor() { const o = control.osOwner || {}; if (osYymm()) return osYymmNext() || Infinity; return Math.max(Number(o.from) || 0, (Number(o.last) || 0) + 1, osLastUsedHere() + 1); }
     function osOwnNext() {
+      if (osYymm()) return osYymmNext();
       const o = control.osOwner || {}, taken = osTakenSet();
       // never below: the start the sheet gave this till, the last number the sheet has seen, or the last one used here
       let n = Math.max(Number(o.from) || 0, (Number(o.last) || 0) + 1, osLastUsedHere() + 1, Number((appState.osSeries || {}).from) || 0);
@@ -5063,12 +5101,12 @@ const eynsPush = (() => {
       try {
         const wanted = [];
         // A number set aside before the till changed (or before the sheet moved the start) is not valid any more: drop it.
-        if (need.os && appState.osHeld && (control.osOwner && control.osOwner.device) && (!ownsOsSeries() || Number(appState.nextOsNumber) < osOwnFloor() || osTakenSet().has(Number(appState.nextOsNumber)))) appState.osHeld = false;
+        if (need.os && appState.osHeld && (control.osOwner && control.osOwner.device) && (!ownsOsSeries() || (osYymm() ? Math.floor(Number(appState.nextOsNumber) / 10000) !== osMonthKey() || Number(appState.nextOsNumber) < osOwnFloor() : Number(appState.nextOsNumber) < osOwnFloor()) || osTakenSet().has(Number(appState.nextOsNumber)))) osReleaseHeld(ownsOsSeries() ? 'the month or the start changed' : 'this device is no longer the till');
         if (need.os && !appState.osHeld) wanted.push('OS');
         // Service Invoice numbers are NOT issued by the app: the cashier types the number from the BIR booklet (askSiNumber).
         for (const prefix of wanted) {
           // 0) This device is the till and owns the OS series: it counts by itself, online or offline. Nothing to ask the sheet.
-          if (prefix === 'OS' && ownsOsSeries()) { appState.nextOsNumber = osOwnNext(); appState.osHeld = true; saveAppState(); continue; }
+          if (prefix === 'OS' && ownsOsSeries()) { const n = osOwnNext(); if (!n) { if (!quiet) showToast(`This month's OS numbers are used up (OS-${osMonthKey()}9999). Ask the owner.`, 'error'); return false; } appState.nextOsNumber = n; appState.osHeld = true; saveAppState(); continue; }
           // Another device is the till and owns the series: this one must never give out an OS number (it could clash with the till's).
           if (prefix === 'OS' && control.osOwner && control.osOwner.device && control.osOwner.device !== deviceId) { if (!quiet) showToast(`Only the till (${control.osOwner.name || control.posDeviceName || 'the POS device'}) gives out OS numbers. Take the sale on the till.`, 'warning'); return false; }
           // 1) The stock of numbers this till reserved from the sheet earlier. They are already taken in the sheet's name,
