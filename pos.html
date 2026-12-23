@@ -4758,6 +4758,10 @@ const eynsPush = (() => {
       siReg().forEach(x => add(x.id, `Service Invoice for ${x.client || 'a client'}`, x.date, true, !siIsLive(x)));
       (appState.collections || []).forEach(c => c && add(c.siNumber, c.id, c.siDate || c.date, true));
       try { backList().filter(t => !t.voided).forEach(t => String(t.docNo || '').split(/[\/,;]+/).filter(x => /^\s*SI/i.test(x)).forEach(x => add(x, t.id + ' (past entry)', t.date, true))); } catch (e) {}
+      // Not on the sheet yet: waiting to send (offline, weak Wi-Fi) or refused by the sheet. Their invoice numbers are still used on paper.
+      const pend = (it, why) => { const d = it && it.data; if (!d) return; [d.siNumber, d.si_number, d.number, d.id].forEach(x => { if (/^\s*SI/i.test(String(x || ''))) add(x, `${d.txn_id || d.id || it.sheet} (${why})`, d.date || d.si_date || '', true); }); };
+      try { readOutbox().forEach(it => pend(it, 'waiting to send')); } catch (e) {}
+      try { failedRead().forEach(it => pend(it, 'refused by the sheet, see the failed list')); } catch (e) {}
       return out;
     }
     function siRegistry() {
