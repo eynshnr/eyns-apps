@@ -289,6 +289,7 @@
   <div class="wrap hidden" id="v-emp">
     <div class="card">
       <div class="bar" style="margin-bottom:4px"><b style="font-size:15px">Employees</b><label class="note" style="display:flex;gap:5px;align-items:center;margin-left:10px"><input type="checkbox" id="emp-show-off" onchange="renderEmployees()" style="width:auto"> Show people who are not active</label><span class="sp"></span><button class="btn" id="b-ctr" onclick="toggleCtr()">More details (name in POS, event rate, SSS and others)</button></div>
+      <details class="help" id="pos-help"><summary>Positions and what they can open</summary><div id="pos-box"></div></details>
       <details class="help"><summary>How rates work</summary><div>Rates are typed per day. The hourly rate (day rate divided by 9) is shown under each rate. Every shift pays one day (an event shift pays 1.5 times), and custom times can have a typed "Pays __ day(s)". Extra time is overtime at the hourly rate × 1.25, worked out from the actual Time in and Time out. Standard rates fill in for you: event prep is the same as the restaurant rate, and an event shift pays 1.5 times the restaurant rate. Type the restaurant rate and the other two follow. The styling rate has no formula: type the rate agreed with each person. Anyone who is paid differently (an orange border) keeps the rate you typed, and it stays that way when their restaurant rate changes later. Contributions are the weekly amounts taken from each person; they are remembered week to week and can be changed in the week itself. "Name in POS" is how the cashier types this person for cash advances and staff charges, if different (separate several with commas).</div></details>
       <div style="overflow:auto;margin-top:8px;max-height:calc(100vh - 230px);border:1px solid var(--line);border-radius:10px"><table class="t" id="emp-table"></table></div>
       <p style="margin-top:8px"><button class="btn pri" onclick="addEmpRow()">+ Add employee</button> <button class="btn" id="emp-saveall" onclick="saveAllEmp()" disabled>All saved</button> <span class="note">Rows you changed turn yellow until they are saved.</span></p>
@@ -1179,7 +1180,7 @@ let OTHERS = [], ACCM = null;
 function openAcct(i) {
   const e = employees[i]; if (!e || !e.id) { toast('Save the employee first.', true); return; }
   const a = e.account;
-  ACCM = { empId: e.id, who: e.name, userId: a ? a.userId : '', username: a ? a.username : '', role: a ? a.role : 'staff', active: a ? a.active : true, pin: '', exists: !!a, nameEdit: false };
+  ACCM = { empId: e.id, who: e.name, userId: a ? a.userId : '', username: a ? a.username : '', role: a ? a.role : (posRole(e.position) || 'staff'), active: a ? a.active : true, pin: '', exists: !!a, nameEdit: false };
   showAcct();
 }
 function openOther(k) { const a = OTHERS[k]; ACCM = { empId: '', who: a.name, userId: a.userId, username: a.username, role: a.role, active: a.active, pin: '', exists: true, nameEdit: false }; showAcct(); }
@@ -1230,6 +1231,7 @@ async function loadEmployees() {
   const keep = {}; employees.forEach(e => { if ((e._dirty || e._pending) && e.id) keep[e.id] = e; });
   const fresh = employees.filter(e => !e.id);
   OTHERS = o.others || []; try { renderOthers(); } catch (e) {}
+  POSMAP = (o.positions && o.positions.map) || {}; POSSAVED = !!(o.positions && o.positions.saved);
   o.employees.forEach(e => { e._sb = JSON.stringify(empSched(e)); });   // what the schedule was when loaded, to notice a change
   employees = o.employees.map(e => keep[e.id] || e).concat(fresh);
   Object.values(outGet()).forEach(z => { if (z.action !== 'employee_save') return; const d = z.data, k = employees.findIndex(e => e.id === d.id); const loc = Object.assign({}, d, { _pending: true, _sb: JSON.stringify(empSched(d)) }); delete loc.changeReason; if (k >= 0) { if (!employees[k]._dirty) employees[k] = loc; } else employees.push(loc); });   // changes still waiting on this device
@@ -1244,13 +1246,66 @@ let EMP_CTR = lsGet('eyns_emp_ctr') === '1';
 function toggleCtr() { EMP_CTR = !EMP_CTR; lsSet('eyns_emp_ctr', EMP_CTR ? '1' : '0'); renderEmployees(); }
 function renderEmployees() {
   { const dl = $('pos-list'); if (dl) dl.innerHTML = [...new Set(['Operations Manager', 'General Manager', 'Manager'].concat(employees.map(e => String(e.position || '').trim()).filter(Boolean)))].map(v => `<option value="${esc(v)}">`).join(''); }
-  const h = '<tr><th>Order</th><th title="Given once by the app and kept for good">Employee ID</th><th>Name</th><th class="more">Name in POS</th><th>Position</th><th>Can open</th><th class="clk-ui">ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
+  const h = '<tr><th>Order</th><th title="Given once by the app and kept for good">Employee ID</th><th>Name</th><th class="more">Name in POS</th><th title="The position decides what the person can open">Position · can open</th><th class="clk-ui">ID card</th><th class="more">Usual shift</th><th>Weekly schedule</th><th>Restaurant rate</th><th>Event prep rate</th><th class="more">Event rate (x1.5)</th><th>Styling rate (as agreed)</th><th class="more">Has SSS, PhilHealth, Pag-IBIG</th><th class="more">Staff share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th class="more">Your share: SSS</th><th class="more">Pag-IBIG</th><th class="more">PhilHealth</th><th>Active</th><th></th></tr>';
   const showOff = !!($('emp-show-off') || {}).checked, hidden = employees.filter(e => e.id && !e.active && !e._dirty).length;
   const tb = $('emp-table'); tb.innerHTML = h + employees.map((e, i) => (!showOff && e.id && !e.active && !e._dirty) ? '' : empRow(e, i)).join('') + (hidden && !showOff ? `<tr><td colspan="30" class="note" style="padding:8px">${hidden} not active ${hidden === 1 ? 'person is' : 'people are'} hidden. Tick "Show people who are not active" at the top to see them.</td></tr>` : '');
+  try { renderPositions(); } catch (e) {}
   tb.classList.toggle('hide-ctr', !EMP_CTR); const bc = $('b-ctr'); if (bc) bc.textContent = EMP_CTR ? 'Fewer details' : 'More details (name in POS, event rate, SSS and others)';
   updateEmpBar();
 }
-// "Can open" sits next to Position. Position is only the job title; this is what the person can sign in to.
+// The position decides what a person can open (owner keeps the list under "Positions and what they can open").
+let POSMAP = {}, POSSAVED = false;
+const posRole = p => POSMAP[String(p || '').trim()] || '';
+function posCell(e, i) {
+  const p = String(e.position || '').trim(), r = posRole(p), a = e.account;
+  const names = Object.keys(POSMAP).sort((x, y) => x.localeCompare(y));
+  const opts = `<option value="">Choose…</option>` + names.map(n => `<option value="${esc(n)}" ${n === p ? 'selected' : ''}>${esc(n)}</option>`).join('') + (p && !POSMAP[p] ? `<option value="${esc(p)}" selected>${esc(p)} (not in the list)</option>` : '') + '<option value="__new">+ Add a position…</option>';
+  let line = '';
+  if (!p) line = '<span class="note">Choose a position</span>';
+  else if (!r) line = '<span class="note" style="color:#92400e">Not in the positions list: add it to say what it can open</span>';
+  else if (!e.id) line = `<span class="note">Can open: ${esc(ROLE_SHORT[r])}</span>`;
+  else if (!a) line = `<span class="note">Can open: ${esc(ROLE_SHORT[r])} · no login yet</span> <button class="link" onclick="openAcct(${i})">Add login</button>`;
+  else if (a.role !== r) line = `<span class="note" style="color:#92400e" data-testid="pos-mismatch">Opens ${esc(ROLE_SHORT[a.role] || a.role)} now. Save to change it to ${esc(ROLE_SHORT[r])}.</span>`;
+  else line = `<span class="note">Can open: ${esc(ROLE_SHORT[r])}${a.active ? '' : ' (login is off)'}</span>`;
+  return `<td><select class="w-mid" data-testid="pos-sel" onchange="posPick(${i}, this)">${opts}</select><div style="margin-top:2px;white-space:nowrap">${line}</div></td>`;
+}
+function posPick(i, sel) {
+  if (sel.value === '__new') { sel.value = employees[i].position || ''; const d = $('pos-help'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); posAdd(); } return; }
+  empSet(i, 'position', sel.value); renderEmployees();
+}
+// After an employee is saved: their login follows the position.
+async function posFollow(e) {
+  const r = posRole(e.position), a = e.account; if (!r || !a || a.role === r) return;
+  const o = await api('account_save', { userId: a.userId, empId: e.id, name: e.name, username: a.username, role: r, pin: '', active: a.active });
+  if (!o.ok) { toast(`${e.name}: ${o.error || 'could not change what they can open.'}`, true); return; }
+  toast(`${e.name} can now open: ${ROLE_SHORT[r]}.`);
+}
+// ---- the positions list ----
+let POSEDIT = null;
+function renderPositions() {
+  const box = $('pos-box'); if (!box) return;
+  const owner = ssGet('eyns_emp_role') === 'owner', m = POSEDIT || POSMAP, names = Object.keys(m).sort((x, y) => x.localeCompare(y));
+  const count = n => employees.filter(e => e.id && e.active && String(e.position || '').trim() === n).length;
+  box.innerHTML = `<p class="note" style="margin:0 0 6px">Each position decides what its people can sign in to. ${POSSAVED ? '' : 'This first list was made from what people can open today. Check it and press Save.'} ${owner ? '' : 'Only the owner can change it.'}</p>
+    <table class="t"><tr><th>Position</th><th>Can open</th><th>People</th><th></th></tr>${names.map(n => `<tr><td><b>${esc(n)}</b></td>
+      <td><select ${owner ? '' : 'disabled'} onchange="posEdit('${esc(n).replace(/'/g, '&#39;')}', this.value)">${Object.keys(ROLE_LABEL).map(k => `<option value="${k}" ${m[n] === k ? 'selected' : ''}>${esc(ROLE_LABEL[k])}</option>`).join('')}</select></td>
+      <td>${count(n)}</td><td>${owner && !count(n) ? `<button class="btn" onclick="posDel('${esc(n).replace(/'/g, '&#39;')}')">Remove</button>` : ''}</td></tr>`).join('')}</table>
+    ${owner ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="posAdd()">+ Add a position</button><button class="btn pri" data-testid="pos-save" onclick="posSave()" ${POSEDIT || !POSSAVED ? '' : 'disabled'}>Save positions</button>${POSEDIT ? '<button class="btn" onclick="POSEDIT=null;renderPositions()">Undo</button>' : ''}</div>` : ''}`;
+}
+function posEdit(n, v) { POSEDIT = Object.assign({}, POSEDIT || POSMAP); POSEDIT[n] = v; renderPositions(); }
+function posDel(n) { POSEDIT = Object.assign({}, POSEDIT || POSMAP); delete POSEDIT[n]; renderPositions(); }
+function posAdd() {
+  if (ssGet('eyns_emp_role') !== 'owner') { toast('Only the owner can add a position.', true); return; }
+  const n = (prompt('Name of the new position (for example: Waiter, Kitchen lead):') || '').replace(/[<>"`]/g, '').trim().slice(0, 40); if (!n) return;
+  POSEDIT = Object.assign({}, POSEDIT || POSMAP); if (!POSEDIT[n]) POSEDIT[n] = 'staff'; renderPositions();
+}
+async function posSave() {
+  const m = POSEDIT || POSMAP;
+  const o = await api('positions_save', { map: m });
+  if (!o.ok) { toast(o.error === 'Unknown request.' ? 'This needs the latest Employee script. Deploy employee_bridge.gs as a new version, then reload.' : (o.error || 'Could not save.'), true); return; }
+  POSEDIT = null; await loadEmployees(); renderEmployees();
+  toast('Positions saved.' + (o.changed && o.changed.length ? ' Access changed for: ' + o.changed.join(', ') + '.' : '') + (o.skipped && o.skipped.length ? ' Not changed: ' + o.skipped.join('; ') : ''), !!(o.skipped && o.skipped.length));
+}
 function roleCell(e, i) {
   const viewerMgr = ssGet('eyns_emp_role') === 'manager', a = e.account;
   if (!e.id) return `<td><span class="note" title="Save the employee first">Save first</span></td>`;
@@ -1275,9 +1330,9 @@ function empRow(e, i) {
   return `<tr data-i="${i}"><td><input class="s" type="number" step="1" value="${e.sort || ''}" onchange="empSet(${i},'sort',this.value)"></td>
     <td style="white-space:nowrap" data-testid="emp-no">${e.no ? `<b style="font-family:ui-monospace,Menlo,monospace">${esc(e.no)}</b>` : '<span class="note">Given on save</span>'}</td>
     <td><input class="w-name" value="${esc(e.name)}" onchange="empSet(${i},'name',this.value)"></td><td class="more"><input class="w-mid" value="${esc(e.aliases)}" onchange="empSet(${i},'aliases',this.value)"></td>
-    <td><input class="w-mid" list="pos-list" placeholder="e.g. Waiter" value="${esc(e.position)}" onchange="empSet(${i},'position',this.value)"></td>${roleCell(e, i)}<td class="clk-ui"><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
+    ${posCell(e, i)}<td class="clk-ui"><input class="w-mid" placeholder="Tap the card here" value="${esc(e.card || '')}" onchange="empSet(${i},'card',this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" title="Click here, then tap the ID card on the USB reader. Leave it empty to use the employee ID."></td><td class="more"><select onchange="empSet(${i},'shift',this.value)"><option value="">None</option>${Object.keys(SHIFTS).map(k => `<option value="${k}" ${e.shift === k ? 'selected' : ''}>${SHIFTS[k].n}</option>`).join('')}</select></td><td style="white-space:nowrap"><button class="btn" style="padding:3px 9px" onclick="openSched(${i})">${schedText(e)}</button></td>${n('rateRest')}${n('ratePrep')}${n('rateEvent', 'more')}${n('rateStyling')}<td class="more" style="text-align:center"><input type="checkbox" ${e.covered ? 'checked' : ''} onchange="empSet(${i},'covered',this.checked); if (this.checked) { EMP_CTR = true; lsSet('eyns_emp_ctr', '1'); } renderEmployees()" style="width:auto"></td>${c('sss')}${c('pagibig')}${c('philhealth')}${c('erSss')}${c('erPagibig')}${c('erPhilhealth')}
     <td><input type="checkbox" ${e.active ? 'checked' : ''} onchange="empSet(${i},'active',this.checked)" style="width:auto"></td>
-    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${!e.id ? `<button class="btn" title="Remove this unsaved row" onclick="dropEmpRow(${i})">✕ Remove</button>` : `<button class="btn" data-testid="emp-del" title="Delete someone added by mistake" onclick="empDelete(${i})" style="color:#991b1b">✕ Delete</button> `}${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username, PIN and what this person can open">${e.account ? (e.account.active ? ROLE_SHORT[e.account.role] || 'Account' : 'Account off') : 'Add account'}</button>` : ''}</td></tr>`;
+    <td style="white-space:nowrap"><button class="btn pri" onclick="saveEmp(${i})">Save</button> ${!e.id ? `<button class="btn" title="Remove this unsaved row" onclick="dropEmpRow(${i})">✕ Remove</button>` : `<button class="btn" data-testid="emp-del" title="Delete someone added by mistake" onclick="empDelete(${i})" style="color:#991b1b">✕ Delete</button> `}${e.id ? `<button class="btn" onclick="openAcct(${i})" title="Username and PIN">${e.account ? (e.account.active ? 'Login' : 'Login off') : 'Add login'}</button>` : ''}</td></tr>`;
 }
 const EVENT_MULT = 1.5;
 const r2c = x => Math.round((+x || 0) * 100) / 100;
@@ -1337,13 +1392,13 @@ async function saveEmp(i, quiet) {
   outQueue('emp:' + e.id, 'employee_save', payload, null);
   e._sb = JSON.stringify(empSched(e)); e._dirty = false; e._pending = true;
   const tr = document.querySelector(`#emp-table tr[data-i="${i}"]`); if (tr) tr.style.background = ''; updateEmpBar(); try { const d = employees.filter(z => z._dirty).map(z => JSON.parse(JSON.stringify(z))); if (d.length) localStorage.setItem(EMPDRAFT_KEY, JSON.stringify({ at: Date.now(), emps: d })); else localStorage.removeItem(EMPDRAFT_KEY); } catch (er) {}   // only this row changes; every other row keeps what you typed
-  if (!quiet) await settle('Saving ' + e.name + '…');
+  if (!quiet) { await settle('Saving ' + e.name + '…'); if (e.account && posRole(e.position) && e.account.role !== posRole(e.position)) { await posFollow(e); await loadEmployees(); renderEmployees(); } }
   return true;
 }
 async function saveAllEmp() {
   let n = 0;
   for (let i = 0; i < employees.length; i++) { if (employees[i]._dirty) { if (!(await saveEmp(i, 'batch'))) { toast('Stopped at ' + (employees[i].name || 'a blank row') + '. Fix it and press Save all again.', true); return; } n++; } }
-  if (n) await settle('Saving ' + n + (n === 1 ? ' employee' : ' employees') + '…'); else toast('Nothing to save.');
+  if (n) { await settle('Saving ' + n + (n === 1 ? ' employee' : ' employees') + '…'); const mis = employees.filter(e => e.id && e.account && posRole(e.position) && e.account.role !== posRole(e.position)); for (const e of mis) await posFollow(e); if (mis.length) { await loadEmployees(); renderEmployees(); } } else toast('Nothing to save.');
 }
 
 // ============================================================ weeks
