@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-194</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-195</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -8787,7 +8787,7 @@ const eynsPush = (() => {
         return `
           <tr class="${csSel.has(t.id) ? 'bg-sky-50' : 'hover:bg-stone-50'}">
             <td class="py-2 px-2 text-center"><input type="checkbox" ${csSel.has(t.id) ? 'checked' : ''} onchange="csTick('${q}', this.checked)" /></td>
-            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${escHtml(t.id)}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${si ? ' • ' + escHtml(si) : ''}</span>${(t.contact || t.office) ? `<span class="block font-sans font-semibold text-[10px] text-emerald-800">${escHtml(t.contact || '')}${t.contact && t.office ? ' · ' : ''}${escHtml(t.office || '')}</span>` : ''}</td>
+            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${escHtml(t.id)}${t.backEntry ? '<span class="ml-1.5 align-middle inline-block px-1.5 py-0.5 rounded bg-stone-200 text-slate-700 font-sans text-[9px] font-bold" title="Typed in from the paper OS booklet (More, Past A/R bill). Paper slips keep the number printed on them.">Paper slip</span>' : ''}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${si ? ' • ' + escHtml(si) : ''}</span>${(t.contact || t.office) ? `<span class="block font-sans font-semibold text-[10px] text-emerald-800">${escHtml(t.contact || '')}${t.contact && t.office ? ' · ' : ''}${escHtml(t.office || '')}</span>` : ''}</td>
             <td class="py-2 px-2.5 font-mono text-slate-500">${escHtml(t.date)}</td>
             <td class="py-2 px-2.5 text-slate-700">${escHtml(itemsText)}</td>
             <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(t.netAmount)}</td>
@@ -10072,7 +10072,8 @@ const eynsPush = (() => {
         const since = addDaysStr(getTodayDateStr(), -60), recent = list.filter(r => !r.date || r.date >= since);
         if (recent.length) for (let n = recent[0].n + 1; n < recent[recent.length - 1].n && n - recent[0].n < 3000; n++) if (!byN.has(n)) byN.set(n, { n, status: 'Not in the POS', on: '', ref: '', date: '', client: '', amount: '', note: 'Check the booklet: cancelled, or used without being typed in', missing: true });
       }
-      return [...byN.values()].sort((a, b) => b.n - a.n);
+      const paper = r => kind === 'OS' && /Past A\/R entry|paper/i.test(r.on);
+      return [...byN.values()].sort((a, b) => (paper(a) - paper(b)) || (b.n - a.n));
     }
     function nrNeedsLook(r, kind) {
       if (r.missing || /Also (typed|used) on|Typed again/.test(r.note) || /Refused/.test(r.status)) return true;
