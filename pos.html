@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-198</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-200</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3808,7 +3808,7 @@ const eynsPush = (() => {
             bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
         }
-        if (payload.osSeries && typeof payload.osSeries === 'object') appState.osSeries = { digits: Number(payload.osSeries.digits) || 0, from: Number(payload.osSeries.from) || 0 };
+        if (payload.osSeries && typeof payload.osSeries === 'object') { appState.osSeries = { digits: Number(payload.osSeries.digits) || 0, from: Number(payload.osSeries.from) || 0 }; osDropOldSeries(); }
         if (payload.numberRegisters && Array.isArray(payload.numberRegisters.os) && Array.isArray(payload.numberRegisters.si)) {
           appState.numReg = { os: payload.numberRegisters.os, si: payload.numberRegisters.si, at: new Date().toISOString() };   // OS_Numbers and SI_Numbers tabs: every number, wherever it was used
         }
@@ -4961,9 +4961,16 @@ const eynsPush = (() => {
       try { backList().forEach(x => { add(x.id); add(x.docNo); }); } catch (e) {}
       return t;
     }
-    function osPoolAdd(from, n) { const p = Array.isArray(appState.osPool) ? appState.osPool : []; for (let k = 0; k < n; k++) if (!p.includes(from + k)) p.push(from + k); appState.osPool = p.sort((a, b) => a - b); saveAppState(); }
+    function osPoolAdd(from, n) { const p = Array.isArray(appState.osPool) ? appState.osPool : [], held = appState.osHeld ? Number(appState.nextOsNumber) : null, taken = osTakenSet(); for (let k = 0; k < n; k++) if (!p.includes(from + k) && from + k !== held && !taken.has(from + k)) p.push(from + k); appState.osPool = p.sort((a, b) => a - b); saveAppState(); }
     // OS numbers look like the paper booklets once the owner continues that series (Control, OS number series): OS-026001. Older POS numbers keep their look.
     function osFmt(n) { n = Number(n); const s = appState.osSeries || {}; return 'OS-' + (s.digits && s.from && n >= s.from ? String(n).padStart(s.digits, '0') : String(n)); }
+    // After the owner moves the OS series up, numbers left in this till's stock from the old series are not used (the sheet notes them as "Not used").
+    function osDropOldSeries() {
+      const from = Number((appState.osSeries || {}).from) || 0; if (!from) return;
+      if (Array.isArray(appState.osPool)) appState.osPool = appState.osPool.filter(n => Number(n) >= from);
+      // the number set aside for the next sale is not printed yet: drop it too if it is from the old series
+      if (Number(appState.nextOsNumber) < from) { appState.osHeld = false; appState.nextOsNumber = from; }
+    }
     function osPoolTake() {
       const p = Array.isArray(appState.osPool) ? appState.osPool : []; if (!p.length) return 0;
       const taken = osTakenSet();
@@ -4978,7 +4985,7 @@ const eynsPush = (() => {
       osPoolBusy = true; let done; osPoolWait = new Promise(r => { done = r; });
       try {
         const out = await issueNumberFromSheet('OS', 20 - (appState.osPool || []).length);
-        if (out && out.ok && out.osSeries) appState.osSeries = out.osSeries;
+        if (out && out.ok && out.osSeries) { appState.osSeries = out.osSeries; osDropOldSeries(); }
         if (out && out.ok && out.number) { osPoolAdd(out.number, Math.max(1, Number(out.count) || 1)); appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, out.number + (Number(out.count) || 1) - 1); saveAppState(); }
       } catch (e) {} finally { osPoolBusy = false; osPoolWait = null; if (done) done(); }
     }
@@ -4992,16 +4999,26 @@ const eynsPush = (() => {
       return n;
     }
     setInterval(() => { try { osPoolTopUp(); } catch (e) {} }, 60000);
-    async function issueNumberFromSheet(prefix, count) {
+    // One request for numbers at a time on this till: two at once could share a request tag and get the same batch twice.
+    let _issueChain = Promise.resolve();
+    function issueNumberFromSheet(prefix, count) { const p = _issueChain.then(() => issueNumberOnce(prefix, count)); _issueChain = p.catch(() => {}); return p; }
+    async function issueNumberOnce(prefix, count) {
       const sess = authSession.get();
+      // A request tag kept until the answer arrives: if the reply is lost (Wi-Fi drops after the sheet handed numbers out), the next try
+      // sends the same tag and the sheet gives back the SAME numbers instead of new ones. A lost reply no longer leaves a gap.
+      const RK = 'eyns_issue_req_' + prefix; let req = null;
+      try { req = JSON.parse(localStorage.getItem(RK) || 'null'); } catch (e) {}
+      if (!req || !req.rid || Date.now() - (req.at || 0) > 5 * 3600 * 1000) { req = { rid: deviceId + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), count: count || 1, at: Date.now() }; try { localStorage.setItem(RK, JSON.stringify(req)); } catch (e) {} }
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000); // a dead connection must not freeze the till
       try {
         const r = await fetch(DEFAULT_WEBHOOK_URL, {
           method: 'POST', signal: ctl.signal,
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ sheet: 'Number_Issue', data: { prefix, count: count || 1 }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') })
+          body: JSON.stringify({ sheet: 'Number_Issue', data: { prefix, count: req.count, rid: req.rid }, timestamp: new Date().toISOString(), token: sess ? sess.token : undefined, actor: sess ? undefined : (appState.cashier || '') })
         });
-        return await r.json();
+        const out = await r.json();
+        try { localStorage.removeItem(RK); } catch (e) {}
+        return out;
       } finally { clearTimeout(to); }
     }
     // need = { os: bool, si: bool }. Returns true when the numbers are ready, false (with a message) when not.
@@ -5053,8 +5070,17 @@ const eynsPush = (() => {
           if (!out.ok) { if (!quiet) showToast(out.error || 'Could not get a new order number. Try again.', 'error'); return false; }
           if (prefix === 'OS') {
             // the sheet's number is used now; any extra numbers it gave go into the stock for the next sales
-            appState.nextOsNumber = out.number; appState.osHeld = true;
-            const cnt = Math.max(1, Number(out.count) || 1); osPoolAdd(out.number + 1, cnt - 1); appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, out.number + cnt - 1);
+            // A batch can come back again after a lost reply, and this till may have used some of its numbers offline meanwhile: never reuse one.
+            const cnt = Math.max(1, Number(out.count) || 1), taken = osTakenSet(), free = [];
+            for (let k = 0; k < cnt; k++) if (!taken.has(out.number + k)) free.push(out.number + k);
+            appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, out.number + cnt - 1);
+            if (!free.length) {   // every number of that batch was already used here: one fresh request (a new tag gets new numbers)
+              let o2 = null; try { o2 = await issueNumberFromSheet('OS', cnt); } catch (e) {}
+              if (o2 && o2.ok && o2.number) { const c2 = Math.max(1, Number(o2.count) || 1); for (let k = 0; k < c2; k++) if (!taken.has(o2.number + k)) free.push(o2.number + k); appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, o2.number + c2 - 1); }
+              if (!free.length) { if (!quiet) showToast('Could not get a new order number. Try again.', 'error'); return false; }
+            }
+            appState.nextOsNumber = free[0]; appState.osHeld = true;
+            free.slice(1).forEach(n => osPoolAdd(n, 1));
           }
           else { appState.nextFolioReceiptNumber = Math.max(out.number, appState.nextFolioReceiptNumber || 0); appState.siHeld = true; }
           saveAppState();
@@ -5607,7 +5633,10 @@ const eynsPush = (() => {
         () => {
           try { localStorage.removeItem(OUTBOX_KEY); localStorage.removeItem(FAILED_KEY); localStorage.removeItem('eyns_pos_last_saved'); } catch (e) {}
           updateOutboxPill();
+          // The OS numbers this till was given (its stock) stay with it: they are handed out to this device and still unused. Throwing them away left gaps.
+          const keepPool = Array.isArray(appState.osPool) ? appState.osPool.slice() : [], keepHigh = Number(appState.osServerHigh) || 0, keepSeries = appState.osSeries;
           appState = buildInitialSeedState();
+          appState.osPool = keepPool; appState.osServerHigh = keepHigh; if (keepSeries) appState.osSeries = keepSeries;
           saveAppState();
           currentOrder.items = [];
           currentOrder.isScPwd = false;
@@ -10690,7 +10719,7 @@ const eynsPush = (() => {
       return ((g && g.roomSales) || []).filter(x => x.paid).map(x => ({ x, t: findTx(x.txId) })).filter(o => o.t && !o.t.voided && !o.t.siNumber && !o.t.laterSi);
     }
     function attachRoomSi(t, si, amount) {
-      if (!t || t.voided || t.siNumber || t.laterSi) return false;
+      if (!t || t.voided || t.siNumber || t.laterSi || !String(si || '').trim()) return false;
       t.laterSi = { number: si, date: getTodayDateStr(), by: appState.cashier || '' }; t.laterSiTyped = true;
       if (amount !== undefined && amount !== null) t.laterSi.amount = amount;
       if (t.source === 'Hotel') t.salesClassification = 'Sales (OS + Service Invoice)';
@@ -11947,7 +11976,7 @@ const eynsPush = (() => {
 
       appState.transactions.push(txRecord);
       if (needOs) { appState.nextOsNumber += 1; appState.osHeld = false; }
-      else if (siLaterSales.length) attachCoveringSi(typedSi);
+      if (wantSi && typedSi && siLaterSales.length) attachCoveringSi(typedSi);   // only when an invoice was really typed
 
       room.status = 'Dirty';
       room.guest = null;
