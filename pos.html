@@ -10649,7 +10649,7 @@ const eynsPush = (() => {
       return ((g && g.roomSales) || []).filter(x => x.paid).map(x => ({ x, t: findTx(x.txId) })).filter(o => o.t && !o.t.voided && !o.t.siNumber && !o.t.laterSi);
     }
     function attachRoomSi(t, si, amount) {
-      if (!t || t.voided || t.siNumber || t.laterSi) return false;
+      if (!t || t.voided || t.siNumber || t.laterSi || !String(si || '').trim()) return false;
       t.laterSi = { number: si, date: getTodayDateStr(), by: appState.cashier || '' }; t.laterSiTyped = true;
       if (amount !== undefined && amount !== null) t.laterSi.amount = amount;
       if (t.source === 'Hotel') t.salesClassification = 'Sales (OS + Service Invoice)';
@@ -11906,7 +11906,7 @@ const eynsPush = (() => {
 
       appState.transactions.push(txRecord);
       if (needOs) { appState.nextOsNumber += 1; appState.osHeld = false; }
-      else if (siLaterSales.length) attachCoveringSi(typedSi);
+      if (wantSi && typedSi && siLaterSales.length) attachCoveringSi(typedSi);   // only when an invoice was really typed
 
       room.status = 'Dirty';
       room.guest = null;
