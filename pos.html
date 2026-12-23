@@ -367,6 +367,7 @@
             <button id="menu-edit-btn" class="more-item" onclick="openMenuEditor()" title="Add a dish, change a price, hide a dish from the menu"><i class="fa-solid fa-utensils"></i><span>Edit menu</span></button>
             <div class="more-h">Find &amp; reports</div>
             <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
+            <button onclick="openNumReg()" class="more-item" data-testid="more-numreg" title="Every OS and SI number: where it was used, and any number missing, not used or used twice"><i class="fa-solid fa-list-ol"></i><span>OS &amp; SI numbers</span></button>
             <button id="insights-btn" onclick="openInsights()" class="hidden more-item" title="Owner: occupancy, best sellers, busy hours"><i class="fa-solid fa-chart-line"></i><span>Insights</span></button>
             <button id="fin-btn" onclick="openFinancials()" class="hidden more-item" title="Owner: monthly income statement"><i class="fa-solid fa-scale-balanced"></i><span>Financials</span></button>
             <div class="more-h">This tablet</div>
@@ -1923,7 +1924,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-192</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-193</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2637,6 +2638,30 @@
         <p class="text-[11px] text-slate-500">Tip: set Edge as the PDF app once (right-click a PDF, Open with, Choose another app, Edge, Always). Then the PDF opens in Edge with a double-click.</p>
         <label class="flex items-center gap-2 text-xs text-slate-600 pt-1"><input type="checkbox" onchange="a4HelpOff(this.checked)"> Don't show these steps again on this PC</label>
       </div>
+    </div>
+  </div>
+  <!-- OS & SI numbers: the two registers from the sheet (OS_Numbers, SI_Numbers) -->
+  <div id="numreg-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full border border-stone-200 flex flex-col">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 rounded-t-2xl">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">OS &amp; SI numbers</h3><p id="nr-sub" class="text-[11px] text-emerald-300"></p></div>
+        <button type="button" data-close onclick="closeModal('numreg-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="p-4 flex flex-wrap items-center gap-2 text-xs border-b border-stone-200">
+        <div class="inline-flex rounded-xl bg-stone-100 p-1 font-bold" role="tablist">
+          <button type="button" id="nr-t-os" onclick="nrSet('kind','OS')" class="px-3 py-1.5 rounded-lg">OS numbers</button>
+          <button type="button" id="nr-t-si" onclick="nrSet('kind','SI')" class="px-3 py-1.5 rounded-lg">SI numbers</button>
+        </div>
+        <select id="nr-filter" onchange="nrSet('filter',this.value)" class="px-2 py-2 rounded-lg border border-stone-300 bg-white font-semibold">
+          <option value="look">Needs a look</option><option value="all">Every number</option>
+        </select>
+        <input id="nr-q" type="search" oninput="nrSet('q',this.value)" placeholder="Number, client or OS…" class="flex-1 min-w-[10rem] px-3 py-2 rounded-lg border border-stone-300">
+        <button type="button" onclick="nrPrint()" class="px-3 py-2 rounded-lg bg-white border border-stone-300 font-bold"><i class="fa-solid fa-print mr-1"></i>Print</button>
+      </div>
+      <div id="nr-sum" class="px-4 py-3 text-xs text-slate-700 bg-stone-50 border-b border-stone-200"></div>
+      <div class="overflow-auto" style="max-height:calc(100dvh - 17rem)"><table class="w-full text-left text-xs"><thead class="bg-white sticky top-0 shadow-[0_1px_0_#e7e5e4]"><tr class="text-slate-500">
+        <th class="py-2 px-3 font-semibold">Number</th><th class="py-2 px-3 font-semibold">Status</th><th class="py-2 px-3 font-semibold">Used on</th><th class="py-2 px-3 font-semibold">Date</th><th class="py-2 px-3 font-semibold">Client</th><th class="py-2 px-3 font-semibold text-right">Amount</th><th class="py-2 px-3 font-semibold">Note</th>
+      </tr></thead><tbody id="nr-body"></tbody></table></div>
     </div>
   </div>
   <div id="evb-fee-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
@@ -3737,6 +3762,9 @@ const eynsPush = (() => {
             bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
         }
+        if (payload.numberRegisters && Array.isArray(payload.numberRegisters.os) && Array.isArray(payload.numberRegisters.si)) {
+          appState.numReg = { os: payload.numberRegisters.os, si: payload.numberRegisters.si, at: new Date().toISOString() };   // OS_Numbers and SI_Numbers tabs: every number, wherever it was used
+        }
         if (Array.isArray(payload.siRegister)) {
           const arrJ = (txt) => { try { const a = JSON.parse(txt || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
           appState.siReg = payload.siRegister.filter(r => r.si_number).map(r => ({ id: String(r.si_number), client: String(r.client || ''), date: formatAnyDate(r.si_date), amount: Number(r.amount) || 0, osIds: String(r.os_ids || '').split(',').map(x => x.trim()).filter(Boolean), osTotal: Number(r.os_total) || 0, variance: Number(r.variance) || 0, fee: Number(r.fee) || 0, feeVat: Number(r.fee_vat) || 0, status: String(r.status || 'Open'), payments: arrJ(r.payments_json), refunds: arrJ(r.refunds_json), note: String(r.note || ''), by: String(r.issued_by || ''), approvedBy: String(r.approved_by || ''), replaces: String(r.replaces || '') }));
@@ -4756,6 +4784,8 @@ const eynsPush = (() => {
         if (/^SI-/i.test(String(t.id))) add(t.id, t.id, t.date, true, t.voided);
       });
       siReg().forEach(x => add(x.id, `Service Invoice for ${x.client || 'a client'}`, x.date, true, !siIsLive(x)));
+      // The sheet's SI register: every SI from every device, whichever way it was given
+      const nr = appState.numReg; if (nr && Array.isArray(nr.si)) nr.si.forEach(r => r && r.status && add(r.si_number, `${r.kind || 'SI'}${r.refs ? ': ' + r.refs : ''}`, r.date, true, /^(Cancelled|Replaced)/.test(String(r.status))));
       (appState.collections || []).forEach(c => c && add(c.siNumber, c.id, c.siDate || c.date, true));
       try { backList().filter(t => !t.voided).forEach(t => String(t.docNo || '').split(/[\/,;]+/).filter(x => /^\s*SI/i.test(x)).forEach(x => add(x, t.id + ' (past entry)', t.date, true))); } catch (e) {}
       // Not on the sheet yet: waiting to send (offline, weak Wi-Fi) or refused by the sheet. Their invoice numbers are still used on paper.
@@ -9986,6 +10016,71 @@ const eynsPush = (() => {
       try { localStorage.setItem('eyns_hotel_sec', name); } catch (e) {}
       if (name === 'resv') { try { onCollectionTypeChange(); } catch (e) {} }
       if (name === 'cal') { try { renderReservationCalendar(); } catch (e) { console.error(e); } }
+    }
+    // ---- OS & SI NUMBERS: one list per series, from the sheet's registers, plus what this till has not sent yet ----
+    const NR = { kind: 'SI', filter: 'look', q: '' };
+    function openNumReg() { NR.q = ''; const q = document.getElementById('nr-q'); if (q) q.value = ''; document.getElementById('nr-filter').value = NR.filter; renderNumReg(); openModal('numreg-modal'); }
+    function nrSet(k, v) { NR[k] = v; renderNumReg(); }
+    const nrFmt = (kind, n) => kind === 'OS' ? 'OS-' + n : 'SI-' + String(n).padStart(4, '0');
+    function nrRows(kind) {
+      const reg = (appState.numReg && appState.numReg[kind.toLowerCase()]) || [], key = kind === 'OS' ? 'os_number' : 'si_number', byN = new Map();
+      reg.forEach(r => { const n = parseInt(String(r[key] || '').replace(/\D/g, ''), 10); if (!isNaN(n)) byN.set(n, { n, status: String(r.status || ''), on: String((kind === 'OS' ? r.used_on : r.kind) || ''), ref: String((kind === 'OS' ? r.ref : r.refs) || ''), date: String(r.date || '').slice(0, 10), client: String(r.client || ''), amount: r.amount === '' ? '' : Number(r.amount) || 0, note: String(r.note || ''), by: String(r.issued_to || r.typed_by || ''), issued: String(r.issued_at || '').slice(0, 10) }); });
+      if (kind === 'OS') { const pool = new Set((appState.osPool || []).map(Number)); byN.forEach(r => { if (/^Handed out/.test(r.status) && pool.has(r.n)) { r.status = "In this till's stock"; r.note = r.note || 'Ready for the next sale (kept for weak Wi-Fi)'; } }); }
+      // On this till but not on the sheet yet (offline, or refused): show them too, so nothing looks missing that is only waiting.
+      if (kind === 'SI') siUsedList().forEach(u => { if (!byN.has(u.n)) byN.set(u.n, { n: u.n, status: /refused/.test(u.where) ? 'Refused by the sheet' : 'On this till only', on: u.where, ref: '', date: u.date, client: '', amount: '', note: /refused/.test(u.where) ? 'Fix it in the failed list' : 'Not on the sheet yet: waiting to send, or the till has not synced', local: true }); });
+      else osTakenSet().forEach(n => { if (!byN.has(n)) byN.set(n, { n, status: 'On this till only', on: '', ref: '', date: '', client: '', amount: '', note: 'Not on the sheet register yet: waiting to send, or the till has not synced', local: true }); });
+      // Numbers in between that are nowhere at all (SI: last 60 days of numbers; OS: they are handed out by the sheet, so a gap is listed as handed out)
+      const list = [...byN.values()].sort((a, b) => a.n - b.n);
+      if (kind === 'SI' && list.length) {
+        const since = addDaysStr(getTodayDateStr(), -60), recent = list.filter(r => !r.date || r.date >= since);
+        if (recent.length) for (let n = recent[0].n + 1; n < recent[recent.length - 1].n && n - recent[0].n < 3000; n++) if (!byN.has(n)) byN.set(n, { n, status: 'Not in the POS', on: '', ref: '', date: '', client: '', amount: '', note: 'Check the booklet: cancelled, or used without being typed in', missing: true });
+      }
+      return [...byN.values()].sort((a, b) => b.n - a.n);
+    }
+    function nrNeedsLook(r, kind) {
+      if (r.missing || /Also (typed|used) on|Typed again/.test(r.note) || /Refused/.test(r.status)) return true;
+      if (kind === 'OS') return r.status === 'Not used' || r.status === 'Voided' || (/^Handed out/.test(r.status) && (!r.issued || r.issued < addDaysStr(getTodayDateStr(), -2))) || r.status === 'On this till only';
+      return /^(Cancelled|Replaced)/.test(r.status) || r.status === 'On this till only';
+    }
+    function nrBadge(r) {
+      const st = r.status || '—', c = /^Used/.test(st) && !/Also/.test(r.note) ? 'bg-emerald-100 text-emerald-800' : /Also|Refused|Not in the POS/.test(st + r.note) ? 'bg-rose-100 text-rose-800' : /Voided|Cancelled|Replaced/.test(st) ? 'bg-stone-200 text-slate-700' : 'bg-amber-100 text-amber-900';
+      return `<span class="inline-block px-2 py-0.5 rounded-full font-bold text-[10px] ${c}">${escHtml(/Also (typed|used) on/.test(r.note) ? 'Used twice' : st)}</span>`;
+    }
+    function nrSummary(kind, rows) {
+      const cnt = f => rows.filter(f).length;
+      if (kind === 'OS') return `<b>${cnt(r => /^Used/.test(r.status))}</b> used · <b>${cnt(r => r.status === 'On an open tab')}</b> on open tabs · <b>${cnt(r => /^Handed out|stock/.test(r.status))}</b> handed out, not used yet · <b>${cnt(r => r.status === 'Not used')}</b> not used (renumbered or tab closed) · <b>${cnt(r => r.status === 'Voided')}</b> voided${cnt(r => /Also used on/.test(r.note)) ? ` · <b class="text-rose-700">${cnt(r => /Also used on/.test(r.note))} used twice</b>` : ''}.
+        <span class="block text-slate-500 mt-0.5">OS numbers are handed out by the sheet in batches, so a number that skips in the POS is listed here as handed out, not used, renumbered or voided, with the device and time it went to.</span>`;
+      const hi = rows.find(r => !r.missing && r.status), miss = rows.filter(r => r.missing).map(r => r.n).sort((a, b) => a - b);
+      const f = n => nrFmt('SI', n), missTxt = !miss.length ? 'none' : miss.length <= 8 ? miss.map(f).join(', ') : `${miss.length} numbers (${f(miss[0])} to ${f(miss[miss.length - 1])})`;
+      return `Highest SI recorded: <b>${hi ? f(hi.n) : '—'}</b> · <b>${cnt(r => /^Used/.test(r.status))}</b> used · <b>${cnt(r => /^(Cancelled|Replaced)/.test(r.status))}</b> cancelled or replaced${cnt(r => /Also typed on/.test(r.note)) ? ` · <b class="text-rose-700">${cnt(r => /Also typed on/.test(r.note))} typed twice</b>` : ''}.
+        <span class="block mt-0.5">Not in the POS anywhere (last 60 days): <b class="${miss.length ? 'text-rose-700' : ''}">${missTxt}</b></span>`;
+    }
+    function renderNumReg() {
+      const kind = NR.kind, all = nrRows(kind), q = NR.q.trim().toLowerCase();
+      ['os', 'si'].forEach(k => { const b = document.getElementById('nr-t-' + k); b.className = 'px-3 py-1.5 rounded-lg ' + (k.toUpperCase() === kind ? 'bg-white shadow-sm text-emerald-900' : 'text-slate-600'); });
+      const nr = appState.numReg;
+      document.getElementById('nr-sub').textContent = nr ? `From the sheet, synced ${new Date(nr.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'Not loaded from the sheet yet. Sync, or ask the owner to run buildNumberRegisters once.';
+      document.getElementById('nr-sum').innerHTML = nrSummary(kind, all);
+      let rows = NR.filter === 'look' ? all.filter(r => nrNeedsLook(r, kind)) : all;
+      if (q) rows = rows.filter(r => [nrFmt(kind, r.n), r.status, r.on, r.ref, r.client, r.note, r.by].join(' ').toLowerCase().includes(q.replace(/^(os|si)-?0*/, '')) || nrFmt(kind, r.n).toLowerCase().includes(q));
+      const shown = rows.slice(0, 400);
+      document.getElementById('nr-body').innerHTML = shown.length ? shown.map(r => `<tr class="border-t border-stone-100 ${r.missing ? 'bg-rose-50/60' : ''}">
+          <td class="py-2 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">${escHtml(nrFmt(kind, r.n))}</td>
+          <td class="py-2 px-3">${nrBadge(r)}</td>
+          <td class="py-2 px-3 text-slate-700">${escHtml(r.on)}${r.ref && r.ref !== r.on ? `<span class="block font-mono text-[10px] text-slate-500">${escHtml(r.ref)}</span>` : ''}${!r.on && r.by ? `<span class="block text-[10px] text-slate-500">handed out to ${escHtml(r.by)}${r.issued ? ' on ' + escHtml(r.issued) : ''}</span>` : ''}</td>
+          <td class="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">${escHtml(r.date)}</td>
+          <td class="py-2 px-3 text-slate-700">${escHtml(r.client)}</td>
+          <td class="py-2 px-3 text-right font-mono">${r.amount === '' ? '' : formatPHP(r.amount)}</td>
+          <td class="py-2 px-3 text-slate-600">${escHtml(r.note)}</td></tr>`).join('')
+        : `<tr><td colspan="7" class="py-6 text-center text-slate-500">${NR.filter === 'look' ? 'Nothing needs a look. Every number is accounted for.' : 'No numbers yet.'}</td></tr>`;
+      if (rows.length > shown.length) document.getElementById('nr-body').insertAdjacentHTML('beforeend', `<tr><td colspan="7" class="py-2 px-3 text-slate-500">Showing the newest 400 of ${rows.length}. Search for a number to see older ones.</td></tr>`);
+    }
+    function nrPrint() {
+      const kind = NR.kind, rows = nrRows(kind).filter(r => NR.filter !== 'look' || nrNeedsLook(r, kind)).slice(0, 1500), td = 'border:1px solid #ccc;padding:3px 5px;font-size:10px';
+      const html = `<div style="font-family:Arial,sans-serif;color:#0f172a"><h2 style="margin:0 0 4px">${kind} numbers${NR.filter === 'look' ? ': needs a look' : ''}</h2><p style="font-size:11px;margin:0 0 8px">${nrSummary(kind, nrRows(kind)).replace(/<[^>]+>/g, '')}</p>
+        <table style="border-collapse:collapse;width:100%"><tr>${['Number', 'Status', 'Used on', 'Date', 'Client', 'Amount', 'Note'].map(h => `<th style="${td};text-align:left">${h}</th>`).join('')}</tr>
+        ${rows.map(r => `<tr><td style="${td}">${nrFmt(kind, r.n)}</td><td style="${td}">${escHtml(/Also (typed|used) on/.test(r.note) ? 'Used twice' : r.status)}</td><td style="${td}">${escHtml(r.on)} ${escHtml(r.ref && r.ref !== r.on ? r.ref : '')}</td><td style="${td}">${escHtml(r.date)}</td><td style="${td}">${escHtml(r.client)}</td><td style="${td};text-align:right">${r.amount === '' ? '' : formatPHP(r.amount)}</td><td style="${td}">${escHtml(r.note)}</td></tr>`).join('')}</table></div>`;
+      closeModal('numreg-modal'); showPrintPreviewModal(`${kind} numbers ${getTodayDateStr()}`, html, 'max-w-[820px]');
     }
     function openCollectionForm() { try { onCollectionTypeChange(); } catch (e) {} openModal('col-form-modal'); setTimeout(() => { const n = document.getElementById('col-client-name'); if (n && !n.value) n.focus(); }, 60); }
     function newReservationShortcut() {
