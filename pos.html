@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-194</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-196</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -8787,7 +8787,7 @@ const eynsPush = (() => {
         return `
           <tr class="${csSel.has(t.id) ? 'bg-sky-50' : 'hover:bg-stone-50'}">
             <td class="py-2 px-2 text-center"><input type="checkbox" ${csSel.has(t.id) ? 'checked' : ''} onchange="csTick('${q}', this.checked)" /></td>
-            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${escHtml(t.id)}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${si ? ' • ' + escHtml(si) : ''}</span>${(t.contact || t.office) ? `<span class="block font-sans font-semibold text-[10px] text-emerald-800">${escHtml(t.contact || '')}${t.contact && t.office ? ' · ' : ''}${escHtml(t.office || '')}</span>` : ''}</td>
+            <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${escHtml(t.id)}${t.backEntry ? '<span class="ml-1.5 align-middle inline-block px-1.5 py-0.5 rounded bg-stone-200 text-slate-700 font-sans text-[9px] font-bold" title="Typed in from the paper OS booklet (More, Past A/R bill). Paper slips keep the number printed on them.">Paper slip</span>' : ''}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${si ? ' • ' + escHtml(si) : ''}</span>${(t.contact || t.office) ? `<span class="block font-sans font-semibold text-[10px] text-emerald-800">${escHtml(t.contact || '')}${t.contact && t.office ? ' · ' : ''}${escHtml(t.office || '')}</span>` : ''}</td>
             <td class="py-2 px-2.5 font-mono text-slate-500">${escHtml(t.date)}</td>
             <td class="py-2 px-2.5 text-slate-700">${escHtml(itemsText)}</td>
             <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(t.netAmount)}</td>
@@ -10072,7 +10072,8 @@ const eynsPush = (() => {
         const since = addDaysStr(getTodayDateStr(), -60), recent = list.filter(r => !r.date || r.date >= since);
         if (recent.length) for (let n = recent[0].n + 1; n < recent[recent.length - 1].n && n - recent[0].n < 3000; n++) if (!byN.has(n)) byN.set(n, { n, status: 'Not in the POS', on: '', ref: '', date: '', client: '', amount: '', note: 'Check the booklet: cancelled, or used without being typed in', missing: true });
       }
-      return [...byN.values()].sort((a, b) => b.n - a.n);
+      const paper = r => kind === 'OS' && /Past A\/R entry|paper/i.test(r.on);
+      return [...byN.values()].sort((a, b) => (paper(a) - paper(b)) || (b.n - a.n));
     }
     function nrNeedsLook(r, kind) {
       if (r.missing || /Also (typed|used) on|Typed again/.test(r.note) || /Refused/.test(r.status)) return true;
@@ -11511,6 +11512,7 @@ const eynsPush = (() => {
 
     // ---- The guest pays chosen order slips (room nights or restaurant) while still staying ----
     // Only order slips already SOLD can be picked. No new sale is made: the money settles the room charge, like the check-out settlement does.
+    function hotelPayRef(room) { return `PAY-R${String(room.number).replace(/[^A-Za-z0-9]/g, '')}-${Date.now().toString(36).toUpperCase()}`; }
     function payPickLines(room) {
       if (!room || !room.guest) return [];
       return hotelBill(room).lines.filter(l => l.kind === 'old' && /^(sale|food):/.test(l.key)).map(l => Object.assign({}, l, { due: scR2(l.amount - (l.disc || 0)) })).filter(l => l.due > 0.004);
@@ -11567,14 +11569,14 @@ const eynsPush = (() => {
           if (!r) return;
           if (r.skip) wantSi = false; else typedSi = r.si;
         }
-        if (!(await ensureNumbers(wantSi ? {} : { os: true }))) { showToast('Could not get a number. Check the connection and try again.', 'error'); return; }
+        // Paying slips that already have their own OS numbers is a payment, not a new sale: it gets a payment reference, never a new OS number.
         // The room may have been settled while the numbers were fetched
         if (!room.guest || room.guest !== g || payPickLines(room).filter(l => sel.some(q => q.key === l.key)).length !== sel.length) { showToast('That order slip was already settled. Nothing was charged twice.', 'warning'); m.remove(); openFolioModal(room); return; }
-        const osNo = `OS-${appState.nextOsNumber}`, siId = wantSi ? typedSi : osNo, today = getTodayDateStr();
+        const payRef = hotelPayRef(room), siId = wantSi ? typedSi : payRef, today = getTodayDateStr();
         const salesPicked = sel.filter(l => l.key.startsWith('sale:')).map(l => (g.roomSales || []).find(x => 'sale:' + x.txId === l.key)).filter(Boolean);
         const foodPicked = sel.filter(l => l.key.startsWith('food:')).map(l => (g.roomCharges || []).find(c => 'food:' + c.osNumber === l.key)).filter(Boolean);
         const txRecord = {
-          id: siId, siNumber: wantSi ? siId : '', osNumber: wantSi ? '' : osNo, date: today, time: getCurrentTimeStr(), source: 'Hotel',
+          id: siId, siNumber: wantSi ? siId : '', osNumber: '', payRef: wantSi ? '' : payRef, date: today, time: getCurrentTimeStr(), source: 'Hotel',
           subType: 'Room Payment (A/R settlement)', salesClassification: wantSi ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',
           detail: `Room ${room.number} — ${g.name} (paid ${sel.map(l => l.label.replace(/^(Restaurant|Room sale) /, '')).join(', ')}, still in-house)`,
           items: sel.map(l => ({ name: `${l.label}, now paid${l.disc > 0 ? ' (after discount)' : ''}`, qty: 1, price: l.due })),
@@ -11583,7 +11585,6 @@ const eynsPush = (() => {
         };
         if (D > 0) { txRecord.hotelDiscount = D; txRecord.discountEarlier = D; txRecord.discountReason = sel.filter(l => l.disc > 0).map(l => `${l.label}: ${l.d && l.d.reason || ''}`).join('; '); }
         appState.transactions.push(txRecord);
-        if (!wantSi) { appState.nextOsNumber += 1; appState.osHeld = false; }
         salesPicked.forEach(x => { x.paid = true; });
         foodPicked.forEach(c => { c.paid = true; c.paidMethod = method === 'GCash' ? 'Bank Payment' : method; c.paidDoc = siId; c.paidDate = today; });
         g.paidRoom = (g.paidRoom || 0) + scR2(salesPicked.reduce((a, x) => a + roomNetOf(x), 0));
@@ -11845,10 +11846,11 @@ const eynsPush = (() => {
         if (!r) return;
         if (r.skip) wantSi = false; else typedSi = r.si;
       }
-      if (!(await ensureNumbers(wantSi ? {} : { os: true }))) return;
-
-      const osNo = `OS-${appState.nextOsNumber}`;
-      const siId = wantSi ? typedSi : osNo;
+      // An OS number only for a new charge (room nights or overstay not on any slip yet). Paying slips that already have OS numbers is a payment: a payment reference.
+      const needOs = !wantSi && !settlementOnly;
+      if (needOs && !(await ensureNumbers({ os: true }))) return;
+      const osNo = needOs ? `OS-${appState.nextOsNumber}` : '', payRef = !wantSi && settlementOnly ? hotelPayRef(room) : '';
+      const siId = wantSi ? typedSi : (osNo || payRef);
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
 
@@ -11870,7 +11872,7 @@ const eynsPush = (() => {
       const txRecord = {
         id: siId,
         siNumber: wantSi ? siId : '',
-        osNumber: wantSi ? '' : osNo,
+        osNumber: osNo, payRef,
         date: today,
         time: timeNow,
         source: 'Hotel',
@@ -11903,7 +11905,7 @@ const eynsPush = (() => {
       if (kRes.amount > 0) { txRecord.keyDeposit = kRes.amount; txRecord.keyRefunded = kRes.refunded; txRecord.keyMethod = g.keyMethod || 'Cash'; }
 
       appState.transactions.push(txRecord);
-      if (!wantSi) { appState.nextOsNumber += 1; appState.osHeld = false; }
+      if (needOs) { appState.nextOsNumber += 1; appState.osHeld = false; }
       else if (siLaterSales.length) attachCoveringSi(typedSi);
 
       room.status = 'Dirty';
@@ -15663,7 +15665,7 @@ const eynsPush = (() => {
     }
 
     function openGuestFolioReceipt(tx) {
-      showPrintPreviewModal(`Service Invoice — ${tx.id}`, guestFolioReceiptHtml(tx), 'max-w-[440px]');
+      showPrintPreviewModal(`${/^PAY-/.test(String(tx.id)) ? 'Payment receipt' : 'Service Invoice'} — ${tx.id}`, guestFolioReceiptHtml(tx), 'max-w-[440px]');
     }
     function guestFolioReceiptHtml(tx) {
       const itemsHtml = (tx.items || [])
@@ -15694,8 +15696,8 @@ const eynsPush = (() => {
         <div class="text-xs text-slate-900 space-y-3">
           <div class="text-center border-b-2 border-slate-800 pb-3">
             <h2 class="font-extrabold text-base tracking-tight">EYNS' HOTEL & RESTAURANT</h2>
-            <p class="text-[11px] text-slate-600">Catanauan, Quezon • Front-Desk Service Invoice</p>
-            <p class="font-mono font-bold text-xs mt-1">${tx.siNumber ? 'INVOICE #' : 'ORDER SLIP #'}: ${tx.id}</p>
+            <p class="text-[11px] text-slate-600">Catanauan, Quezon • Front desk ${tx.siNumber ? "Service Invoice" : /^PAY-/.test(String(tx.id)) ? "payment receipt" : "order slip"}</p>
+            <p class="font-mono font-bold text-xs mt-1">${tx.siNumber ? 'INVOICE #' : /^PAY-/.test(String(tx.id)) ? 'PAYMENT RECEIPT #' : 'ORDER SLIP #'}: ${tx.id}</p>${/^PAY-/.test(String(tx.id)) ? '<p class="text-[10px] mt-0.5">Payment for order slips already issued. Not a new order slip.</p>' : ''}
           </div>
           <div class="grid grid-cols-2 gap-1 text-[11px] bg-slate-50 p-2.5 rounded border border-slate-200">
             <div><span class="text-slate-500">Guest / Client:</span><br/><strong>${tx.detail}</strong></div>
