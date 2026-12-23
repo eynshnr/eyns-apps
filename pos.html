@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-204</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-205</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -10217,17 +10217,17 @@ const eynsPush = (() => {
       return [...byN.values()].sort((a, b) => (paper(a) - paper(b)) || (b.n - a.n));
     }
     function nrNeedsLook(r, kind) {
-      if (r.missing || /Also (typed|used) on|Typed again/.test(r.note) || /Refused/.test(r.status)) return true;
+      if (r.missing || /Also (typed|used) on|Typed again|different sales/.test(r.note) || /Refused/.test(r.status)) return true;
       if (kind === 'OS') return r.status === 'Not used' || r.status === 'Voided' || (/^Handed out/.test(r.status) && (!r.issued || r.issued < addDaysStr(getTodayDateStr(), -2))) || r.status === 'On this till only';
       return /^(Cancelled|Replaced)/.test(r.status) || r.status === 'On this till only';
     }
     function nrBadge(r) {
       const st = r.status || '—', c = /^Used/.test(st) && !/Also/.test(r.note) ? 'bg-emerald-100 text-emerald-800' : /Also|Refused|Not in the POS/.test(st + r.note) ? 'bg-rose-100 text-rose-800' : /Voided|Cancelled|Replaced/.test(st) ? 'bg-stone-200 text-slate-700' : 'bg-amber-100 text-amber-900';
-      return `<span class="inline-block px-2 py-0.5 rounded-full font-bold text-[10px] ${c}">${escHtml(/Also (typed|used) on/.test(r.note) ? 'Used twice' : st)}</span>`;
+      return `<span class="inline-block px-2 py-0.5 rounded-full font-bold text-[10px] ${c}">${escHtml(/Also (typed|used) on|different sales/.test(r.note) ? 'Used twice' : st)}</span>`;
     }
     function nrSummary(kind, rows) {
       const cnt = f => rows.filter(f).length;
-      if (kind === 'OS') return `<b>${cnt(r => /^Used/.test(r.status))}</b> used · <b>${cnt(r => r.status === 'On an open tab')}</b> on open tabs · <b>${cnt(r => /^Handed out|stock/.test(r.status))}</b> handed out, not used yet · <b>${cnt(r => r.status === 'Not used')}</b> not used (renumbered or tab closed) · <b>${cnt(r => r.status === 'Voided')}</b> voided${cnt(r => /Also used on/.test(r.note)) ? ` · <b class="text-rose-700">${cnt(r => /Also used on/.test(r.note))} used twice</b>` : ''}.
+      if (kind === 'OS') return `<b>${cnt(r => /^Used/.test(r.status))}</b> used · <b>${cnt(r => r.status === 'On an open tab')}</b> on open tabs · <b>${cnt(r => /^Handed out|stock/.test(r.status))}</b> handed out, not used yet · <b>${cnt(r => r.status === 'Not used')}</b> not used (renumbered or tab closed) · <b>${cnt(r => r.status === 'Voided')}</b> voided${cnt(r => /Also used on|different sales/.test(r.note)) ? ` · <b class="text-rose-700">${cnt(r => /Also used on|different sales/.test(r.note))} used twice</b>` : ''}.
         <span class="block text-slate-500 mt-0.5">OS numbers are handed out by the sheet in batches, so a number that skips in the POS is listed here as handed out, not used, renumbered or voided, with the device and time it went to.</span>`;
       const hi = rows.find(r => !r.missing && r.status), miss = rows.filter(r => r.missing).map(r => r.n).sort((a, b) => a - b);
       const f = n => nrFmt('SI', n), missTxt = !miss.length ? 'none' : miss.length <= 8 ? miss.map(f).join(', ') : `${miss.length} numbers (${f(miss[0])} to ${f(miss[miss.length - 1])})`;
@@ -10258,7 +10258,7 @@ const eynsPush = (() => {
       const kind = NR.kind, rows = nrRows(kind).filter(r => NR.filter !== 'look' || nrNeedsLook(r, kind)).slice(0, 1500), td = 'border:1px solid #ccc;padding:3px 5px;font-size:10px';
       const html = `<div style="font-family:Arial,sans-serif;color:#0f172a"><h2 style="margin:0 0 4px">${kind} numbers${NR.filter === 'look' ? ': needs a look' : ''}</h2><p style="font-size:11px;margin:0 0 8px">${nrSummary(kind, nrRows(kind)).replace(/<[^>]+>/g, '')}</p>
         <table style="border-collapse:collapse;width:100%"><tr>${['Number', 'Status', 'Used on', 'Date', 'Client', 'Amount', 'Note'].map(h => `<th style="${td};text-align:left">${h}</th>`).join('')}</tr>
-        ${rows.map(r => `<tr><td style="${td}">${nrFmt(kind, r.n)}</td><td style="${td}">${escHtml(/Also (typed|used) on/.test(r.note) ? 'Used twice' : r.status)}</td><td style="${td}">${escHtml(r.on)} ${escHtml(r.ref && r.ref !== r.on ? r.ref : '')}</td><td style="${td}">${escHtml(r.date)}</td><td style="${td}">${escHtml(r.client)}</td><td style="${td};text-align:right">${r.amount === '' ? '' : formatPHP(r.amount)}</td><td style="${td}">${escHtml(r.note)}</td></tr>`).join('')}</table></div>`;
+        ${rows.map(r => `<tr><td style="${td}">${nrFmt(kind, r.n)}</td><td style="${td}">${escHtml(/Also (typed|used) on|different sales/.test(r.note) ? 'Used twice' : r.status)}</td><td style="${td}">${escHtml(r.on)} ${escHtml(r.ref && r.ref !== r.on ? r.ref : '')}</td><td style="${td}">${escHtml(r.date)}</td><td style="${td}">${escHtml(r.client)}</td><td style="${td};text-align:right">${r.amount === '' ? '' : formatPHP(r.amount)}</td><td style="${td}">${escHtml(r.note)}</td></tr>`).join('')}</table></div>`;
       closeModal('numreg-modal'); showPrintPreviewModal(`${kind} numbers ${getTodayDateStr()}`, html, 'max-w-[820px]');
     }
     function openCollectionForm() { try { onCollectionTypeChange(); } catch (e) {} openModal('col-form-modal'); setTimeout(() => { const n = document.getElementById('col-client-name'); if (n && !n.value) n.focus(); }, 60); }
