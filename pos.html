@@ -1923,7 +1923,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-191</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-192</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4745,16 +4745,28 @@ const eynsPush = (() => {
     // ---- SERVICE INVOICE numbers come from the BIR booklet. The cashier types the number printed on the paper copy. ----
     // (Order Slip numbers are still handed out by the app.)
     const siNumOf = x => { const m = String(x || '').match(/SI-?\s*0*(\d+)/i) || String(x || '').match(/^\s*0*(\d+)\s*$/); return m ? parseInt(m[1], 10) : null; };
-    function siRegistry() {
-      const reg = new Map(); let last = null;
+    // Every Service Invoice number recorded anywhere: on a sale, given later to an A/R slip (A/R payment, Issue SI later), on a Service Invoice for client slips,
+    // on a deposit or event bill, and on typed-in past entries. Each SI number is one paper invoice, so every one of these counts.
+    const siNumsIn = x => (String(x || '').match(/SI-?\s*0*\d+/gi) || []).map(siNumOf).filter(n => n !== null);
+    function siUsedList() {
+      const out = [], add = (x, where, date, typed, voided) => siNumsIn(x).forEach(n => out.push({ n, where, date: String(date || ''), typed: !!typed, voided: !!voided }));
       (appState.transactions || []).forEach(t => {
-        const typed = !!t.siTyped;
-        [t.siNumber, t.laterSi && t.laterSi.number].forEach(x => { const n = siNumOf(x); if (n !== null && !reg.has(n)) reg.set(n, { id: t.id, typed: typed || !!(t.laterSi && t.laterSi.number === x && t.laterSiTyped) }); });
-        if (t.siNumber && t.source !== 'A/R Collection') last = t.siNumber;
+        add(t.siNumber, t.id, t.date, t.siTyped, t.voided);
+        if (t.laterSi && t.laterSi.number) add(t.laterSi.number, t.id + ' (SI given later)', t.laterSi.date || t.date, t.laterSiTyped, t.voided);
+        if (/^SI-/i.test(String(t.id))) add(t.id, t.id, t.date, true, t.voided);
       });
-      // an invoice number written on a typed-in past entry ("OS-1234 / SI-0567") is taken too
-      backList().filter(t => !t.voided).forEach(t => String(t.docNo || '').split(/[\/,;]+/).filter(x => /^\s*SI/i.test(x)).forEach(x => { const n = siNumOf(x); if (n !== null && !reg.has(n)) reg.set(n, { id: t.id + ' (past entry)', typed: true }); }));
-      return { reg, last };
+      siReg().forEach(x => add(x.id, `Service Invoice for ${x.client || 'a client'}`, x.date, true, !siIsLive(x)));
+      (appState.collections || []).forEach(c => c && add(c.siNumber, c.id, c.siDate || c.date, true));
+      try { backList().filter(t => !t.voided).forEach(t => String(t.docNo || '').split(/[\/,;]+/).filter(x => /^\s*SI/i.test(x)).forEach(x => add(x, t.id + ' (past entry)', t.date, true))); } catch (e) {}
+      return out;
+    }
+    function siRegistry() {
+      const reg = new Map(), used = siUsedList();
+      used.forEach(u => { const h = reg.get(u.n); if (!h) reg.set(u.n, { id: u.where, typed: u.typed }); else if (u.typed && !h.typed) reg.set(u.n, { id: u.where, typed: true }); });
+      // "Last" = the highest number used in the last 60 days (booklets go up in order), not whichever record happens to be last in the list.
+      const since = addDaysStr(getTodayDateStr(), -60); let lastN = null;
+      used.forEach(u => { if ((!u.date || u.date >= since) && (lastN === null || u.n > lastN)) lastN = u.n; });
+      return { reg, last: lastN === null ? null : 'SI-' + String(lastN).padStart(4, '0'), used };
     }
     /** Asks for the booklet number. Resolves { si: 'SI-123' }, { skip: true } (Order Slip only, invoice later) or null (cancelled). */
     // Asks HOW an A/R payment was received: cash (drawer), bank payment or check (not in the drawer). Returns { method, ref, label } or null.
@@ -4793,7 +4805,7 @@ const eynsPush = (() => {
         const { reg, last } = siRegistry();
         document.getElementById('si-title').textContent = o.title || 'Service Invoice number';
         document.getElementById('si-amount').textContent = o.amount !== undefined ? `Amount on this invoice: ${formatPHP(o.amount)}` : '';
-        document.getElementById('si-last').textContent = last ? `Last invoice number recorded here: ${last}` : 'No invoice number recorded yet.';
+        document.getElementById('si-last').textContent = last ? `Highest invoice number recorded: ${last}` : 'No invoice number recorded yet.';
         document.getElementById('si-skip').classList.toggle('hidden', !o.canSkip);
         document.getElementById('si-cancel').classList.toggle('hidden', !!o.noCancel);
         msg.className = 'hidden text-xs font-bold rounded-lg px-3 py-2'; msg.textContent = ''; inp.value = ''; let okFor = '';
@@ -4814,7 +4826,16 @@ const eynsPush = (() => {
           if (hit && hit.typed) { warn(`${tag} was already used on ${hit.id}. Check the booklet: each invoice number can be used only once.`, 'err'); return; }
           if (hit && okFor !== digits) { warn(`An older app-numbered record (${hit.id}) has this number. If the booklet copy really says ${tag}, press Save number again.`, 'warn'); okFor = digits; return; }
           const lastN = siNumOf(last);
-          if (lastN !== null && Math.abs(n - lastN) > 1 && okFor !== digits) { warn(`The last invoice recorded was ${last}. You typed ${tag}${n > lastN ? ` (skips ${n - lastN - 1} number${n - lastN - 1 === 1 ? '' : 's'})` : ' (lower than the last one)'}. If the booklet copy really says ${digits}, press Save number again.`, 'warn'); okFor = digits; return; }
+          if (lastN !== null && Math.abs(n - lastN) > 1 && okFor !== digits) {
+            const lo = Math.min(n, lastN), hi = Math.max(n, lastN), miss = [];
+            for (let x = lo + 1; x < hi && miss.length < 30; x++) if (!reg.has(x)) miss.push(x);
+            const f = x => 'SI-' + String(x).padStart(4, '0');
+            const missTxt = !miss.length ? '' : miss.length <= 6 ? miss.map(f).join(', ') : `${f(miss[0])} to ${f(miss[miss.length - 1])}`;
+            warn(n > lastN
+              ? `The highest invoice recorded is ${last}. You typed ${tag}.${missTxt ? ` Not recorded anywhere in the POS: ${missTxt}. Check the booklet for those copies (cancelled, or used without being typed in).` : ''} If the booklet copy really says ${tag}, press Save number again.`
+              : `${tag} is lower than the highest invoice recorded (${last}). If the booklet copy really says ${tag}, press Save number again.`, 'warn');
+            okFor = digits; return;
+          }
           done({ si: tag });
         };
       });
@@ -15825,7 +15846,14 @@ const eynsPush = (() => {
         const f = n => `${prefix}-${pad ? String(n).padStart(pad, '0') : n}`;
         return { count: list.length, first: list.length ? f(list[0]) : '—', last: list.length ? f(list[list.length - 1]) : '—', gaps: gaps.map(f) };
       };
-      const os = nums('OS'), si = nums('SI');
+      const os = nums('OS');
+      // SI: every place an invoice number is kept (sales, SI given later to A/R slips, Service Invoices, deposits), not just the sale numbers
+      const si = (() => {
+        const used = siUsedList(), every = new Set(used.map(u => u.n)), list = [...new Set(used.filter(u => u.date === targetDate).map(u => u.n))].sort((a, b) => a - b), gaps = [];
+        if (list.length) for (let n = list[0]; n <= list[list.length - 1]; n++) if (!every.has(n)) gaps.push(n);
+        const f = n => 'SI-' + String(n).padStart(4, '0');
+        return { count: list.length, first: list.length ? f(list[0]) : '—', last: list.length ? f(list[list.length - 1]) : '—', gaps: gaps.map(f) };
+      })();
       const numHtml = sect('5. Document Number Control (OS and SI series)', table(['Series', 'Used today', 'First', 'Last', 'Missing in between'],
         [['Order Slip (OS)', os], ['Service Invoice (SI)', si]].map(([n, o]) =>
           `<tr><td class="${td}">${n}</td><td class="${tdr}">${o.count}</td><td class="${td}">${o.first}</td><td class="${td}">${o.last}</td><td class="${td}">${o.gaps.length ? o.gaps.join(', ') : 'None'}</td></tr>`), ''));
