@@ -2021,7 +2021,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-189</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-190</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -8702,7 +8702,7 @@ const eynsPush = (() => {
           <button type="button" class="dd-item" onclick="ddClose();openBillingModal('', csIds())">Prepare billing for these</button>
           ${canListClients() ? `<button type="button" class="dd-item" onclick="ddClose();openMoveOs(csIds())">Move to another client</button>` : ''}
         </div></details>
-        <button type="button" onclick="csClear()" class="ml-auto px-2 py-1.5 rounded-lg text-slate-600 font-bold underline">Clear</button>`;
+        <button type="button" onclick="csClear()" title="Untick all the slips. Nothing is paid or changed." class="ml-auto px-2 py-1.5 rounded-lg text-slate-600 font-bold underline" data-testid="cs-untick">Untick all</button>`;
     }
     function csIds() { return [...csSel]; }
 
