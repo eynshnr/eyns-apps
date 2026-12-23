@@ -367,6 +367,7 @@
             <button id="menu-edit-btn" class="more-item" onclick="openMenuEditor()" title="Add a dish, change a price, hide a dish from the menu"><i class="fa-solid fa-utensils"></i><span>Edit menu</span></button>
             <div class="more-h">Find &amp; reports</div>
             <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
+            <button onclick="openNumReg()" class="more-item" data-testid="more-numreg" title="Every OS and SI number: where it was used, and any number missing, not used or used twice"><i class="fa-solid fa-list-ol"></i><span>OS &amp; SI numbers</span></button>
             <button id="insights-btn" onclick="openInsights()" class="hidden more-item" title="Owner: occupancy, best sellers, busy hours"><i class="fa-solid fa-chart-line"></i><span>Insights</span></button>
             <button id="fin-btn" onclick="openFinancials()" class="hidden more-item" title="Owner: monthly income statement"><i class="fa-solid fa-scale-balanced"></i><span>Financials</span></button>
             <div class="more-h">This tablet</div>
@@ -813,113 +814,15 @@
       <div id="reservation-board" class="hidden"></div>
 
       <!-- COLLECTIONS SECTION: Downpayments & Reservations -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pt-2">
-        <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-sky-200 shadow-xs">
-          <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-stone-100">
-            <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
-              <i class="fa-solid fa-hand-holding-dollar"></i>
-            </div>
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Record Collection (Downpayment / Reservation)</h3>
-              <p class="text-xs text-slate-500">Held in Cash Box until full payment & Service Invoice is issued</p>
-            </div>
-          </div>
-          <form id="collection-form" onsubmit="submitCollectionEntry(event)" class="space-y-3 text-xs">
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">How is this reservation secured? *</label>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="col-basis-group">
-                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
-                  <input type="radio" name="col-basis" value="50% Downpayment" checked onchange="onCollectionBasisChange()" class="mt-0.5" />
-                  <span><strong class="block">50% downpayment</strong><span class="text-[10px] text-slate-500">Half of the contract total, collected now</span></span>
-                </label>
-                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
-                  <input type="radio" name="col-basis" value="Reservation Fee" onchange="onCollectionBasisChange()" class="mt-0.5" />
-                  <span><strong class="block">Reservation fee</strong><span class="text-[10px] text-slate-500">A specific amount you set</span></span>
-                </label>
-                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
-                  <input type="radio" name="col-basis" value="Bill Later" onchange="onCollectionBasisChange()" class="mt-0.5" />
-                  <span><strong class="block">Billed client</strong><span class="text-[10px] text-slate-500">No money now. Reserved, billed after the event</span></span>
-                </label>
-              </div>
-              <p id="col-basis-hint" class="text-[10px] text-slate-500 mt-1"></p>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Client / Guest Name *</label>
-                <input type="text" id="col-client-name" required placeholder="e.g., Santos Wedding / Room 201" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Reservation / Event Type *</label>
-                <select id="col-type" onchange="onCollectionTypeChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
-                  <option value="Hotel Room Reservation">Hotel Room Reservation</option>
-                  <option value="Event / Catering Downpayment">Event / Catering Downpayment</option>
-                  <option value="Function Hall Booking">Function Hall Booking</option>
-                </select>
-              </div>
-            </div>
-            <div id="col-hotel-fields" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3 bg-sky-50/60 border border-sky-200 rounded-xl p-3">
-              <div class="col-span-2">
-                <label class="block font-bold text-slate-700 mb-1">Room to reserve *</label>
-                <select id="col-room" onchange="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Nights *</label>
-                <input type="number" id="col-nights" min="1" max="60" value="1" oninput="onCollectionDatesChanged('nights')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Pax</label>
-                <input type="number" id="col-pax" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div class="col-span-2 sm:col-span-4">
-                <label class="block font-bold text-slate-700 mb-1">Guest contact #</label>
-                <input type="text" id="col-contact" placeholder="0917-XXX-XXXX" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <p id="col-room-note" class="col-span-2 sm:col-span-4 text-[11px] text-sky-900"></p>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label id="col-amount-label" class="block font-bold text-slate-700 mb-1">Downpayment Collected (₱) *</label>
-                <input type="number" step="0.01" min="1" id="col-amount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:outline-none" />
-              </div>
-              <div>
-                <label id="col-total-label" class="block font-bold text-slate-700 mb-1">Total Contract / Bill (₱)</label>
-                <input type="number" step="0.01" min="0" id="col-contract-total" oninput="recomputeHalfDownpayment()" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Payment Method *</label>
-                <select id="col-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
-                  <option value="Cash">Cash</option>
-                  <option value="GCash">Bank Payment</option>
-                </select>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label id="col-date-label" class="block font-bold text-slate-700 mb-1">Event / Check-In Date</label>
-                <input type="date" id="col-target-date" oninput="onCollectionDatesChanged('in')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div id="col-checkout-box" class="hidden">
-                <label class="block font-bold text-slate-700 mb-1">Check-out date *</label>
-                <input type="date" id="col-checkout" oninput="onCollectionDatesChanged('out')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Notes / Ref #</label>
-                <input type="text" id="col-notes" placeholder="e.g., 50% DP for 80 pax catering" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" />
-              </div>
-            </div>
-            <button type="submit" id="col-submit-btn" class="w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs shadow-sm transition">
-              + Record Downpayment Collection
-            </button>
-          </form>
-        </div>
-
-        <div class="lg:col-span-7 bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
+      <div class="pt-2">
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
           <div class="p-4 bg-stone-50 border-b border-stone-200 flex items-center justify-between">
             <div>
               <h3 class="text-sm font-bold text-slate-900">Active Collections Ledger (Unbilled Deposits)</h3>
-              <p class="text-[11px] text-slate-500">Click "Issue SI & Recognize Sale" once full balance is paid</p>
+              <p class="text-[11px] text-slate-500">Money held for reservations and events. Press "Issue SI & Recognize Sale" once the full balance is paid.</p>
             </div>
-            <span id="collections-count-badge" class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900">0 Held</span>
+            <span class="flex items-center gap-2"><span id="collections-count-badge" class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900">0 Held</span>
+              <button type="button" onclick="openCollectionForm()" data-testid="col-open" class="px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i>Record a downpayment or reservation</button></span>
           </div>
           <div class="overflow-x-auto max-h-72">
             <table class="w-full text-left border-collapse text-xs">
@@ -2001,7 +1904,7 @@
             <input id="paper-len" type="number" inputmode="numeric" min="60" max="600" step="10" value="" placeholder="Auto" onchange="setPaperLen(this.value)" class="w-14 px-1.5 py-2 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-center"> mm</span>
         </label>
         <button id="print-pdf-btn" onclick="saveReportPdf()" class="hidden px-4 py-2.5 rounded-xl bg-white border border-emerald-900 text-emerald-900 text-xs font-bold shadow-sm flex items-center gap-2" title="Makes an A4 PDF file. Open it and print it on the A4 printer. Use this if Print sends the report to the POS printer.">
-          <i class="fa-solid fa-file-pdf"></i> Save as A4 PDF
+          <i class="fa-solid fa-file-pdf"></i> Print on the A4 printer
         </button>
         <button onclick="shareReceiptAsJpeg()" class="px-4 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow-sm flex items-center gap-2" title="Save as a picture, or share it straight to Messenger">
           <i class="fa-solid fa-image"></i> Share as JPEG
@@ -2021,7 +1924,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-189</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-193</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2618,6 +2521,149 @@
   </div>
 
   <!-- Events board: take a reservation fee or downpayment without leaving the board -->
+  <!-- Record a downpayment / reservation (opened from Reservations & Deposits, New reservation, online requests) -->
+  <div id="col-form-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+        <div class="bg-white p-5 rounded-2xl shadow-2xl max-w-xl w-full border border-sky-200">
+          <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-stone-100">
+            <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
+              <i class="fa-solid fa-hand-holding-dollar"></i>
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Record Collection (Downpayment / Reservation)</h3>
+              <p class="text-xs text-slate-500">Held in Cash Box until full payment & Service Invoice is issued</p>
+            </div>
+            <button type="button" data-close onclick="closeModal('col-form-modal')" class="ml-auto shrink-0 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 text-xs font-bold">Close</button>
+          </div>
+          <form id="collection-form" onsubmit="submitCollectionEntry(event)" class="space-y-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">How is this reservation secured? *</label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="col-basis-group">
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="50% Downpayment" checked onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">50% downpayment</strong><span class="text-[10px] text-slate-500">Half of the contract total, collected now</span></span>
+                </label>
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="Reservation Fee" onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">Reservation fee</strong><span class="text-[10px] text-slate-500">A specific amount you set</span></span>
+                </label>
+                <label class="flex items-start gap-2 p-2.5 rounded-xl border border-stone-300 cursor-pointer has-[:checked]:border-sky-700 has-[:checked]:bg-sky-50">
+                  <input type="radio" name="col-basis" value="Bill Later" onchange="onCollectionBasisChange()" class="mt-0.5" />
+                  <span><strong class="block">Billed client</strong><span class="text-[10px] text-slate-500">No money now. Reserved, billed after the event</span></span>
+                </label>
+              </div>
+              <p id="col-basis-hint" class="text-[10px] text-slate-500 mt-1"></p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Client / Guest Name *</label>
+                <input type="text" id="col-client-name" required placeholder="e.g., Santos Wedding / Room 201" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-emerald-700 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Reservation / Event Type *</label>
+                <select id="col-type" onchange="onCollectionTypeChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
+                  <option value="Hotel Room Reservation">Hotel Room Reservation</option>
+                  <option value="Event / Catering Downpayment">Event / Catering Downpayment</option>
+                  <option value="Function Hall Booking">Function Hall Booking</option>
+                </select>
+              </div>
+            </div>
+            <div id="col-hotel-fields" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3 bg-sky-50/60 border border-sky-200 rounded-xl p-3">
+              <div class="col-span-2">
+                <label class="block font-bold text-slate-700 mb-1">Room to reserve *</label>
+                <select id="col-room" onchange="onCollectionRoomChange()" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none"></select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Nights *</label>
+                <input type="number" id="col-nights" min="1" max="60" value="1" oninput="onCollectionDatesChanged('nights')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Pax</label>
+                <input type="number" id="col-pax" min="1" max="10" value="2" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div class="col-span-2 sm:col-span-4">
+                <label class="block font-bold text-slate-700 mb-1">Guest contact #</label>
+                <input type="text" id="col-contact" placeholder="0917-XXX-XXXX" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <p id="col-room-note" class="col-span-2 sm:col-span-4 text-[11px] text-sky-900"></p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label id="col-amount-label" class="block font-bold text-slate-700 mb-1">Downpayment Collected (₱) *</label>
+                <input type="number" step="0.01" min="1" id="col-amount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold focus:outline-none" />
+              </div>
+              <div>
+                <label id="col-total-label" class="block font-bold text-slate-700 mb-1">Total Contract / Bill (₱)</label>
+                <input type="number" step="0.01" min="0" id="col-contract-total" oninput="recomputeHalfDownpayment()" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Payment Method *</label>
+                <select id="col-method" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:outline-none">
+                  <option value="Cash">Cash</option>
+                  <option value="GCash">Bank Payment</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label id="col-date-label" class="block font-bold text-slate-700 mb-1">Event / Check-In Date</label>
+                <input type="date" id="col-target-date" oninput="onCollectionDatesChanged('in')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div id="col-checkout-box" class="hidden">
+                <label class="block font-bold text-slate-700 mb-1">Check-out date *</label>
+                <input type="date" id="col-checkout" oninput="onCollectionDatesChanged('out')" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono focus:outline-none" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Notes / Ref #</label>
+                <input type="text" id="col-notes" placeholder="e.g., 50% DP for 80 pax catering" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none" />
+              </div>
+            </div>
+            <button type="submit" id="col-submit-btn" class="w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs shadow-sm transition">
+              + Record Downpayment Collection
+            </button>
+          </form>
+        </div>
+  </div>
+  <!-- How to print an A4 report on a PC whose Chrome prints straight to the slip printer -->
+  <div id="a4-help-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[90] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-stone-200 text-sm">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 rounded-t-2xl">
+        <div><h3 class="font-extrabold">A4 PDF saved</h3><p id="a4h-name" class="text-[11px] text-emerald-300 break-all"></p></div>
+        <button type="button" data-close onclick="closeModal('a4-help-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Done</button>
+      </div>
+      <div class="p-5 space-y-2.5 text-slate-700">
+        <p>Chrome on this PC prints straight to the slip printer, so print the PDF from <b>Microsoft Edge</b>:</p>
+        <p><b>1.</b> Open the <b>Downloads</b> folder (or press Ctrl+J in Chrome, then <b>Show in folder</b>).</p>
+        <p><b>2.</b> Right-click the PDF, <b>Open with</b>, <b>Microsoft Edge</b>.</p>
+        <p><b>3.</b> Press <b>Ctrl+P</b>, pick the <b>A4 printer</b>, paper <b>A4</b>, then Print.</p>
+        <p class="text-[11px] text-slate-500">Tip: set Edge as the PDF app once (right-click a PDF, Open with, Choose another app, Edge, Always). Then the PDF opens in Edge with a double-click.</p>
+        <label class="flex items-center gap-2 text-xs text-slate-600 pt-1"><input type="checkbox" onchange="a4HelpOff(this.checked)"> Don't show these steps again on this PC</label>
+      </div>
+    </div>
+  </div>
+  <!-- OS & SI numbers: the two registers from the sheet (OS_Numbers, SI_Numbers) -->
+  <div id="numreg-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full border border-stone-200 flex flex-col">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 rounded-t-2xl">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">OS &amp; SI numbers</h3><p id="nr-sub" class="text-[11px] text-emerald-300"></p></div>
+        <button type="button" data-close onclick="closeModal('numreg-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="p-4 flex flex-wrap items-center gap-2 text-xs border-b border-stone-200">
+        <div class="inline-flex rounded-xl bg-stone-100 p-1 font-bold" role="tablist">
+          <button type="button" id="nr-t-os" onclick="nrSet('kind','OS')" class="px-3 py-1.5 rounded-lg">OS numbers</button>
+          <button type="button" id="nr-t-si" onclick="nrSet('kind','SI')" class="px-3 py-1.5 rounded-lg">SI numbers</button>
+        </div>
+        <select id="nr-filter" onchange="nrSet('filter',this.value)" class="px-2 py-2 rounded-lg border border-stone-300 bg-white font-semibold">
+          <option value="look">Needs a look</option><option value="all">Every number</option>
+        </select>
+        <input id="nr-q" type="search" oninput="nrSet('q',this.value)" placeholder="Number, client or OS…" class="flex-1 min-w-[10rem] px-3 py-2 rounded-lg border border-stone-300">
+        <button type="button" onclick="nrPrint()" class="px-3 py-2 rounded-lg bg-white border border-stone-300 font-bold"><i class="fa-solid fa-print mr-1"></i>Print</button>
+      </div>
+      <div id="nr-sum" class="px-4 py-3 text-xs text-slate-700 bg-stone-50 border-b border-stone-200"></div>
+      <div class="overflow-auto" style="max-height:calc(100dvh - 17rem)"><table class="w-full text-left text-xs"><thead class="bg-white sticky top-0 shadow-[0_1px_0_#e7e5e4]"><tr class="text-slate-500">
+        <th class="py-2 px-3 font-semibold">Number</th><th class="py-2 px-3 font-semibold">Status</th><th class="py-2 px-3 font-semibold">Used on</th><th class="py-2 px-3 font-semibold">Date</th><th class="py-2 px-3 font-semibold">Client</th><th class="py-2 px-3 font-semibold text-right">Amount</th><th class="py-2 px-3 font-semibold">Note</th>
+      </tr></thead><tbody id="nr-body"></tbody></table></div>
+    </div>
+  </div>
   <div id="evb-fee-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
@@ -3716,6 +3762,9 @@ const eynsPush = (() => {
             bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
         }
+        if (payload.numberRegisters && Array.isArray(payload.numberRegisters.os) && Array.isArray(payload.numberRegisters.si)) {
+          appState.numReg = { os: payload.numberRegisters.os, si: payload.numberRegisters.si, at: new Date().toISOString() };   // OS_Numbers and SI_Numbers tabs: every number, wherever it was used
+        }
         if (Array.isArray(payload.siRegister)) {
           const arrJ = (txt) => { try { const a = JSON.parse(txt || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
           appState.siReg = payload.siRegister.filter(r => r.si_number).map(r => ({ id: String(r.si_number), client: String(r.client || ''), date: formatAnyDate(r.si_date), amount: Number(r.amount) || 0, osIds: String(r.os_ids || '').split(',').map(x => x.trim()).filter(Boolean), osTotal: Number(r.os_total) || 0, variance: Number(r.variance) || 0, fee: Number(r.fee) || 0, feeVat: Number(r.fee_vat) || 0, status: String(r.status || 'Open'), payments: arrJ(r.payments_json), refunds: arrJ(r.refunds_json), note: String(r.note || ''), by: String(r.issued_by || ''), approvedBy: String(r.approved_by || ''), replaces: String(r.replaces || '') }));
@@ -4724,16 +4773,34 @@ const eynsPush = (() => {
     // ---- SERVICE INVOICE numbers come from the BIR booklet. The cashier types the number printed on the paper copy. ----
     // (Order Slip numbers are still handed out by the app.)
     const siNumOf = x => { const m = String(x || '').match(/SI-?\s*0*(\d+)/i) || String(x || '').match(/^\s*0*(\d+)\s*$/); return m ? parseInt(m[1], 10) : null; };
-    function siRegistry() {
-      const reg = new Map(); let last = null;
+    // Every Service Invoice number recorded anywhere: on a sale, given later to an A/R slip (A/R payment, Issue SI later), on a Service Invoice for client slips,
+    // on a deposit or event bill, and on typed-in past entries. Each SI number is one paper invoice, so every one of these counts.
+    const siNumsIn = x => (String(x || '').match(/SI-?\s*0*\d+/gi) || []).map(siNumOf).filter(n => n !== null);
+    function siUsedList() {
+      const out = [], add = (x, where, date, typed, voided) => siNumsIn(x).forEach(n => out.push({ n, where, date: String(date || ''), typed: !!typed, voided: !!voided }));
       (appState.transactions || []).forEach(t => {
-        const typed = !!t.siTyped;
-        [t.siNumber, t.laterSi && t.laterSi.number].forEach(x => { const n = siNumOf(x); if (n !== null && !reg.has(n)) reg.set(n, { id: t.id, typed: typed || !!(t.laterSi && t.laterSi.number === x && t.laterSiTyped) }); });
-        if (t.siNumber && t.source !== 'A/R Collection') last = t.siNumber;
+        add(t.siNumber, t.id, t.date, t.siTyped, t.voided);
+        if (t.laterSi && t.laterSi.number) add(t.laterSi.number, t.id + ' (SI given later)', t.laterSi.date || t.date, t.laterSiTyped, t.voided);
+        if (/^SI-/i.test(String(t.id))) add(t.id, t.id, t.date, true, t.voided);
       });
-      // an invoice number written on a typed-in past entry ("OS-1234 / SI-0567") is taken too
-      backList().filter(t => !t.voided).forEach(t => String(t.docNo || '').split(/[\/,;]+/).filter(x => /^\s*SI/i.test(x)).forEach(x => { const n = siNumOf(x); if (n !== null && !reg.has(n)) reg.set(n, { id: t.id + ' (past entry)', typed: true }); }));
-      return { reg, last };
+      siReg().forEach(x => add(x.id, `Service Invoice for ${x.client || 'a client'}`, x.date, true, !siIsLive(x)));
+      // The sheet's SI register: every SI from every device, whichever way it was given
+      const nr = appState.numReg; if (nr && Array.isArray(nr.si)) nr.si.forEach(r => r && r.status && add(r.si_number, `${r.kind || 'SI'}${r.refs ? ': ' + r.refs : ''}`, r.date, true, /^(Cancelled|Replaced)/.test(String(r.status))));
+      (appState.collections || []).forEach(c => c && add(c.siNumber, c.id, c.siDate || c.date, true));
+      try { backList().filter(t => !t.voided).forEach(t => String(t.docNo || '').split(/[\/,;]+/).filter(x => /^\s*SI/i.test(x)).forEach(x => add(x, t.id + ' (past entry)', t.date, true))); } catch (e) {}
+      // Not on the sheet yet: waiting to send (offline, weak Wi-Fi) or refused by the sheet. Their invoice numbers are still used on paper.
+      const pend = (it, why) => { const d = it && it.data; if (!d) return; [d.siNumber, d.si_number, d.number, d.id].forEach(x => { if (/^\s*SI/i.test(String(x || ''))) add(x, `${d.txn_id || d.id || it.sheet} (${why})`, d.date || d.si_date || '', true); }); };
+      try { readOutbox().forEach(it => pend(it, 'waiting to send')); } catch (e) {}
+      try { failedRead().forEach(it => pend(it, 'refused by the sheet, see the failed list')); } catch (e) {}
+      return out;
+    }
+    function siRegistry() {
+      const reg = new Map(), used = siUsedList();
+      used.forEach(u => { const h = reg.get(u.n); if (!h) reg.set(u.n, { id: u.where, typed: u.typed }); else if (u.typed && !h.typed) reg.set(u.n, { id: u.where, typed: true }); });
+      // "Last" = the highest number used in the last 60 days (booklets go up in order), not whichever record happens to be last in the list.
+      const since = addDaysStr(getTodayDateStr(), -60); let lastN = null;
+      used.forEach(u => { if ((!u.date || u.date >= since) && (lastN === null || u.n > lastN)) lastN = u.n; });
+      return { reg, last: lastN === null ? null : 'SI-' + String(lastN).padStart(4, '0'), used };
     }
     /** Asks for the booklet number. Resolves { si: 'SI-123' }, { skip: true } (Order Slip only, invoice later) or null (cancelled). */
     // Asks HOW an A/R payment was received: cash (drawer), bank payment or check (not in the drawer). Returns { method, ref, label } or null.
@@ -4772,7 +4839,7 @@ const eynsPush = (() => {
         const { reg, last } = siRegistry();
         document.getElementById('si-title').textContent = o.title || 'Service Invoice number';
         document.getElementById('si-amount').textContent = o.amount !== undefined ? `Amount on this invoice: ${formatPHP(o.amount)}` : '';
-        document.getElementById('si-last').textContent = last ? `Last invoice number recorded here: ${last}` : 'No invoice number recorded yet.';
+        document.getElementById('si-last').textContent = last ? `Highest invoice number recorded: ${last}` : 'No invoice number recorded yet.';
         document.getElementById('si-skip').classList.toggle('hidden', !o.canSkip);
         document.getElementById('si-cancel').classList.toggle('hidden', !!o.noCancel);
         msg.className = 'hidden text-xs font-bold rounded-lg px-3 py-2'; msg.textContent = ''; inp.value = ''; let okFor = '';
@@ -4793,7 +4860,16 @@ const eynsPush = (() => {
           if (hit && hit.typed) { warn(`${tag} was already used on ${hit.id}. Check the booklet: each invoice number can be used only once.`, 'err'); return; }
           if (hit && okFor !== digits) { warn(`An older app-numbered record (${hit.id}) has this number. If the booklet copy really says ${tag}, press Save number again.`, 'warn'); okFor = digits; return; }
           const lastN = siNumOf(last);
-          if (lastN !== null && Math.abs(n - lastN) > 1 && okFor !== digits) { warn(`The last invoice recorded was ${last}. You typed ${tag}${n > lastN ? ` (skips ${n - lastN - 1} number${n - lastN - 1 === 1 ? '' : 's'})` : ' (lower than the last one)'}. If the booklet copy really says ${digits}, press Save number again.`, 'warn'); okFor = digits; return; }
+          if (lastN !== null && Math.abs(n - lastN) > 1 && okFor !== digits) {
+            const lo = Math.min(n, lastN), hi = Math.max(n, lastN), miss = [];
+            for (let x = lo + 1; x < hi && miss.length < 30; x++) if (!reg.has(x)) miss.push(x);
+            const f = x => 'SI-' + String(x).padStart(4, '0');
+            const missTxt = !miss.length ? '' : miss.length <= 6 ? miss.map(f).join(', ') : `${f(miss[0])} to ${f(miss[miss.length - 1])}`;
+            warn(n > lastN
+              ? `The highest invoice recorded is ${last}. You typed ${tag}.${missTxt ? ` Not recorded anywhere in the POS: ${missTxt}. Check the booklet for those copies (cancelled, or used without being typed in).` : ''} If the booklet copy really says ${tag}, press Save number again.`
+              : `${tag} is lower than the highest invoice recorded (${last}). If the booklet copy really says ${tag}, press Save number again.`, 'warn');
+            okFor = digits; return;
+          }
           done({ si: tag });
         };
       });
@@ -5394,14 +5470,13 @@ const eynsPush = (() => {
     }
     function printHouseReport() {
       const f = document.getElementById('house-from').value, to = document.getElementById('house-to').value; if (!(f && to && f <= to)) return;
-      document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${houseReportHtml(f, to)}</div>`;
-      applyPaperStyle(false); window.print();
+      closeModal('house-modal');
+      showPrintPreviewModal(`House report ${f} to ${to}`, `<div style="font-family:Arial,sans-serif;color:#0f172a">${houseReportHtml(f, to)}</div>`, 'max-w-[820px]');
     }
     function printFinancials() {
       const m = document.getElementById('fin-month').value;
-      document.getElementById('print-area').innerHTML = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:12px">${finHtml(finCompute(m))}</div>`;
-      applyPaperStyle(false);
-      window.print();
+      closeModal('fin-modal');
+      showPrintPreviewModal(`Financials ${m}`, `<div style="font-family:Arial,sans-serif;color:#0f172a">${finHtml(finCompute(m))}</div>`, 'max-w-[820px]');
     }
 
     function openModal(id) {
@@ -5412,7 +5487,10 @@ const eynsPush = (() => {
       const box = el.firstElementChild;
       if (box && box.tagName === 'DIV') { box.style.maxHeight = 'calc(100dvh - 1.5rem)'; box.style.overflowY = 'auto'; }
       // A popup with its own Close button in the header does not need the floating one.
-      if (box && box.querySelector('[data-close]')) return;
+      // Any button inside the popup that closes it counts (the X in the header, a Close button), so there are never two.
+      if (box && (box.querySelector('[data-close]') || [...box.querySelectorAll('button[onclick]')].some(x => x.getAttribute('onclick').replace(/\s/g, '').includes(`closeModal('${id}')`) && x.offsetParent !== null))) {
+        const old = el.querySelector(':scope > .modal-x'); if (old) old.remove(); return;
+      }
       let b = el.querySelector(':scope > .modal-x');
       if (!b) {
         b = document.createElement('button'); b.type = 'button'; b.className = 'modal-x';
@@ -8702,7 +8780,7 @@ const eynsPush = (() => {
           <button type="button" class="dd-item" onclick="ddClose();openBillingModal('', csIds())">Prepare billing for these</button>
           ${canListClients() ? `<button type="button" class="dd-item" onclick="ddClose();openMoveOs(csIds())">Move to another client</button>` : ''}
         </div></details>
-        <button type="button" onclick="csClear()" class="ml-auto px-2 py-1.5 rounded-lg text-slate-600 font-bold underline">Clear</button>`;
+        <button type="button" onclick="csClear()" title="Untick all the slips. Nothing is paid or changed." class="ml-auto px-2 py-1.5 rounded-lg text-slate-600 font-bold underline" data-testid="cs-untick">Untick all</button>`;
     }
     function csIds() { return [...csSel]; }
 
@@ -9659,7 +9737,7 @@ const eynsPush = (() => {
     // Statement of Account for ONE EVENT: the confirmed event first (unchanged), then each extra order added later as its own section.
     function printEventSOA(id) {
       const e = evbFind(id); if (!e) { showToast('Event not found.', 'warning'); return; }
-      const m = formatPHP, r2 = scR2, acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Client');
+      const m = formatPHP, r2 = scR2, acct = evbAccount(e), who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || 'Client');
       const accFull = acct ? (appState.clientAccounts || []).find(c => String(c.id) === String(acct.id)) : null;
       let orig = findTx(e.id); if (orig && orig.voided) orig = null;
       const extras = evtPosted(e).slice().sort((a, b) => String(a.date + ' ' + (a.time || '')).localeCompare(String(b.date + ' ' + (b.time || ''))));
@@ -9939,10 +10017,76 @@ const eynsPush = (() => {
       if (name === 'resv') { try { onCollectionTypeChange(); } catch (e) {} }
       if (name === 'cal') { try { renderReservationCalendar(); } catch (e) { console.error(e); } }
     }
+    // ---- OS & SI NUMBERS: one list per series, from the sheet's registers, plus what this till has not sent yet ----
+    const NR = { kind: 'SI', filter: 'look', q: '' };
+    function openNumReg() { NR.q = ''; const q = document.getElementById('nr-q'); if (q) q.value = ''; document.getElementById('nr-filter').value = NR.filter; renderNumReg(); openModal('numreg-modal'); }
+    function nrSet(k, v) { NR[k] = v; renderNumReg(); }
+    const nrFmt = (kind, n) => kind === 'OS' ? 'OS-' + n : 'SI-' + String(n).padStart(4, '0');
+    function nrRows(kind) {
+      const reg = (appState.numReg && appState.numReg[kind.toLowerCase()]) || [], key = kind === 'OS' ? 'os_number' : 'si_number', byN = new Map();
+      reg.forEach(r => { const n = parseInt(String(r[key] || '').replace(/\D/g, ''), 10); if (!isNaN(n)) byN.set(n, { n, status: String(r.status || ''), on: String((kind === 'OS' ? r.used_on : r.kind) || ''), ref: String((kind === 'OS' ? r.ref : r.refs) || ''), date: String(r.date || '').slice(0, 10), client: String(r.client || ''), amount: r.amount === '' ? '' : Number(r.amount) || 0, note: String(r.note || ''), by: String(r.issued_to || r.typed_by || ''), issued: String(r.issued_at || '').slice(0, 10) }); });
+      if (kind === 'OS') { const pool = new Set((appState.osPool || []).map(Number)); byN.forEach(r => { if (/^Handed out/.test(r.status) && pool.has(r.n)) { r.status = "In this till's stock"; r.note = r.note || 'Ready for the next sale (kept for weak Wi-Fi)'; } }); }
+      // On this till but not on the sheet yet (offline, or refused): show them too, so nothing looks missing that is only waiting.
+      if (kind === 'SI') siUsedList().forEach(u => { if (!byN.has(u.n)) byN.set(u.n, { n: u.n, status: /refused/.test(u.where) ? 'Refused by the sheet' : 'On this till only', on: u.where, ref: '', date: u.date, client: '', amount: '', note: /refused/.test(u.where) ? 'Fix it in the failed list' : 'Not on the sheet yet: waiting to send, or the till has not synced', local: true }); });
+      else osTakenSet().forEach(n => { if (!byN.has(n)) byN.set(n, { n, status: 'On this till only', on: '', ref: '', date: '', client: '', amount: '', note: 'Not on the sheet register yet: waiting to send, or the till has not synced', local: true }); });
+      // Numbers in between that are nowhere at all (SI: last 60 days of numbers; OS: they are handed out by the sheet, so a gap is listed as handed out)
+      const list = [...byN.values()].sort((a, b) => a.n - b.n);
+      if (kind === 'SI' && list.length) {
+        const since = addDaysStr(getTodayDateStr(), -60), recent = list.filter(r => !r.date || r.date >= since);
+        if (recent.length) for (let n = recent[0].n + 1; n < recent[recent.length - 1].n && n - recent[0].n < 3000; n++) if (!byN.has(n)) byN.set(n, { n, status: 'Not in the POS', on: '', ref: '', date: '', client: '', amount: '', note: 'Check the booklet: cancelled, or used without being typed in', missing: true });
+      }
+      return [...byN.values()].sort((a, b) => b.n - a.n);
+    }
+    function nrNeedsLook(r, kind) {
+      if (r.missing || /Also (typed|used) on|Typed again/.test(r.note) || /Refused/.test(r.status)) return true;
+      if (kind === 'OS') return r.status === 'Not used' || r.status === 'Voided' || (/^Handed out/.test(r.status) && (!r.issued || r.issued < addDaysStr(getTodayDateStr(), -2))) || r.status === 'On this till only';
+      return /^(Cancelled|Replaced)/.test(r.status) || r.status === 'On this till only';
+    }
+    function nrBadge(r) {
+      const st = r.status || '—', c = /^Used/.test(st) && !/Also/.test(r.note) ? 'bg-emerald-100 text-emerald-800' : /Also|Refused|Not in the POS/.test(st + r.note) ? 'bg-rose-100 text-rose-800' : /Voided|Cancelled|Replaced/.test(st) ? 'bg-stone-200 text-slate-700' : 'bg-amber-100 text-amber-900';
+      return `<span class="inline-block px-2 py-0.5 rounded-full font-bold text-[10px] ${c}">${escHtml(/Also (typed|used) on/.test(r.note) ? 'Used twice' : st)}</span>`;
+    }
+    function nrSummary(kind, rows) {
+      const cnt = f => rows.filter(f).length;
+      if (kind === 'OS') return `<b>${cnt(r => /^Used/.test(r.status))}</b> used · <b>${cnt(r => r.status === 'On an open tab')}</b> on open tabs · <b>${cnt(r => /^Handed out|stock/.test(r.status))}</b> handed out, not used yet · <b>${cnt(r => r.status === 'Not used')}</b> not used (renumbered or tab closed) · <b>${cnt(r => r.status === 'Voided')}</b> voided${cnt(r => /Also used on/.test(r.note)) ? ` · <b class="text-rose-700">${cnt(r => /Also used on/.test(r.note))} used twice</b>` : ''}.
+        <span class="block text-slate-500 mt-0.5">OS numbers are handed out by the sheet in batches, so a number that skips in the POS is listed here as handed out, not used, renumbered or voided, with the device and time it went to.</span>`;
+      const hi = rows.find(r => !r.missing && r.status), miss = rows.filter(r => r.missing).map(r => r.n).sort((a, b) => a - b);
+      const f = n => nrFmt('SI', n), missTxt = !miss.length ? 'none' : miss.length <= 8 ? miss.map(f).join(', ') : `${miss.length} numbers (${f(miss[0])} to ${f(miss[miss.length - 1])})`;
+      return `Highest SI recorded: <b>${hi ? f(hi.n) : '—'}</b> · <b>${cnt(r => /^Used/.test(r.status))}</b> used · <b>${cnt(r => /^(Cancelled|Replaced)/.test(r.status))}</b> cancelled or replaced${cnt(r => /Also typed on/.test(r.note)) ? ` · <b class="text-rose-700">${cnt(r => /Also typed on/.test(r.note))} typed twice</b>` : ''}.
+        <span class="block mt-0.5">Not in the POS anywhere (last 60 days): <b class="${miss.length ? 'text-rose-700' : ''}">${missTxt}</b></span>`;
+    }
+    function renderNumReg() {
+      const kind = NR.kind, all = nrRows(kind), q = NR.q.trim().toLowerCase();
+      ['os', 'si'].forEach(k => { const b = document.getElementById('nr-t-' + k); b.className = 'px-3 py-1.5 rounded-lg ' + (k.toUpperCase() === kind ? 'bg-white shadow-sm text-emerald-900' : 'text-slate-600'); });
+      const nr = appState.numReg;
+      document.getElementById('nr-sub').textContent = nr ? `From the sheet, synced ${new Date(nr.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'Not loaded from the sheet yet. Sync, or ask the owner to run buildNumberRegisters once.';
+      document.getElementById('nr-sum').innerHTML = nrSummary(kind, all);
+      let rows = NR.filter === 'look' ? all.filter(r => nrNeedsLook(r, kind)) : all;
+      if (q) rows = rows.filter(r => [nrFmt(kind, r.n), r.status, r.on, r.ref, r.client, r.note, r.by].join(' ').toLowerCase().includes(q.replace(/^(os|si)-?0*/, '')) || nrFmt(kind, r.n).toLowerCase().includes(q));
+      const shown = rows.slice(0, 400);
+      document.getElementById('nr-body').innerHTML = shown.length ? shown.map(r => `<tr class="border-t border-stone-100 ${r.missing ? 'bg-rose-50/60' : ''}">
+          <td class="py-2 px-3 font-mono font-bold text-slate-800 whitespace-nowrap">${escHtml(nrFmt(kind, r.n))}</td>
+          <td class="py-2 px-3">${nrBadge(r)}</td>
+          <td class="py-2 px-3 text-slate-700">${escHtml(r.on)}${r.ref && r.ref !== r.on ? `<span class="block font-mono text-[10px] text-slate-500">${escHtml(r.ref)}</span>` : ''}${!r.on && r.by ? `<span class="block text-[10px] text-slate-500">handed out to ${escHtml(r.by)}${r.issued ? ' on ' + escHtml(r.issued) : ''}</span>` : ''}</td>
+          <td class="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">${escHtml(r.date)}</td>
+          <td class="py-2 px-3 text-slate-700">${escHtml(r.client)}</td>
+          <td class="py-2 px-3 text-right font-mono">${r.amount === '' ? '' : formatPHP(r.amount)}</td>
+          <td class="py-2 px-3 text-slate-600">${escHtml(r.note)}</td></tr>`).join('')
+        : `<tr><td colspan="7" class="py-6 text-center text-slate-500">${NR.filter === 'look' ? 'Nothing needs a look. Every number is accounted for.' : 'No numbers yet.'}</td></tr>`;
+      if (rows.length > shown.length) document.getElementById('nr-body').insertAdjacentHTML('beforeend', `<tr><td colspan="7" class="py-2 px-3 text-slate-500">Showing the newest 400 of ${rows.length}. Search for a number to see older ones.</td></tr>`);
+    }
+    function nrPrint() {
+      const kind = NR.kind, rows = nrRows(kind).filter(r => NR.filter !== 'look' || nrNeedsLook(r, kind)).slice(0, 1500), td = 'border:1px solid #ccc;padding:3px 5px;font-size:10px';
+      const html = `<div style="font-family:Arial,sans-serif;color:#0f172a"><h2 style="margin:0 0 4px">${kind} numbers${NR.filter === 'look' ? ': needs a look' : ''}</h2><p style="font-size:11px;margin:0 0 8px">${nrSummary(kind, nrRows(kind)).replace(/<[^>]+>/g, '')}</p>
+        <table style="border-collapse:collapse;width:100%"><tr>${['Number', 'Status', 'Used on', 'Date', 'Client', 'Amount', 'Note'].map(h => `<th style="${td};text-align:left">${h}</th>`).join('')}</tr>
+        ${rows.map(r => `<tr><td style="${td}">${nrFmt(kind, r.n)}</td><td style="${td}">${escHtml(/Also (typed|used) on/.test(r.note) ? 'Used twice' : r.status)}</td><td style="${td}">${escHtml(r.on)} ${escHtml(r.ref && r.ref !== r.on ? r.ref : '')}</td><td style="${td}">${escHtml(r.date)}</td><td style="${td}">${escHtml(r.client)}</td><td style="${td};text-align:right">${r.amount === '' ? '' : formatPHP(r.amount)}</td><td style="${td}">${escHtml(r.note)}</td></tr>`).join('')}</table></div>`;
+      closeModal('numreg-modal'); showPrintPreviewModal(`${kind} numbers ${getTodayDateStr()}`, html, 'max-w-[820px]');
+    }
+    function openCollectionForm() { try { onCollectionTypeChange(); } catch (e) {} openModal('col-form-modal'); setTimeout(() => { const n = document.getElementById('col-client-name'); if (n && !n.value) n.focus(); }, 60); }
     function newReservationShortcut() {
       setHotelSection('resv');
       const t = document.getElementById('col-type'); if (t && t.value !== 'Hotel Room Reservation') { t.value = 'Hotel Room Reservation'; onCollectionTypeChange(); }
-      const f = document.getElementById('collection-form'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => { const n = document.getElementById('col-client-name'); if (n) n.focus(); }, 350); }
+      openCollectionForm(); { setTimeout(() => { const n = document.getElementById('col-client-name'); if (n) n.focus(); }, 350); }
     }
 
 
@@ -11828,7 +11972,7 @@ const eynsPush = (() => {
         rsvAttachEntry(rec, entry);
       }
       saveAppState();
-      document.getElementById('collection-form').reset();
+      document.getElementById('collection-form').reset(); closeModal('col-form-modal');
       onCollectionTypeChange();
       renderRoomRack(); renderCollectionsTable();
       showToast(`Room ${room.number} reserved for ${clientName}, arriving ${prettyDay(targetDate)}${amount > 0 ? `. ${formatPHP(amount)} held.` : '. No money taken.'}`);
@@ -11906,7 +12050,7 @@ const eynsPush = (() => {
       saveAppState();
       pushToGoogleSheets('Collections_Log', entry);
 
-      document.getElementById('collection-form').reset();
+      document.getElementById('collection-form').reset(); closeModal('col-form-modal');
       onCollectionBasisChange();
       renderRoomRack();
       renderCollectionsTable();
@@ -13714,11 +13858,14 @@ const eynsPush = (() => {
     function evbAccount(e) {
       if (evbb && evbb.acct && evbb.id === e.id) return evbb.acct;   // picked or created on the bill just now
       const list = appState.clientAccounts || [];
+      // 1) a bill-to account picked on purpose in the Events Builder (e.g. a company paying for the event)
       const byId = e.accountId ? list.find(c => String(c.id) === String(e.accountId)) : null;
-      if (byId) return { id: String(byId.id), name: byId.name };
-      const nm = String((e.bill && e.bill.accountName) || e.org || e.client || '').toLowerCase().trim();
-      const byName = nm ? list.find(c => String(c.name || '').toLowerCase().trim() === nm) : null;
-      return byName ? { id: String(byName.id), name: byName.name } : null;
+      if (byId) return { id: String(byId.id), name: byId.name, picked: true };
+      // 2) otherwise the client named on the confirmed quotation (same name, ignoring capitals, spaces and punctuation)
+      for (const nm of [e.client, e.bill && e.bill.accountName, e.org].map(evbSquash).filter(Boolean)) {
+        const c = list.find(x => x.active !== false && evbSquash(x.name) === nm); if (c) return { id: String(c.id), name: c.name };
+      }
+      return null;
     }
     // Held money that belongs to this event: tagged with the quotation number (ticked), plus other money held for the same client (not ticked).
     function evbDeposits(e) {
@@ -13796,19 +13943,19 @@ const eynsPush = (() => {
     // ---- Bill-to for an event charged to A/R: suggest a close match, or create the account from the quotation in one tap ----
     const evbSquash = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
     function evbGuessAccounts(e) {
-      const names = [e.bill && e.bill.accountName, e.org, e.client].map(evbSquash).filter(x => x.length >= 3);
+      const names = [e.client, e.bill && e.bill.accountName, e.org].map(evbSquash).filter(x => x.length >= 3);
       const phone = String(e.contact || '').replace(/\D/g, '').slice(-10);
       return (appState.clientAccounts || []).filter(c => c.active !== false).filter(c => {
         const n = evbSquash(c.name), p = String(c.phone || '').replace(/\D/g, '').slice(-10);
         return names.some(x => x === n || (x.length >= 5 && (n.includes(x) || x.includes(n)) && n.length >= 5)) || (phone.length >= 7 && p === phone);
       }).slice(0, 3);
     }
-    function evbNewName(e) { return String(e.org || e.client || '').trim().replace(/\s+/g, ' '); }
+    function evbNewName(e) { return String(e.client || e.org || '').trim().replace(/\s+/g, ' '); }   // the client named on the quotation
     function evbNoAcctHtml(e) {
       const g = evbGuessAccounts(e), nm = evbNewName(e);
-      return `<span class="block text-rose-700 font-semibold">No client account linked yet.</span>
+      return `<span class="block font-bold">${escHtml(nm || 'Client')}</span><span class="block text-[11px] text-amber-800">Not a POS client account yet. Posting creates it from the quotation (name${e.contact ? ' and number' : ''}).</span>
         ${g.length ? `<span class="block text-[11px] text-slate-600 mt-1">This looks like:</span><span class="flex flex-wrap gap-1 mt-0.5">${g.map(c => `<button type="button" onclick="evbUseAcct('${escHtml(String(c.id)).replace(/'/g, '')}')" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-700 text-emerald-900 font-bold" data-testid="evbb-use">Use "${escHtml(c.name)}"</button>`).join('')}</span>` : ''}
-        ${nm ? `<button type="button" onclick="evbNewAcct()" class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold" data-testid="evbb-new">Create the client account "${escHtml(nm)}" and bill</button><span class="block text-[10px] text-slate-500 mt-0.5">Uses the name${e.contact ? ' and number' : ''} on the quotation.${currentRole === 'owner' || currentRole === 'manager' ? '' : ' Needs the approval password.'}</span>` : ''}`;
+        ${nm ? `<button type="button" onclick="evbNewAcct()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-white border border-stone-300 font-bold" data-testid="evbb-new">Create "${escHtml(nm)}" now</button>${currentRole === 'owner' || currentRole === 'manager' ? '' : '<span class="block text-[10px] text-slate-500 mt-0.5">Adding a client needs the approval password.</span>'}` : ''}`;
     }
     function evbUseAcct(id) {
       const c = (appState.clientAccounts || []).find(x => String(x.id) === String(id)); if (!c) return;
@@ -13818,7 +13965,7 @@ const eynsPush = (() => {
     async function evbNewAcct() {
       const e = evbFind(evbb.id); if (!e || evbNewBusy) return;
       const name = evbNewName(e); if (!name) return;
-      const data = { name, type: e.org ? 'Corporate / Business' : 'Individual', contactPerson: e.org ? (e.client || '') : '', phone: String(e.contact || '').slice(0, 40), terms: '15 Days' };
+      const data = { name, type: e.client ? 'Individual' : 'Corporate / Business', contactPerson: '', phone: String(e.contact || '').slice(0, 40), terms: '15 Days' };
       evbNewBusy = true;
       try {
         let out = await directPost('Client_Save', data);
@@ -13830,14 +13977,14 @@ const eynsPush = (() => {
         if (out && out.ok && out.client) {
           const c = out.client; appState.clientAccounts = (appState.clientAccounts || []).filter(x => String(x.id) !== String(c.id)).concat([Object.assign({ active: true }, c)]); saveAppState();
           evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); try { renderClientAccountsDirectory(); } catch (x) {}
-          showToast(`Client account "${c.name}" added (${c.id}). Check the bill, then post it.`); return;
+          showToast(`Client account "${c.name}" added (${c.id}).`); return evbb.acct;
         }
         // the sheet already has this client (same name written another way): use that account
         if (out && /already exists \(([^)]+)\)/.test(String(out.error || ''))) {
           const id = String(out.error).match(/already exists \(([^)]+)\)/)[1];
           if (!(appState.clientAccounts || []).some(x => String(x.id) === id)) { try { await syncFromGoogleSheets(false); } catch (x) {} }
           const c = (appState.clientAccounts || []).find(x => String(x.id) === id);
-          if (c) { evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); showToast(`"${c.name}" is already a client account. Billing to it.`); return; }
+          if (c) { evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); showToast(`"${c.name}" is already a client account. Billing to it.`); return evbb.acct; }
         }
         showToast((out && out.error) || 'Could not add the account. Check the connection and try again.', 'error');
       } catch (x) { showToast('No connection. Adding a client needs the internet; try again in a moment.', 'error'); }
@@ -13845,7 +13992,7 @@ const eynsPush = (() => {
     }
     function renderEvbBill() {
       const e = evbFind(evbb.id), box = document.getElementById('evbb-body'); if (!e || !box) return;
-      const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
+      const acct = evbAccount(e), who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || 'Walk-in');
       const lines = evbLinesOf(e);
       const itemised = Boolean(e.bill && e.bill.lines.length);
       if (!evbb.xs) evbb.xs = new Set();
@@ -13875,14 +14022,14 @@ const eynsPush = (() => {
           <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" onchange="evbb.date=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" /></label>
           ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
           <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
-          : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? escHtml(acct.name) : evbNoAcctHtml(e)}</div>`}
+          : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? `${escHtml(acct.name)}${acct.picked && evbSquash(acct.name) !== evbSquash(e.client) && e.client ? `<span class="block text-[11px] text-slate-500">Chosen in the Events Builder (client on the quotation: ${escHtml(e.client)})</span>` : ''}` : evbNoAcctHtml(e)}</div>`}
         </div>
         <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'Next you can type the Service Invoice number, or press Skip and issue it later. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
         <button type="button" onclick="evbPost()" class="w-full px-4 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm active:scale-95 transition">${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</button>`;
     }
     function evbOpenTab(tabId) { closeModal('evb-bill-modal'); closeModal('evb-modal'); switchTab('pos'); loadParkedTabToPos(tabId, false); }
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
-    function evbPost() {
+    async function evbPost() {
       const e = evbFind(evbb.id); if (!e) return;
       const mode = evbb.mode, total = evbTotalOf(e), acct = evbAccount(e);
       if (evbb.adj && String(evbb.adj.reason || '').trim().length < 4) { showToast('Type why the price changed first.', 'warning'); return; }
@@ -13890,14 +14037,18 @@ const eynsPush = (() => {
       if (!(total > 0)) { showToast('The bill total is zero. Nothing to post.', 'warning'); return; }
       const deps = evbDeposits(e).filter(d => evbb.dep.has(d.id)), depAmt = scR2(deps.reduce((t, d) => t + d.amount, 0));
       if (depAmt > total + 0.004) { showToast('The deposits ticked are more than the bill. Untick one.', 'warning'); return; }
-      if (mode === 'charge_ar' && !acct) { showToast('Charging to A/R needs a client account. Link the client in the Events Builder first.', 'warning'); return; }
+      if (mode === 'charge_ar' && !acct) {   // the client on the quotation is not a POS account yet: create it, then post
+        if (!evbNewName(e)) { showToast('This event has no client name. Add it in the Events Builder first.', 'warning'); return; }
+        const made = await evbNewAcct(); if (!made) return;
+        return evbPost();
+      }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(evbb.date)) { showToast('Pick the sale date.', 'warning'); return; }
       if (mode === 'fully_paid' && !requireTill()) return;
       { const pend = evtPending(e);
         if (pend.length && !evbb.pendOk) { showConfirmDialog('Open extras tabs', `${pend.length} extras tab${pend.length > 1 ? 's' : ''} (${formatPHP(pend.reduce((t, x) => t + evtSum(x.items), 0))}) for this event ${pend.length > 1 ? 'are' : 'is'} still open and not part of this bill. Bill the original now anyway? You can bill the tabs out afterwards.`, () => { evbb.pendOk = true; evbPost(); }); return; } }
       evbb.pendOk = false;
       if (!tapLock('evb-post', 3000)) return;
-      const who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
+      const who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || 'Walk-in');
       const xs = mode === 'fully_paid' ? evbXsTicked(e).map(x => x.t) : [], xsAmt = scR2(xs.reduce((t, x) => t + arRemaining(x), 0));
       const go = async () => {
         let si = '';
@@ -13975,7 +14126,7 @@ const eynsPush = (() => {
       const half = (document.querySelector('input[name="evbf-basis"]:checked') || {}).value === '50% Downpayment';
       const amt = parseFloat(document.getElementById('evbf-amount').value) || 0;
       if (amt <= 0) { showToast('Enter the amount received.', 'warning'); return; }
-      const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || '');
+      const acct = evbAccount(e), who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || '');
       const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v; };
       // Reuse the one collection form, so numbering, the sheet push and the Cash Box all behave exactly as before.
       set('col-type', 'Event / Catering Downpayment'); try { onCollectionTypeChange(); } catch (x) {}
@@ -15794,7 +15945,14 @@ const eynsPush = (() => {
         const f = n => `${prefix}-${pad ? String(n).padStart(pad, '0') : n}`;
         return { count: list.length, first: list.length ? f(list[0]) : '—', last: list.length ? f(list[list.length - 1]) : '—', gaps: gaps.map(f) };
       };
-      const os = nums('OS'), si = nums('SI');
+      const os = nums('OS');
+      // SI: every place an invoice number is kept (sales, SI given later to A/R slips, Service Invoices, deposits), not just the sale numbers
+      const si = (() => {
+        const used = siUsedList(), every = new Set(used.map(u => u.n)), list = [...new Set(used.filter(u => u.date === targetDate).map(u => u.n))].sort((a, b) => a - b), gaps = [];
+        if (list.length) for (let n = list[0]; n <= list[list.length - 1]; n++) if (!every.has(n)) gaps.push(n);
+        const f = n => 'SI-' + String(n).padStart(4, '0');
+        return { count: list.length, first: list.length ? f(list[0]) : '—', last: list.length ? f(list[list.length - 1]) : '—', gaps: gaps.map(f) };
+      })();
       const numHtml = sect('5. Document Number Control (OS and SI series)', table(['Series', 'Used today', 'First', 'Last', 'Missing in between'],
         [['Order Slip (OS)', os], ['Service Invoice (SI)', si]].map(([n, o]) =>
           `<tr><td class="${td}">${n}</td><td class="${tdr}">${o.count}</td><td class="${td}">${o.first}</td><td class="${td}">${o.last}</td><td class="${td}">${o.gaps.length ? o.gaps.join(', ') : 'None'}</td></tr>`), ''));
@@ -16367,6 +16525,13 @@ const eynsPush = (() => {
       printAsText();
     }
     /** A4 PDF of the report on screen, so it can be printed from any PDF viewer on any printer. It never touches the print window, so a till that prints silently to the POS printer cannot take it. */
+    // This PC's Chrome sends every Print straight to the slip printer (the --kiosk-printing shortcut), so an A4 report goes out as a PDF and is printed from Edge, which shows the printer choice.
+    function a4HelpShow(name, n) {
+      let skip = false; try { skip = localStorage.getItem('eyns_a4_help') === 'off'; } catch (e) {}
+      if (skip) { showToast(`A4 PDF saved (${n} page${n === 1 ? '' : 's'}): ${name}. Open it with Edge, Ctrl+P, choose the A4 printer.`); return; }
+      document.getElementById('a4h-name').textContent = `${name} (${n} page${n === 1 ? '' : 's'})`; openModal('a4-help-modal');
+    }
+    function a4HelpOff(on) { try { localStorage.setItem('eyns_a4_help', on ? 'off' : 'on'); } catch (e) {} }
     async function saveReportPdf() {
       try {
         const blob = await receiptPictureBlob('image/png', 1, { outW: 1240 });
@@ -16396,7 +16561,7 @@ const eynsPush = (() => {
         const pdf = new Blob(chunks, { type: 'application/pdf' });
         const name = (document.getElementById('receipt-modal-title').textContent || 'report').replace(/[^\w.-]+/g, '_').slice(0, 60) + '.pdf';
         const a = document.createElement('a'); a.href = URL.createObjectURL(pdf); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        showToast('A4 PDF saved (' + pages.length + ' page' + (pages.length === 1 ? '' : 's') + '). Open it and print on the A4 printer.');
+        a4HelpShow(name, pages.length);
       } catch (e) { showToast('Could not make the PDF here. Use Print, then choose "Save as PDF".', 'warning'); }
     }
     function printAsText() { applyPaperStyle(_lastPrintKind === 'receipt'); window.print(); }
