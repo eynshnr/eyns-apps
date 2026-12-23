@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-196</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-198</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2192,6 +2192,15 @@
         <div class="border border-stone-200 rounded-2xl overflow-hidden">
           <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 font-bold text-slate-800 uppercase tracking-wider text-[11px]">Devices</div>
           <table class="w-full text-left border-collapse"><thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Device</th><th class="py-2 px-3">Signed in</th><th class="py-2 px-3">Last seen</th><th class="py-2 px-3 text-right">Unsent</th><th class="py-2 px-3">Last saved</th></tr></thead><tbody id="ctl-devices" class="divide-y divide-stone-100"></tbody></table>
+        </div>
+        <div class="border border-stone-200 rounded-2xl p-4 space-y-2" data-testid="ctl-os-series">
+          <h4 class="font-bold text-slate-900 text-[12px]">OS number series</h4>
+          <p class="text-slate-600">Continue the numbers of the paper OS booklets, so there is one OS series from the paper days to now. Type the first number the POS should use, with its zeros as on the paper (for example <b>026001</b>). It can only go up, and the sheet refuses any number already used or handed out.</p>
+          <p id="ctl-os-now" class="text-slate-700"></p>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="ctl-os-start" type="text" inputmode="numeric" maxlength="9" placeholder="026001" class="w-36 px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold">
+            <button type="button" onclick="osSeriesSave()" class="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-xs">Continue from this number</button>
+          </div>
         </div>
         <div class="border border-stone-200 rounded-2xl p-4 space-y-2">
           <h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Accounts</h4>
@@ -3750,7 +3759,7 @@ const eynsPush = (() => {
           // and leaving them out let the counter step back and give the same OS number to two tabs. The counter never goes backwards.
           const osUsed = appState.transactions.concat((appState.parkedTabs || []).map(t => ({ id: [t.id].concat(t.osNumbers || []).join('+') })), (readOutbox() || []).map(x => ({ id: x && x.data && (x.data.id || x.data.txn_id) || '' })));
           appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, deriveNextDocNumber(appState.transactions, 'OS', 1001) - 1);   // the highest number the sheet has shown us
-          if (!appState.osHeld) appState.nextOsNumber = Math.max(deriveNextDocNumber(osUsed, 'OS', 1001), Number(appState.nextOsNumber) || 0);   // a number already handed to this sale stays put
+          if (!appState.osHeld) appState.nextOsNumber = Math.max(deriveNextDocNumber(osUsed, 'OS', 1001), Number(appState.nextOsNumber) || 0, Number((appState.osSeries || {}).from) || 0);   // a number already handed to this sale stays put
           appState.nextFolioReceiptNumber = Math.max(deriveNextDocNumber(appState.transactions.concat(appState.transactions.filter(t => t.laterSi).map(t => ({ id: t.laterSi.number }))), 'SI', 501), appState.siHeld ? appState.nextFolioReceiptNumber : 0);
         }
 
@@ -3799,6 +3808,7 @@ const eynsPush = (() => {
             bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
           }));
         }
+        if (payload.osSeries && typeof payload.osSeries === 'object') appState.osSeries = { digits: Number(payload.osSeries.digits) || 0, from: Number(payload.osSeries.from) || 0 };
         if (payload.numberRegisters && Array.isArray(payload.numberRegisters.os) && Array.isArray(payload.numberRegisters.si)) {
           appState.numReg = { os: payload.numberRegisters.os, si: payload.numberRegisters.si, at: new Date().toISOString() };   // OS_Numbers and SI_Numbers tabs: every number, wherever it was used
         }
@@ -4509,8 +4519,33 @@ const eynsPush = (() => {
       if (isNaN(m)) return String(iso);
       if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`; if (m < 1440) return `${Math.round(m / 60)} h ago`; return `${Math.round(m / 1440)} d ago`;
     }
+    async function osSeriesLoad() {
+      const el = document.getElementById('ctl-os-now'); if (!el) return; el.textContent = 'Checking the sheet…';
+      try { const out = await directPost('OS_Series_Info', {}); if (!out || !out.ok) { el.textContent = (out && out.error) || 'Could not read the OS series. Check the connection.'; return; }
+        if (out.digits) appState.osSeries = { digits: out.digits, from: out.from };
+        el.innerHTML = `Highest OS number anywhere: <b class="font-mono">${escHtml(out.highestLabel || 'none yet')}</b>${out.highestWhere ? ` <span class="text-slate-500">(${escHtml(out.highestWhere)})</span>` : ''}.`
+          + (out.from ? ` The POS series continues the paper numbers since <b class="font-mono">${escHtml(osFmt(out.from))}</b>.` : ' The POS still uses its own series.');
+      } catch (e) { el.textContent = 'No connection. Setting the OS series needs the internet.'; }
+    }
+    async function osSeriesSave() {
+      const typed = String(document.getElementById('ctl-os-start').value || '').replace(/^\s*OS-?\s*/i, '').trim();
+      if (!/^\d{1,9}$/.test(typed)) { showToast('Type the first number, digits only, like 026001.', 'warning'); return; }
+      const want = 'OS-' + typed.padStart(Math.max(typed.length, String(parseInt(typed, 10)).length), '0');
+      showConfirmDialog('Continue the OS numbers?', `From the next sale, the POS uses ${want}, then the numbers after it. This cannot be moved back down. Make sure no paper slip or booklet page at or above ${want} was ever used.`, () => osSeriesApply(typed, want));
+    }
+    async function osSeriesApply(typed, want) {
+      try {
+        const out = await directPost('OS_Series_Set', { start: typed, confirm: want });
+        if (!out || !out.ok) { showToast((out && out.error) || 'Not changed.', 'error'); return; }
+        appState.osSeries = { digits: out.digits, from: out.from };
+        // numbers this till already holds from the old series are given back unused: the next sale takes the new series
+        appState.osPool = []; if (appState.osHeld) appState.osHeld = false; appState.nextOsNumber = out.from; saveAppState();
+        showToast(`Done. The next OS number is ${osFmt(out.from)}.`); osSeriesLoad(); setTimeout(() => osPoolTopUp(), 300);
+      } catch (e) { showToast('No connection. Nothing was changed.', 'error'); }
+    }
     function openControlModal() {
       if (!isTrueOwner()) { showToast('Only the owner can open Control.', 'warning'); return; }
+      osSeriesLoad();
       sendHeartbeat().then(() => syncFromGoogleSheets(false)).then(renderControlModal);
       renderControlModal(); voidPwRefresh();
       openModal('control-modal');
@@ -4625,7 +4660,7 @@ const eynsPush = (() => {
         // the new number must not be one already in use here either
         const taken = new Set(); appState.transactions.concat((appState.parkedTabs || []).map(t => ({ id: [t.id].concat(t.osNumbers || []).join('+') }))).forEach(t => (String(t.id || '').match(/OS-(\d+)/gi) || []).forEach(m => taken.add(Number(m.replace(/\D/g, '')))));
         while (taken.has(Number(appState.nextOsNumber))) appState.nextOsNumber = Number(appState.nextOsNumber) + 1;
-        const newNo = `OS-${appState.nextOsNumber}`;
+        const newNo = osFmt(appState.nextOsNumber);
         appState.nextOsNumber = Number(appState.nextOsNumber) + 1; appState.osHeld = false;
         const rec = Object.assign({}, d, { id: newNo, osNumber: newNo, renumberedFrom: oldNo });
         // the copy kept on this device: the one with the same number, time, amount and items (another sale may hold the old number)
@@ -4927,6 +4962,8 @@ const eynsPush = (() => {
       return t;
     }
     function osPoolAdd(from, n) { const p = Array.isArray(appState.osPool) ? appState.osPool : []; for (let k = 0; k < n; k++) if (!p.includes(from + k)) p.push(from + k); appState.osPool = p.sort((a, b) => a - b); saveAppState(); }
+    // OS numbers look like the paper booklets once the owner continues that series (Control, OS number series): OS-026001. Older POS numbers keep their look.
+    function osFmt(n) { n = Number(n); const s = appState.osSeries || {}; return 'OS-' + (s.digits && s.from && n >= s.from ? String(n).padStart(s.digits, '0') : String(n)); }
     function osPoolTake() {
       const p = Array.isArray(appState.osPool) ? appState.osPool : []; if (!p.length) return 0;
       const taken = osTakenSet();
@@ -4941,12 +4978,16 @@ const eynsPush = (() => {
       osPoolBusy = true; let done; osPoolWait = new Promise(r => { done = r; });
       try {
         const out = await issueNumberFromSheet('OS', 20 - (appState.osPool || []).length);
+        if (out && out.ok && out.osSeries) appState.osSeries = out.osSeries;
         if (out && out.ok && out.number) { osPoolAdd(out.number, Math.max(1, Number(out.count) || 1)); appState.osServerHigh = Math.max(Number(appState.osServerHigh) || 0, out.number + (Number(out.count) || 1) - 1); saveAppState(); }
       } catch (e) {} finally { osPoolBusy = false; osPoolWait = null; if (done) done(); }
     }
     // Last resort (no stock and no internet): above every number this till has ever seen or been given, skipping any in use.
     function osLocalNext() {
-      const taken = osTakenSet(); let n = Math.max(Number(appState.nextOsNumber) || 1001, (Number(appState.osServerHigh) || 0) + 1, Math.max(0, ...taken) + 1);
+      // Start after the highest POS number. Paper numbers (past A/R entries) are skipped if met, but never pull the series up to them (OS-025799 must not make the till jump to 25800).
+      const taken = osTakenSet(), paper = new Set(); try { backList().forEach(x => (String(x.id || '') + ' ' + String(x.docNo || '')).replace(/OS-?\s*(\d+)/gi, (m, d) => { paper.add(parseInt(d, 10)); return m; })); } catch (e) {}
+      const posHigh = Math.max(0, ...[...taken].filter(x => !paper.has(x)));
+      let n = Math.max(Number(appState.nextOsNumber) || 1001, (Number(appState.osServerHigh) || 0) + 1, posHigh + 1, Number((appState.osSeries || {}).from) || 0);
       for (let g = 0; g < 5000 && taken.has(n); g++) n++;
       return n;
     }
@@ -6262,7 +6303,7 @@ const eynsPush = (() => {
 
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
-      const osId = `OS-${appState.nextOsNumber}`;
+      const osId = osFmt(appState.nextOsNumber);
 
       // An order from the order pad for one exact open tab goes into that tab, whatever its name.
       const intoTab = currentOrder.mergeIntoTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.mergeIntoTabId) : null;
@@ -7006,7 +7047,7 @@ const eynsPush = (() => {
       if (totals.depositCredit > 0 && ['Split', 'Employee Charge', 'Room Charge', 'House Use'].includes(currentOrder.paymentMethod)) {
         showToast('A reservation deposit is applied. Pay the rest with Cash, Bank Payment, Card or Client A/R.', 'warning'); return;
       }
-      const osId = `OS-${appState.nextOsNumber}`;
+      const osId = osFmt(appState.nextOsNumber);
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
       const loadedTab = currentOrder.activeTabId
@@ -10058,7 +10099,7 @@ const eynsPush = (() => {
     const NR = { kind: 'SI', filter: 'look', q: '' };
     function openNumReg() { NR.q = ''; const q = document.getElementById('nr-q'); if (q) q.value = ''; document.getElementById('nr-filter').value = NR.filter; renderNumReg(); openModal('numreg-modal'); }
     function nrSet(k, v) { NR[k] = v; renderNumReg(); }
-    const nrFmt = (kind, n) => kind === 'OS' ? 'OS-' + n : 'SI-' + String(n).padStart(4, '0');
+    const nrFmt = (kind, n) => kind === 'OS' ? osFmt(n) : 'SI-' + String(n).padStart(4, '0');
     function nrRows(kind) {
       const reg = (appState.numReg && appState.numReg[kind.toLowerCase()]) || [], key = kind === 'OS' ? 'os_number' : 'si_number', byN = new Map();
       reg.forEach(r => { const n = parseInt(String(r[key] || '').replace(/\D/g, ''), 10); if (!isNaN(n)) byN.set(n, { n, status: String(r.status || ''), on: String((kind === 'OS' ? r.used_on : r.kind) || ''), ref: String((kind === 'OS' ? r.ref : r.refs) || ''), date: String(r.date || '').slice(0, 10), client: String(r.client || ''), amount: r.amount === '' ? '' : Number(r.amount) || 0, note: String(r.note || ''), by: String(r.issued_to || r.typed_by || ''), issued: String(r.issued_at || '').slice(0, 10) }); });
@@ -11400,7 +11441,7 @@ const eynsPush = (() => {
       const paid = (dueNow <= 0.004) || (validMethod && (Number(opts.paidAmount) || 0) >= dueNow - 0.004);
       // The OS is the sale record, made now. An SI goes with it only if it is paid now; otherwise the SI comes at check-out as the A/R settlement.
       if (!(await ensureNumbers({ os: true }))) return null;
-      const osNo = `OS-${appState.nextOsNumber}`;
+      const osNo = osFmt(appState.nextOsNumber);
       // Paid now: the guest gets a Service Invoice from the BIR booklet. The cashier types its number (no cancel: the money is already taken).
       let siNo = '';
       // A room paid now is an Order Slip. A Service Invoice is added later from the room folio if the guest asks for one (Add invoice).
@@ -11489,7 +11530,7 @@ const eynsPush = (() => {
       if (!(await ensureNumbers(wantSi ? {} : { os: true }))) { showToast('Could not get a number. Check the connection and try again.', 'error'); return; }
       // The room may have been checked out or settled while the numbers were being fetched
       if (!room.guest || room.guest !== g || !(g.roomSales || []).some(x => !x.paid)) { showToast('That room was already settled. Nothing was charged twice.', 'warning'); openFolioModal(room); return; }
-      const osNo = `OS-${appState.nextOsNumber}`, siId = wantSi ? typedSi : osNo;
+      const osNo = osFmt(appState.nextOsNumber), siId = wantSi ? typedSi : osNo;
       const txRecord = {
         id: siId, siNumber: wantSi ? siId : '', osNumber: wantSi ? '' : osNo, date: getTodayDateStr(), time: getCurrentTimeStr(), source: 'Hotel',
         subType: 'Room Payment (A/R settlement)', salesClassification: wantSi ? 'Sales (OS + Service Invoice)' : 'Takeouts (OS Only)',
@@ -11849,7 +11890,7 @@ const eynsPush = (() => {
       // An OS number only for a new charge (room nights or overstay not on any slip yet). Paying slips that already have OS numbers is a payment: a payment reference.
       const needOs = !wantSi && !settlementOnly;
       if (needOs && !(await ensureNumbers({ os: true }))) return;
-      const osNo = needOs ? `OS-${appState.nextOsNumber}` : '', payRef = !wantSi && settlementOnly ? hotelPayRef(room) : '';
+      const osNo = needOs ? osFmt(appState.nextOsNumber) : '', payRef = !wantSi && settlementOnly ? hotelPayRef(room) : '';
       const siId = wantSi ? typedSi : (osNo || payRef);
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
@@ -13217,7 +13258,7 @@ const eynsPush = (() => {
       const x = royaltyCompute(P, pct);
       let siNo = '';
       if (wantSi) { const rSi = await askSiNumber({ title: `Service Invoice for ${client}`, amount: x.sale }); if (!rSi) return; siNo = rSi.si; }
-      const osNo = `OS-${appState.nextOsNumber}`;
+      const osNo = osFmt(appState.nextOsNumber);
       const today = getTodayDateStr();
       const tx = {
         id: wantSi ? `${osNo} / ${siNo}` : osNo, osNumber: osNo, siNumber: siNo, date: today, time: getCurrentTimeStr(), source: 'Royalty', subType: 'Royalty / Pass-through Billing',
@@ -14772,6 +14813,22 @@ const eynsPush = (() => {
     }
     // The POS hands out its own OS numbers one by one. A paper number typed here must never be given out again by the POS.
     const osNumsOf = v => paTokens(v).map(x => { const m = /^OS-(\d+)$/.exec(x); return m ? parseInt(m[1], 10) : 0; }).filter(Boolean);
+    // ONE OS series: a paper number must not be any number the POS has, compared by NUMBER (OS-01042 = OS-1042; OS-1042+OS-1043 holds both):
+    // used, on an open tab, in this till's stock, waiting to send, or anything in the sheet's OS register (handed out, voided, not used).
+    function paOsSeriesClash(docNo) {
+      const mine = (String(docNo || '').match(/OS-?\s*\d+/gi) || []).map(x => parseInt(x.replace(/\D/g, ''), 10)).filter(n => n > 0); if (!mine.length) return null;
+      const self = String(docNo || '').split(/[\/,;]+/)[0].trim().toUpperCase();
+      const used = new Map(), put = (n, why) => { if (!used.has(n)) used.set(n, why); }, scan = (v, why) => (String(v || '').match(/OS-?\s*\d+/gi) || []).forEach(x => put(parseInt(x.replace(/\D/g, ''), 10), why));
+      (appState.transactions || []).forEach(t => { scan(t.id, 'used on ' + t.id + (t.date ? ' of ' + t.date : '')); scan(t.osNumber, 'used on ' + t.id); });
+      (appState.parkedTabs || []).forEach(x => (x.osNumbers || []).forEach(v => scan(v, 'on an open tab')));
+      try { readOutbox().forEach(x => x && x.data && scan(x.data.id || x.data.txn_id, 'on a sale waiting to send')); } catch (e) {}
+      try { failedRead().forEach(x => x && x.data && scan(x.data.id, 'on a sale in the failed list')); } catch (e) {}
+      (appState.osPool || []).forEach(n => put(Number(n), "in this till's stock, ready for the next sale"));
+      if (appState.osHeld) put(Number(appState.nextOsNumber), 'held for the sale in progress');
+      const reg = appState.numReg && appState.numReg.os; if (Array.isArray(reg)) reg.forEach(r => { if (!r || !r.status) return; if (/^Past A\/R/.test(String(r.used_on)) && String(r.ref).toUpperCase() === self) return;
+        const n = parseInt(String(r.os_number).replace(/\D/g, ''), 10); put(n, /^Used/.test(r.status) ? 'used on ' + (r.ref || 'a bill') : /^Handed out/.test(r.status) ? 'handed out to ' + (r.issued_to || 'a till') + ', not used yet' : String(r.status).toLowerCase()); });
+      const hit = mine.find(n => used.has(n)); return hit ? { label: 'OS-' + hit, why: used.get(hit) } : null;
+    }
     function osHeldNumberClash(docNo) { return !!appState.osHeld && osNumsOf(docNo).includes(Number(appState.nextOsNumber)); }
     function osSkipTyped() {
       const used = new Set(); backList().forEach(t => osNumsOf(t.id).concat(osNumsOf(t.docNo)).forEach(n => used.add(n)));
@@ -14798,6 +14855,7 @@ const eynsPush = (() => {
       if (!docNo) { showToast('Type the OS number printed on the paper slip. Past bills keep their own paper number.', 'warning'); document.getElementById('pa-doc').focus(); return; }
       document.getElementById('pa-doc').value = docNo;
       if (osHeldNumberClash(docNo)) { showToast(`${docNo} is the number the POS is holding for the sale in progress. Finish that sale first, then save this entry.`, 'warning'); return; }
+      { const c = paOsSeriesClash(docNo); if (c) { showToast(`${c.label} is already in the POS OS series (${c.why}). One OS number can only be on one bill, so this past entry was NOT saved. If the paper slip really shows this number, show it to the owner.`, 'error'); document.getElementById('pa-doc').focus(); return; } }
       const clash = paDocClash(docNo);
       if (clash) { showToast(clash.t.voided ? `${clash.hit} was removed earlier, so the number cannot be used again. Use another number (for example ${clash.hit}-B). Nothing was saved.` : `${clash.hit} is already in the system (${clash.t.id}, ${clash.t.date}, ${formatPHP(clash.t.netAmount)}). To correct it, use Edit in the list. Nothing was saved.`, 'error'); return; }
       const pays = [];
