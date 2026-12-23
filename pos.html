@@ -1684,6 +1684,10 @@
           <p id="folio-sc-text" class="text-[11px] font-semibold text-amber-950">No Senior / PWD card on this stay.</p>
           <button type="button" onclick="hscOpen('folio')" class="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-950 text-[11px] font-extrabold">Senior / PWD card</button>
         </div>
+        <div id="folio-sd-box" class="flex items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2">
+          <p id="folio-sd-text" class="text-[11px] font-semibold text-violet-950">No special discount on this stay.</p>
+          <button type="button" onclick="sdOpen()" data-testid="folio-sd" class="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-violet-300 text-violet-950 text-[11px] font-extrabold">Special discount</button>
+        </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-stone-50 p-3 rounded-xl border border-stone-200">
           <div>
             <span class="text-[10px] uppercase text-slate-500 font-bold">Check-In Date</span>
@@ -1924,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-193</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-194</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2662,6 +2666,39 @@
       <div class="overflow-auto" style="max-height:calc(100dvh - 17rem)"><table class="w-full text-left text-xs"><thead class="bg-white sticky top-0 shadow-[0_1px_0_#e7e5e4]"><tr class="text-slate-500">
         <th class="py-2 px-3 font-semibold">Number</th><th class="py-2 px-3 font-semibold">Status</th><th class="py-2 px-3 font-semibold">Used on</th><th class="py-2 px-3 font-semibold">Date</th><th class="py-2 px-3 font-semibold">Client</th><th class="py-2 px-3 font-semibold text-right">Amount</th><th class="py-2 px-3 font-semibold">Note</th>
       </tr></thead><tbody id="nr-body"></tbody></table></div>
+    </div>
+  </div>
+  <!-- Special discount on the hotel bill (check-out / folio) -->
+  <div id="sd-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[80] hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-stone-200 text-sm max-h-[92dvh] overflow-y-auto">
+      <div class="bg-violet-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 rounded-t-2xl">
+        <div><h3 class="font-extrabold">Special discount</h3><p id="sd-sub" class="text-[11px] text-violet-200"></p></div>
+        <button type="button" data-close onclick="closeModal('sd-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-violet-800 hover:bg-violet-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div><p class="text-xs font-bold text-slate-700 mb-1.5">What gets the discount</p><div id="sd-lines" class="space-y-1.5"></div></div>
+        <div>
+          <p class="text-xs font-bold text-slate-700 mb-1.5">How much</p>
+          <div class="flex gap-2">
+            <div class="inline-flex rounded-xl bg-stone-100 p-1 font-bold text-xs shrink-0">
+              <button type="button" id="sd-t-pct" onclick="sdSet('type','pct')" class="px-3 py-1.5 rounded-lg">Percent</button>
+              <button type="button" id="sd-t-amt" onclick="sdSet('type','amt')" class="px-3 py-1.5 rounded-lg">Pesos</button>
+            </div>
+            <input id="sd-val" type="number" inputmode="decimal" min="0" step="0.01" oninput="sdSet('value',this.value)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-stone-300 font-mono font-bold" placeholder="10">
+          </div>
+        </div>
+        <div>
+          <p class="text-xs font-bold text-slate-700 mb-1.5">Reason</p>
+          <div id="sd-reasons" class="flex flex-wrap gap-1.5"></div>
+          <input id="sd-other" type="text" maxlength="120" oninput="sdSet('other',this.value)" class="mt-2 w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" placeholder="Details (who approved it, promo name…)">
+        </div>
+        <div id="sd-preview" class="rounded-xl bg-violet-50 border border-violet-200 p-3 text-xs"></div>
+        <p id="sd-who" class="text-[11px] text-slate-500"></p>
+        <div class="flex gap-2">
+          <button type="button" id="sd-remove" onclick="sdRemove()" class="hidden px-3 py-2.5 rounded-xl bg-white border border-rose-300 text-rose-800 font-bold text-xs">Remove the discount</button>
+          <button type="button" onclick="sdSave()" data-testid="sd-save" class="flex-1 py-2.5 rounded-xl bg-violet-900 hover:bg-violet-800 text-white font-extrabold">Give the discount</button>
+        </div>
+      </div>
     </div>
   </div>
   <div id="evb-fee-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
@@ -10942,38 +10979,83 @@ const eynsPush = (() => {
     }
     let _folioFeeShown = 0;
     function discountText(d) { if (d && d.type === 'sc') return 'Senior/PWD 20%' + (d.reason ? ` (${d.reason})` : ''); return d ? (d.type === 'pct' ? `${d.value}%` : formatPHP(d.value)) + (d.reason ? ` (${d.reason})` : '') : ''; }
-    // Discount on ONE order slip. Owner directly; manager with the approval password; cashiers cannot.
-    async function setOsDiscount(key) {
-      if (!isOwnerRole()) { showToast('Only the owner or manager can give a discount.', 'warning'); return; }
-      const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
-      if (!room || !room.guest) return;
-      const g = room.guest, hb = hotelBill(room), ln = hb.lines.find(l => l.key === key);
-      if (!ln) { showToast('That order slip is already paid or is no longer on the folio, so it cannot be discounted.', 'warning'); return; }
-      if (!tapLock('osdisc', 2500)) return;
-      if (!(await ownerCodeGate(`Discount on ${ln.label}`, true))) return;
-      const list = Array.isArray(g.discounts) ? g.discounts : (g.discounts = []);
-      const cur = list.find(z => z.key === key);
-      const raw = (window.prompt(`Discount on ${ln.label} only (${formatPHP(ln.amount)}), Room ${room.number} (${g.name}). ${cur ? 'Now: ' + discountText(cur) + '. ' : ''}Type pesos (example 500) or a percent (example 10%). Type 0 to remove it.`, '') || '').trim();
-      if (!raw) return;
-      const pct = /%\s*$/.test(raw), val = parseFloat(raw.replace(/[^0-9.]/g, ''));
-      if (!(val >= 0) || isNaN(val)) { showToast('Type a number, like 500 or 10%.', 'warning'); return; }
-      if (val === 0) {
-        g.discounts = list.filter(z => z.key !== key); saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
-        openFolioModal(room); showToast('Discount removed.'); return;
-      }
-      if (pct && val > 100) { showToast('A percent cannot be more than 100.', 'warning'); return; }
-      if (!pct && val > ln.amount) { showToast(`The discount cannot be more than this order slip (${formatPHP(ln.amount)}).`, 'warning'); return; }
-      const reason = (window.prompt('Reason for the discount (required):', '') || '').trim();
-      if (reason.length < 3) { showToast('A reason is required. Nothing was changed.', 'warning'); return; }
-      g.discounts = list.filter(z => z.key !== key).concat([{ key, label: ln.label, type: pct ? 'pct' : 'amt', value: val, reason, by: appState.cashier || '', date: getTodayDateStr() }]);
-      saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
-      openFolioModal(room);
-      showToast(`Discount ${discountText(g.discounts[g.discounts.length - 1])} added to ${ln.label} only. It comes off the bill at check-out.`);
+    // Special discount on the hotel bill: one order slip / the room, or every line by a percent. Owner directly; manager and cashier with the approval password (logged).
+    const SD_REASONS = ['Regular guest', 'Promo', "Owner's guest", 'Group / company rate', 'Service problem', 'Other'];
+    let _sd = null;
+    function sdRoom() { return appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value); }
+    function sdOpen(key) {
+      const room = sdRoom(); if (!room || !room.guest) return;
+      const hb = hotelBill(room); if (!hb.lines.length) { showToast('Nothing left to pay on this bill, so there is nothing to discount.', 'warning'); return; }
+      const g = room.guest, first = key && hb.lines.some(l => l.key === key) ? key : (hb.lines.find(l => l.key === 'room') || hb.lines[0]).key;
+      const cur = (g.discounts || []).find(z => z.key === first);
+      _sd = { key: first, type: cur ? cur.type : 'pct', value: cur ? String(cur.value) : '', reason: cur && SD_REASONS.includes(String(cur.reason).split(':')[0]) ? String(cur.reason).split(':')[0] : (cur ? 'Other' : ''), other: cur ? String(cur.reason).replace(/^[^:]*:\s*/, '') : '' };
+      if (cur && !SD_REASONS.includes(String(cur.reason).split(':')[0])) _sd.other = String(cur.reason);
+      document.getElementById('sd-sub').textContent = `Room ${room.number}, ${g.name}`;
+      document.getElementById('sd-val').value = _sd.value; document.getElementById('sd-other').value = _sd.other;
+      sdRender(); openModal('sd-modal'); setTimeout(() => document.getElementById('sd-val').focus(), 60);
     }
+    function sdSet(k, v) {
+      if (!_sd) return; _sd[k] = v;
+      if (k === 'key') { const room = sdRoom(), cur = room && room.guest && (room.guest.discounts || []).find(z => z.key === v); if (cur) { _sd.type = cur.type; _sd.value = String(cur.value); document.getElementById('sd-val').value = _sd.value; } }
+      if (k === 'key' && v === '*') _sd.type = 'pct';
+      sdRender();
+    }
+    function sdCalc() {
+      const room = sdRoom(); if (!room || !room.guest || !_sd) return null;
+      const hb = hotelBill(room), val = parseFloat(_sd.value), lines = _sd.key === '*' ? hb.lines : hb.lines.filter(l => l.key === _sd.key);
+      const off = lines.map(l => ({ l, off: !(val > 0) ? 0 : Math.round(Math.min(l.amount, _sd.type === 'pct' ? l.amount * Math.min(100, val) / 100 : val) * 100) / 100 }));
+      return { room, hb, val, lines, off, total: off.reduce((a, x) => a + x.off, 0) };
+    }
+    function sdRender() {
+      const c = sdCalc(); if (!c) return; const g = c.room.guest;
+      const opt = (key, label, amt, has) => `<label class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer ${_sd.key === key ? 'border-violet-500 bg-violet-50' : 'border-stone-200 hover:bg-stone-50'}"><span class="flex items-center gap-2"><input type="radio" name="sd-line" ${_sd.key === key ? 'checked' : ''} onchange="sdSet('key','${key.replace(/'/g, "\\'")}')"> <span class="font-semibold text-slate-800 text-xs">${escHtml(label)}</span>${has ? `<span class="text-[10px] font-bold text-violet-800">${escHtml(has)}</span>` : ''}</span><span class="font-mono text-xs text-slate-600">${formatPHP(amt)}</span></label>`;
+      document.getElementById('sd-lines').innerHTML = c.hb.lines.map(l => opt(l.key, l.key === 'room' ? 'Room stay' : /^sale:/.test(l.key) ? `Room stay (${l.key.slice(5)})` : l.label, l.amount, l.d && l.d.type !== 'sc' ? 'now ' + discountText(l.d) : '')).join('')
+        + (c.hb.lines.length > 1 ? opt('*', 'Everything on this bill (percent)', c.hb.base, '') : '');
+      ['pct', 'amt'].forEach(t => { const b = document.getElementById('sd-t-' + t); b.className = 'px-3 py-1.5 rounded-lg ' + (_sd.type === t ? 'bg-white shadow-sm text-violet-900' : 'text-slate-600'); b.disabled = _sd.key === '*' && t === 'amt'; b.classList.toggle('opacity-40', b.disabled); });
+      document.getElementById('sd-val').placeholder = _sd.type === 'pct' ? '10' : '500';
+      document.getElementById('sd-reasons').innerHTML = SD_REASONS.map(r => `<button type="button" onclick="sdSet('reason','${r.replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${_sd.reason === r ? 'bg-violet-900 text-white border-violet-900' : 'bg-white border-stone-300 text-slate-700'}">${escHtml(r)}</button>`).join('');
+      const sc = hscPeople(g).length && c.lines.some(l => l.key === 'room');
+      const bad = sdProblem(c);
+      document.getElementById('sd-preview').innerHTML = !(c.val > 0) ? '<span class="text-slate-500">Type the discount to see the new total.</span>'
+        : `${c.off.map(x => `<div class="flex justify-between"><span>${escHtml(x.l.key === 'room' ? 'Room stay' : /^sale:/.test(x.l.key) ? `Room stay (${x.l.key.slice(5)})` : x.l.label)}: ${formatPHP(x.l.amount)} less ${formatPHP(x.off)}</span><b class="font-mono">${formatPHP(x.l.amount - x.off)}</b></div>`).join('')}
+           <div class="flex justify-between border-t border-violet-200 mt-1.5 pt-1.5 font-extrabold text-violet-950"><span>Discount</span><span class="font-mono">${formatPHP(c.total)}</span></div>
+           ${sc ? '<p class="mt-1.5 text-amber-900">This stay has a Senior / PWD card. On the room, the special discount replaces the 20% (they do not add up). Give it only if it is bigger.</p>' : ''}
+           ${bad ? `<p class="mt-1.5 font-bold text-rose-700">${escHtml(bad)}</p>` : ''}`;
+      const has = (g.discounts || []).some(z => _sd.key === '*' ? true : z.key === _sd.key);
+      document.getElementById('sd-remove').classList.toggle('hidden', !has);
+      document.getElementById('sd-who').textContent = currentRole === 'owner' ? 'Saved under your name.' : 'Needs the approval password. It is saved with your name and the reason, and logged.';
+    }
+    function sdProblem(c) {
+      if (!(c.val > 0)) return 'Type the discount.';
+      if (_sd.type === 'pct' && c.val > 100) return 'A percent cannot be more than 100.';
+      if (_sd.type === 'amt' && c.lines[0] && c.val > c.lines[0].amount + 0.004) return `The discount cannot be more than ${formatPHP(c.lines[0].amount)}.`;
+      if (!_sd.reason) return 'Pick a reason.';
+      if (_sd.reason === 'Other' && String(_sd.other || '').trim().length < 3) return 'Type the reason in the details box.';
+      return '';
+    }
+    async function sdSave() {
+      const c = sdCalc(); if (!c) return; const bad = sdProblem(c); if (bad) { showToast(bad, 'warning'); sdRender(); return; }
+      if (!tapLock('sdsave', 2500)) return;
+      const g = c.room.guest, reason = _sd.reason === 'Other' ? String(_sd.other).trim() : _sd.reason + (String(_sd.other || '').trim() ? ': ' + String(_sd.other).trim() : '');
+      const what = `Special discount ${_sd.type === 'pct' ? c.val + '%' : formatPHP(c.val)} (${formatPHP(c.total)}) on Room ${c.room.number}, ${g.name}: ${reason}`;
+      if (!(await ownerCodeGate(what, true))) return;
+      const room = sdRoom(); if (!room || room.guest !== g) { showToast('The room changed while approving. Nothing was saved.', 'warning'); return; }
+      const keys = c.lines.map(l => l.key), list = (g.discounts || []).filter(z => !keys.includes(z.key));
+      c.lines.forEach(l => list.push({ key: l.key, label: l.label, type: _sd.type, value: c.val, reason, by: appState.cashier || '', date: getTodayDateStr() }));
+      g.discounts = list; saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      closeModal('sd-modal'); openFolioModal(room);
+      showToast(`Special discount of ${formatPHP(c.total)} added. It comes off the bill at check-out.`);
+    }
+    async function sdRemove() {
+      const c = sdCalc(); if (!c) return; const g = c.room.guest, keys = _sd.key === '*' ? c.hb.lines.map(l => l.key) : [_sd.key];
+      if (!(await ownerCodeGate(`Remove the special discount on Room ${c.room.number}, ${g.name}`, true))) return;
+      g.discounts = (g.discounts || []).filter(z => !keys.includes(z.key)); saveAppState(); pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
+      closeModal('sd-modal'); openFolioModal(c.room); showToast('Special discount removed.');
+    }
+    function setOsDiscount(key) { sdOpen(key); }
     // One short text for receipts and the sheet: which order slips were discounted and why.
     function discountSummary(hb) { return hb.lines.filter(l => l.disc > 0).map(l => `${l.label}: ${discountText(l.d)}`).join('; '); }
     function discBtn(room, key) {
-      if (!isOwnerRole()) return '';
       return `<button type="button" onclick="setOsDiscount('${String(key).replace(/'/g, "\\'")}')" class="ml-2 text-violet-800 hover:text-violet-950 text-[10px] font-bold underline" title="Discount on this order slip only">Discount</button>`;
     }
     async function waiveOverstay(undo) {
@@ -11078,6 +11160,8 @@ const eynsPush = (() => {
       }
       const soldDisc = roomDiscOf(g);
       if (soldDisc > 0) document.getElementById('folio-items-tbody').insertAdjacentHTML('beforeend', `<tr class="bg-violet-50/70"><td class="py-2 px-3 font-semibold text-violet-900">Senior / PWD discount on room already sold</td><td class="py-2 px-3 text-slate-500">${escHtml(hscLabel(g))}</td><td class="py-2 px-3 text-right font-mono font-bold text-violet-800">-${formatPHP(soldDisc)}</td></tr>`);
+      { const sd = document.getElementById('folio-sd-text'), hb2 = hotelBill(room), on = hb2.lines.filter(l => l.d && l.d.type !== 'sc' && l.disc > 0);
+        if (sd) sd.textContent = on.length ? `Special discount ${formatPHP(on.reduce((a, l) => a + l.disc, 0))}: ${on.map(l => (l.key === 'room' ? 'Room stay' : l.label) + ' ' + discountText(l.d)).join('; ')}` : 'No special discount on this stay.'; }
       { const sb = document.getElementById('folio-sc-text'); if (sb) sb.textContent = hscPeople(g).length ? `Senior / PWD card: ${hscLabel(g)}. 20% comes off the room and off meals charged to this room.` : 'No Senior / PWD card on this stay.'; }
       // Event package room: the included nights are billed with the event, not here.
       const evInc = g.eventIncluded ? Math.min(roomBaseTotal, Number(g.eventIncluded.value) || 0) : 0;
