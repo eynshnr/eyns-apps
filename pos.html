@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-205</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-206</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3519,7 +3519,7 @@ const eynsPush = (() => {
 
     // The tablet's own storage is small (about 5 MB). The sheet keeps the full history, so when the tablet runs short it keeps the recent
     // records and every unpaid A/R charge, and the rest comes back from the sheet on the next sync. Unsent changes are never trimmed.
-    var stateSlim = false, stateFull = false, outboxFull = false, _storageChars = 0;
+    var stateSlim = false, stateFull = false, _storageChars = 0, OUTQ = null, FAILQ = null;
     function slimState(st) {
       const cut = addDaysStr(getTodayDateStr(), -90), recent = x => !x || !x.date || x.date >= cut;
       const o = Object.assign({}, st);
@@ -3537,7 +3537,7 @@ const eynsPush = (() => {
       try { localStorage.setItem(STORAGE_KEY, json); stateFull = false; stateSlim = false; }
       catch (err) {
         console.error('Failed to persist POS state:', err);
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(stateToSave))); stateSlim = true; stateFull = false; if (_outboxMem) writeOutbox(_outboxMem); }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(stateToSave))); stateSlim = true; stateFull = false; if (OUTQ && OUTQ.full) writeOutbox(OUTQ.read()); }
         catch (err2) { stateFull = true; }
       }
       try { renderOfflineBar(); } catch (e) {}
@@ -4321,7 +4321,8 @@ const eynsPush = (() => {
       const n = readOutbox().length; let msg = '', cls = '';
       const oldest = readOutbox().reduce((m, x) => { const t = Date.parse(x.ts) || Date.now(); return Math.min(m, t); }, Date.now());
       const stale = n > 0 && Date.now() - oldest > 24 * 3600 * 1000;
-      if (stateFull || outboxFull) { cls = 'bg-rose-700'; msg = outboxFull ? 'STORAGE FULL: unsent sales are only in memory. Keep this page open, press Backup now, then connect to the internet.' : 'STORAGE FULL: this tablet cannot save. Press Backup now and tell the owner.'; }
+      if (outboxUnsafe()) { cls = 'bg-rose-700'; msg = 'STORAGE FULL: unsent changes are only in this page. Do NOT close or refresh it. Press Backup now, then connect to the internet.'; }
+      else if (stateFull || (OUTQ && OUTQ.full)) { cls = 'bg-rose-700'; msg = `STORAGE FULL on this device.${n ? ` ${n} unsent change${n === 1 ? ' is' : 's are'} kept safe in its database and will send when online.` : ''} Press Backup now and tell the owner.`; }
       else if (offlineNow()) {
         const lo = lastOnlineAt(), left = lo ? Math.max(0, OFFLINE_DAYS - (Date.now() - lo) / 86400000) : 0;
         const ago = lo ? (() => { const m = Math.round((Date.now() - lo) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; })() : 'never';
@@ -4424,28 +4425,105 @@ const eynsPush = (() => {
     const OUTBOX_KEY = 'eyns_pos_outbox_v1';
     const FAILED_KEY = 'eyns_pos_failed_v1';
     const SNAPSHOT_SHEETS = ['Parked_Tabs_Sync', 'Rooms_Master'];
-    // If the tablet is out of space the unsent list is held in memory for this session, so nothing is dropped while the page stays open.
-    var _outboxMem = null;
-    function readOutbox() { if (_outboxMem) return _outboxMem; try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; } }
-    function writeOutbox(list) {
-      const json = JSON.stringify(list);
-      try { localStorage.setItem(OUTBOX_KEY, json); _outboxMem = null; outboxFull = false; }
-      catch (e) {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(appState))); stateSlim = true; localStorage.setItem(OUTBOX_KEY, json); _outboxMem = null; outboxFull = false; }
-        catch (e2) { _outboxMem = list; outboxFull = true; }
-      }
-      updateOutboxPill();
+    // ---- SAFE QUEUE. Unsent changes and the "could not be saved" list are kept in TWO places: the browser's small page storage
+    // (about 5 MB for the whole website) and its database storage (IndexedDB, usually hundreds of MB). When the small one is full,
+    // the database copy carries them, so a refresh or restart can never lose them. Each copy carries the time it was written;
+    // on start the newer copy wins, and nothing is sent until both have been compared (so an older copy is never sent twice). ----
+    const SAFE_DB = 'eyns-pos-safe';
+    let _safeDb = null, _safeReady = false, _safeBroken = false, _safeReadyCbs = [];
+    function safeDbOpen() {
+      return new Promise((res, rej) => {
+        try {
+          const q = indexedDB.open(SAFE_DB, 1);
+          q.onupgradeneeded = () => { try { q.result.createObjectStore('kv'); } catch (e) {} };
+          q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); q.onblocked = () => rej(new Error('blocked'));
+        } catch (e) { rej(e); }
+      });
     }
+    function safeDbGet(key) {
+      return new Promise((res, rej) => { if (!_safeDb) return res(null); try { const r = _safeDb.transaction('kv', 'readonly').objectStore('kv').get(key); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+    }
+    function safeDbPut(key, val) {
+      return new Promise((res, rej) => {
+        if (!_safeDb) return rej(new Error('no database'));
+        try { const tx = _safeDb.transaction('kv', 'readwrite'); tx.objectStore('kv').put(val, key); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('aborted')); } catch (e) { rej(e); }
+      });
+    }
+    function safeWhenReady(fn) { if (_safeReady) fn(); else _safeReadyCbs.push(fn); }
+    function safeList(lsKey, dbKey) {
+      const S = { mem: null, full: false, inDb: false, ver: 0, newIds: new Set(), at0: 0 };
+      try { S.at0 = Number(localStorage.getItem(lsKey + '_at')) || 0; } catch (e) {}
+      S.read = () => { if (S.mem) return S.mem; try { return JSON.parse(localStorage.getItem(lsKey) || '[]') || []; } catch (e) { return []; } };
+      S.write = (list) => {
+        const at = Date.now(), json = JSON.stringify(list); let ok = false;
+        try { localStorage.setItem(lsKey, json); localStorage.setItem(lsKey + '_at', String(at)); ok = true; } catch (e) {}
+        if (!ok) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(appState))); stateSlim = true; localStorage.setItem(lsKey, json); localStorage.setItem(lsKey + '_at', String(at)); ok = true; } catch (e) {} }
+        if (ok) { S.mem = null; S.full = false; } else { S.mem = list; S.full = true; }
+        const v = ++S.ver; S.inDb = false;
+        safeWhenReady(() => {
+          if (v !== S.ver) return;   // a newer write follows and will save the newer list
+          safeDbPut(dbKey, { at, list: S.read() }).then(() => {
+            if (v !== S.ver) return;
+            S.inDb = true;
+            // page storage is full and the database holds the list: drop the old page copy so it can never be mistaken for the current one
+            if (S.full) { try { localStorage.removeItem(lsKey); localStorage.removeItem(lsKey + '_at'); } catch (e) {} }
+          }, () => {}).then(() => { try { renderOfflineBar(); } catch (e) {} });
+        });
+      };
+      // At start: the database copy wins when it is newer than the page copy. Changes made since this page opened are kept too.
+      S.load = (rec) => {
+        if (!rec || !Array.isArray(rec.list) || !(Number(rec.at) > S.at0)) return false;
+        const have = new Set(rec.list.map(x => x && x.qid).filter(Boolean));
+        const extra = S.read().filter(x => x && x.qid && S.newIds.has(x.qid) && !have.has(x.qid));
+        S.write(rec.list.concat(extra)); return true;
+      };
+      S.clear = () => { S.mem = null; S.full = false; S.newIds.clear(); try { localStorage.removeItem(lsKey); localStorage.setItem(lsKey, '[]'); localStorage.setItem(lsKey + '_at', String(Date.now())); } catch (e) {} S.write([]); };
+      S.unsafe = () => S.full && !S.inDb && S.read().length > 0;   // held only in this page's memory
+      return S;
+    }
+    OUTQ = safeList(OUTBOX_KEY, 'outbox'); FAILQ = safeList(FAILED_KEY, 'failed');
+    function outboxUnsafe() { return !!((OUTQ && OUTQ.unsafe()) || (FAILQ && FAILQ.unsafe())); }
+    function lsList(k) { try { return JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { return []; } }
+    function readOutbox() { return OUTQ ? OUTQ.read() : lsList(OUTBOX_KEY); }
+    function writeOutbox(list) { OUTQ.write(list); updateOutboxPill(); }
+    function failedRead() { return FAILQ ? FAILQ.read() : lsList(FAILED_KEY); }
+    function failedWrite(list) { FAILQ.write(list); }
+    function failedPush(entry) { if (entry && entry.qid) FAILQ.newIds.add(entry.qid); failedWrite(failedRead().concat([entry]).slice(-200)); }
+    (function safeStart() {
+      let done = false;
+      const finish = () => {
+        if (done) return; done = true; _safeReady = true;
+        const cbs = _safeReadyCbs; _safeReadyCbs = []; cbs.forEach(f => { try { f(); } catch (e) {} });
+        try { renderOfflineBar(); updateOutboxPill(); } catch (e) {}
+        setTimeout(() => { try { flushOutbox(false); } catch (e) {} }, 300);
+      };
+      setTimeout(() => { if (!done) { _safeBroken = true; finish(); } }, 4000);   // a browser with no database storage still works as before
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+      safeDbOpen().then(db => {
+        _safeDb = db;
+        return Promise.all([safeDbGet('outbox'), safeDbGet('failed')]).then(([o, f]) => {
+          if (done) return;   // too late: never mix in an old copy after sending started
+          // load before finish(): the merged list is written once the database is marked ready
+          const lo = OUTQ.load(o), lf = FAILQ.load(f);
+          if (!lo) OUTQ.write(OUTQ.read());   // first run on this version: put the current list in the database too
+          if (!lf) FAILQ.write(FAILQ.read());
+        });
+      }).catch(() => { _safeBroken = true; }).then(finish);
+    })();
     // ---- Owner control: till lock, device status, "start fresh" ----
     function deviceLabel() { try { return localStorage.getItem(DEVNAME_KEY) || ''; } catch (e) { return ''; } }
     function tillAllowed() { return !control.posDeviceId || control.posDeviceId === deviceId; }
     function isClaimedTill() { return !!control.posDeviceId && control.posDeviceId === deviceId; }
     function requireTill() {
+      if (outboxUnsafe()) {
+        alert('STORAGE FULL: this device cannot keep any more changes safely.\n\nUnsent changes are only in this page, so new sales and cash entries are stopped until they are sent.\n\nDo NOT close or refresh this page. Press Backup now, connect to the internet, and tell the owner.');
+        return false;
+      }
       if (tillAllowed()) return true;
       showToast(`This device is not the till${control.posDeviceName ? ' (' + control.posDeviceName + ')' : ''}. Sales and cash entries are off here. The owner can switch the till in Control.`, 'warning');
       return false;
     }
-    function failedCount() { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]').length; } catch (e) { return 0; } }
+    function failedCount() { return failedRead().length; }
     let _wiping = false;
     // The owner started fresh on another device: clear this device's saved copy (including unsent test entries) and reload.
     function checkEpoch(serverEpoch) {
@@ -4459,8 +4537,8 @@ const eynsPush = (() => {
       try {
         const after = epMs ? readOutbox().filter(x => (Date.parse(x.ts) || 0) > epMs) : [];
         kept = after.length;
-        [STORAGE_KEY, OUTBOX_KEY, FAILED_KEY, 'eyns_pos_last_saved'].forEach(k => localStorage.removeItem(k)); localStorage.setItem(EPOCH_KEY, serverEpoch);
-        if (after.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(after));
+        [STORAGE_KEY, 'eyns_pos_last_saved'].forEach(k => localStorage.removeItem(k)); localStorage.setItem(EPOCH_KEY, serverEpoch);
+        FAILQ.clear(); OUTQ.clear(); if (after.length) writeOutbox(after);
       } catch (e) {}
       alert('The owner started fresh. This device has cleared its saved copy and will reload from the sheet.' + (kept ? ` ${kept} change${kept === 1 ? '' : 's'} made after the reset ${kept === 1 ? 'is' : 'are'} kept and will be sent.` : ''));
       location.reload();
@@ -4638,7 +4716,7 @@ const eynsPush = (() => {
       const pill = document.getElementById('outbox-pill');
       if (!pill) return;
       const n = readOutbox().length;
-      let f = 0; try { f = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]').length; } catch (e) {}
+      let f = failedRead().length;
       const base = 'px-3 py-1.5 rounded-full text-[11px] font-extrabold shadow-lg cursor-pointer ';
       const stale = n > 0 && Date.now() - lastSavedMs() > 5 * 60000;
       if (f) { pill.className = base + 'bg-rose-600 text-white'; pill.textContent = `${f} record${f > 1 ? 's' : ''} NOT saved to the sheet — tap to see${n ? ` (${n} more waiting to send)` : ''}`; }
@@ -4649,7 +4727,6 @@ const eynsPush = (() => {
       try { renderOfflineBar(); } catch (e) {}
     }
     // The records the sheet refused (number clash, a rule, a role): show what each one is and why, so the owner can deal with it.
-    function failedRead() { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]') || []; } catch (e) { return []; } }
     function failedLabel(f) {
       const d = f.data || {}, k = f.sheet || '';
       const no = d.id || d.txn_id || d.payment_id || d.collection_id || d.doc_number || '';
@@ -4700,7 +4777,7 @@ const eynsPush = (() => {
         if (k >= 0) appState.transactions[k] = Object.assign({}, appState.transactions[k], { id: newNo, osNumber: newNo, renumberedFrom: oldNo }); else appState.transactions.push(rec);
         saveAppState();
         pushToGoogleSheets('POS_Transactions', rec);
-        L.splice(i, 1); try { localStorage.setItem(FAILED_KEY, JSON.stringify(L)); } catch (e) {}
+        L.splice(i, 1); failedWrite(L);
         try { audit && audit('SALE_RENUMBERED', newNo, { from: oldNo, amount: Number(d.netAmount) || 0 }); } catch (e) {}
         updateOutboxPill(); closeModal('failed-modal');
         try { renderSalesSummary(); } catch (e) {}
@@ -4717,7 +4794,7 @@ const eynsPush = (() => {
       if (!(typeof isOwnerRole === 'function' && isOwnerRole())) { showToast('Only the owner or manager can remove it.', 'warning'); return; }
       const L = failedRead(), f = L[i]; if (!f) return; const x = failedLabel(f);
       showConfirmDialog('Remove from the list?', `${x.kind} ${x.no}${x.amt ? ' (' + formatPHP(x.amt) + ')' : ''} will no longer show here. Do this only after it was entered again or checked. It stays in any Backup file already downloaded.`, () => {
-        L.splice(i, 1); try { localStorage.setItem(FAILED_KEY, JSON.stringify(L)); } catch (e) {}
+        L.splice(i, 1); failedWrite(L);
         try { audit && audit('FAILED_REMOVED', x.no, { kind: x.kind, amount: x.amt, error: String(f.error || '').slice(0, 120) }); } catch (e) {}
         updateOutboxPill(); openFailedList();
       });
@@ -4725,7 +4802,7 @@ const eynsPush = (() => {
     function downloadBackup() {
       const day = getTodayDateStr();
       const inDay = arr => (arr || []).filter(x => x.date === day);
-      const data = { savedAt: new Date().toISOString(), cashier: appState.cashier, notYetSent: readOutbox(), failed: (() => { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); } catch (e) { return []; } })(),
+      const data = { savedAt: new Date().toISOString(), cashier: appState.cashier, notYetSent: readOutbox(), failed: failedRead(),
         today: { date: day, transactions: inDay(appState.transactions), cashOuts: inDay(appState.cashOuts), collections: inDay(appState.collections), staffDeductions: inDay(appState.staffDeductions), cashBoxInflows: inDay(appState.cashBoxInflows), mgmtCashOuts: inDay(appState.mgmtCashOuts) } };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -4743,7 +4820,9 @@ const eynsPush = (() => {
         else if (sheetName === 'Rooms_Master' && list.some(x => x.sheet === sheetName && x.data && !Array.isArray(x.data.only))) { /* an older full push is waiting: keep the new one full too */ if (payloadObj) delete payloadObj.only; }
         list = list.filter(x => x.sheet !== sheetName);
       }
-      list.push({ sheet: sheetName, data: payloadObj, ts: new Date().toISOString(), qid: 'Q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) });
+      const qid = 'Q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      if (OUTQ) OUTQ.newIds.add(qid);
+      list.push({ sheet: sheetName, data: payloadObj, ts: new Date().toISOString(), qid });
       writeOutbox(list);
     }
     // Take ONE sent item out of the queue, by its own id. (It used to drop "whatever is first". While an item was on its way,
@@ -4809,6 +4888,7 @@ const eynsPush = (() => {
     async function flushOutbox(manual) {
       if (window.__posBlocked) return;
       if (flushing) return;
+      if (!_safeReady) return;   // wait until the saved copies are compared at start, so an older copy is never sent
       if (!manual && workOffline()) return;   // Work offline: nothing is sent until it is switched off or Send is tapped
       flushing = true; try { updateOutboxPill(); } catch (e) {}
       try {
@@ -4849,9 +4929,7 @@ const eynsPush = (() => {
           }
           if (code === 'ID_CONFLICT') {
             // Another device already used this number for a different record. Keep it visible, never drop it silently.
-            const failed = (() => { try { return JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); } catch (e) { return []; } })();
-            failed.push({ ...item, error: out.error, at: new Date().toISOString() });
-            try { localStorage.setItem(FAILED_KEY, JSON.stringify(failed)); } catch (e) {}
+            failedPush({ ...item, error: out.error, at: new Date().toISOString() });
             dropSent(item);
             alert(out.error + '\n\nThe number clashed with another device. Tell the owner now: this sale must be re-entered with a new number. Do not use the same slip.');
             syncFromGoogleSheets(false);
@@ -4865,7 +4943,7 @@ const eynsPush = (() => {
           }
           // The server understood and refused (validation, role). Retrying will not help, but never lose it silently:
           // keep a copy in the "could not be saved" list (shown in the readiness check and included in Backup now).
-          try { const fl = JSON.parse(localStorage.getItem(FAILED_KEY) || '[]'); fl.push({ ...item, error: (out && out.error) || 'refused', at: new Date().toISOString() }); localStorage.setItem(FAILED_KEY, JSON.stringify(fl.slice(-200))); } catch (e) {}
+          failedPush({ ...item, error: (out && out.error) || 'refused', at: new Date().toISOString() });
           dropSent(item);
           showToast(`Not saved: ${(out && out.error) || 'the sheet refused this change'}`, 'error');
           if (/^Transaction_Update|^AR_|^Void_|^Collections_Update|^Supplier_|^Purchase_/.test(item.sheet)) { alert(`The sheet refused this change (${(out && out.error) || 'not allowed'}). It was NOT saved. This till will now reload the sheet's version.`); syncFromGoogleSheets(false); }
@@ -5702,7 +5780,7 @@ const eynsPush = (() => {
           ? `WARNING: ${readOutbox().length} change(s) on this device have NOT been sent to the sheet yet and will be thrown away. Use Backup first if they are real. Clear this device and reload from the Google Sheet?`
           : 'This will clear local browser cache and reload fresh data directly from your Google Sheet.',
         () => {
-          try { localStorage.removeItem(OUTBOX_KEY); localStorage.removeItem(FAILED_KEY); localStorage.removeItem('eyns_pos_last_saved'); } catch (e) {}
+          OUTQ.clear(); FAILQ.clear(); try { localStorage.removeItem('eyns_pos_last_saved'); } catch (e) {}
           updateOutboxPill();
           // The OS numbers this till was given (its stock) stay with it: they are handed out to this device and still unused. Throwing them away left gaps.
           const keepPool = Array.isArray(appState.osPool) ? appState.osPool.slice() : [], keepHigh = Number(appState.osServerHigh) || 0, keepSeries = appState.osSeries;
