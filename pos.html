@@ -9659,7 +9659,7 @@ const eynsPush = (() => {
     // Statement of Account for ONE EVENT: the confirmed event first (unchanged), then each extra order added later as its own section.
     function printEventSOA(id) {
       const e = evbFind(id); if (!e) { showToast('Event not found.', 'warning'); return; }
-      const m = formatPHP, r2 = scR2, acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Client');
+      const m = formatPHP, r2 = scR2, acct = evbAccount(e), who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || 'Client');
       const accFull = acct ? (appState.clientAccounts || []).find(c => String(c.id) === String(acct.id)) : null;
       let orig = findTx(e.id); if (orig && orig.voided) orig = null;
       const extras = evtPosted(e).slice().sort((a, b) => String(a.date + ' ' + (a.time || '')).localeCompare(String(b.date + ' ' + (b.time || ''))));
@@ -13714,11 +13714,14 @@ const eynsPush = (() => {
     function evbAccount(e) {
       if (evbb && evbb.acct && evbb.id === e.id) return evbb.acct;   // picked or created on the bill just now
       const list = appState.clientAccounts || [];
+      // 1) a bill-to account picked on purpose in the Events Builder (e.g. a company paying for the event)
       const byId = e.accountId ? list.find(c => String(c.id) === String(e.accountId)) : null;
-      if (byId) return { id: String(byId.id), name: byId.name };
-      const nm = String((e.bill && e.bill.accountName) || e.org || e.client || '').toLowerCase().trim();
-      const byName = nm ? list.find(c => String(c.name || '').toLowerCase().trim() === nm) : null;
-      return byName ? { id: String(byName.id), name: byName.name } : null;
+      if (byId) return { id: String(byId.id), name: byId.name, picked: true };
+      // 2) otherwise the client named on the confirmed quotation (same name, ignoring capitals, spaces and punctuation)
+      for (const nm of [e.client, e.bill && e.bill.accountName, e.org].map(evbSquash).filter(Boolean)) {
+        const c = list.find(x => x.active !== false && evbSquash(x.name) === nm); if (c) return { id: String(c.id), name: c.name };
+      }
+      return null;
     }
     // Held money that belongs to this event: tagged with the quotation number (ticked), plus other money held for the same client (not ticked).
     function evbDeposits(e) {
@@ -13796,19 +13799,19 @@ const eynsPush = (() => {
     // ---- Bill-to for an event charged to A/R: suggest a close match, or create the account from the quotation in one tap ----
     const evbSquash = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
     function evbGuessAccounts(e) {
-      const names = [e.bill && e.bill.accountName, e.org, e.client].map(evbSquash).filter(x => x.length >= 3);
+      const names = [e.client, e.bill && e.bill.accountName, e.org].map(evbSquash).filter(x => x.length >= 3);
       const phone = String(e.contact || '').replace(/\D/g, '').slice(-10);
       return (appState.clientAccounts || []).filter(c => c.active !== false).filter(c => {
         const n = evbSquash(c.name), p = String(c.phone || '').replace(/\D/g, '').slice(-10);
         return names.some(x => x === n || (x.length >= 5 && (n.includes(x) || x.includes(n)) && n.length >= 5)) || (phone.length >= 7 && p === phone);
       }).slice(0, 3);
     }
-    function evbNewName(e) { return String(e.org || e.client || '').trim().replace(/\s+/g, ' '); }
+    function evbNewName(e) { return String(e.client || e.org || '').trim().replace(/\s+/g, ' '); }   // the client named on the quotation
     function evbNoAcctHtml(e) {
       const g = evbGuessAccounts(e), nm = evbNewName(e);
-      return `<span class="block text-rose-700 font-semibold">No client account linked yet.</span>
+      return `<span class="block font-bold">${escHtml(nm || 'Client')}</span><span class="block text-[11px] text-amber-800">Not a POS client account yet. Posting creates it from the quotation (name${e.contact ? ' and number' : ''}).</span>
         ${g.length ? `<span class="block text-[11px] text-slate-600 mt-1">This looks like:</span><span class="flex flex-wrap gap-1 mt-0.5">${g.map(c => `<button type="button" onclick="evbUseAcct('${escHtml(String(c.id)).replace(/'/g, '')}')" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-700 text-emerald-900 font-bold" data-testid="evbb-use">Use "${escHtml(c.name)}"</button>`).join('')}</span>` : ''}
-        ${nm ? `<button type="button" onclick="evbNewAcct()" class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold" data-testid="evbb-new">Create the client account "${escHtml(nm)}" and bill</button><span class="block text-[10px] text-slate-500 mt-0.5">Uses the name${e.contact ? ' and number' : ''} on the quotation.${currentRole === 'owner' || currentRole === 'manager' ? '' : ' Needs the approval password.'}</span>` : ''}`;
+        ${nm ? `<button type="button" onclick="evbNewAcct()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-white border border-stone-300 font-bold" data-testid="evbb-new">Create "${escHtml(nm)}" now</button>${currentRole === 'owner' || currentRole === 'manager' ? '' : '<span class="block text-[10px] text-slate-500 mt-0.5">Adding a client needs the approval password.</span>'}` : ''}`;
     }
     function evbUseAcct(id) {
       const c = (appState.clientAccounts || []).find(x => String(x.id) === String(id)); if (!c) return;
@@ -13818,7 +13821,7 @@ const eynsPush = (() => {
     async function evbNewAcct() {
       const e = evbFind(evbb.id); if (!e || evbNewBusy) return;
       const name = evbNewName(e); if (!name) return;
-      const data = { name, type: e.org ? 'Corporate / Business' : 'Individual', contactPerson: e.org ? (e.client || '') : '', phone: String(e.contact || '').slice(0, 40), terms: '15 Days' };
+      const data = { name, type: e.client ? 'Individual' : 'Corporate / Business', contactPerson: '', phone: String(e.contact || '').slice(0, 40), terms: '15 Days' };
       evbNewBusy = true;
       try {
         let out = await directPost('Client_Save', data);
@@ -13830,14 +13833,14 @@ const eynsPush = (() => {
         if (out && out.ok && out.client) {
           const c = out.client; appState.clientAccounts = (appState.clientAccounts || []).filter(x => String(x.id) !== String(c.id)).concat([Object.assign({ active: true }, c)]); saveAppState();
           evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); try { renderClientAccountsDirectory(); } catch (x) {}
-          showToast(`Client account "${c.name}" added (${c.id}). Check the bill, then post it.`); return;
+          showToast(`Client account "${c.name}" added (${c.id}).`); return evbb.acct;
         }
         // the sheet already has this client (same name written another way): use that account
         if (out && /already exists \(([^)]+)\)/.test(String(out.error || ''))) {
           const id = String(out.error).match(/already exists \(([^)]+)\)/)[1];
           if (!(appState.clientAccounts || []).some(x => String(x.id) === id)) { try { await syncFromGoogleSheets(false); } catch (x) {} }
           const c = (appState.clientAccounts || []).find(x => String(x.id) === id);
-          if (c) { evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); showToast(`"${c.name}" is already a client account. Billing to it.`); return; }
+          if (c) { evbb.acct = { id: String(c.id), name: c.name }; renderEvbBill(); showToast(`"${c.name}" is already a client account. Billing to it.`); return evbb.acct; }
         }
         showToast((out && out.error) || 'Could not add the account. Check the connection and try again.', 'error');
       } catch (x) { showToast('No connection. Adding a client needs the internet; try again in a moment.', 'error'); }
@@ -13845,7 +13848,7 @@ const eynsPush = (() => {
     }
     function renderEvbBill() {
       const e = evbFind(evbb.id), box = document.getElementById('evbb-body'); if (!e || !box) return;
-      const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
+      const acct = evbAccount(e), who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || 'Walk-in');
       const lines = evbLinesOf(e);
       const itemised = Boolean(e.bill && e.bill.lines.length);
       if (!evbb.xs) evbb.xs = new Set();
@@ -13875,14 +13878,14 @@ const eynsPush = (() => {
           <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" onchange="evbb.date=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" /></label>
           ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
           <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
-          : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? escHtml(acct.name) : evbNoAcctHtml(e)}</div>`}
+          : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? `${escHtml(acct.name)}${acct.picked && evbSquash(acct.name) !== evbSquash(e.client) && e.client ? `<span class="block text-[11px] text-slate-500">Chosen in the Events Builder (client on the quotation: ${escHtml(e.client)})</span>` : ''}` : evbNoAcctHtml(e)}</div>`}
         </div>
         <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'Next you can type the Service Invoice number, or press Skip and issue it later. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
         <button type="button" onclick="evbPost()" class="w-full px-4 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm active:scale-95 transition">${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</button>`;
     }
     function evbOpenTab(tabId) { closeModal('evb-bill-modal'); closeModal('evb-modal'); switchTab('pos'); loadParkedTabToPos(tabId, false); }
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
-    function evbPost() {
+    async function evbPost() {
       const e = evbFind(evbb.id); if (!e) return;
       const mode = evbb.mode, total = evbTotalOf(e), acct = evbAccount(e);
       if (evbb.adj && String(evbb.adj.reason || '').trim().length < 4) { showToast('Type why the price changed first.', 'warning'); return; }
@@ -13890,14 +13893,18 @@ const eynsPush = (() => {
       if (!(total > 0)) { showToast('The bill total is zero. Nothing to post.', 'warning'); return; }
       const deps = evbDeposits(e).filter(d => evbb.dep.has(d.id)), depAmt = scR2(deps.reduce((t, d) => t + d.amount, 0));
       if (depAmt > total + 0.004) { showToast('The deposits ticked are more than the bill. Untick one.', 'warning'); return; }
-      if (mode === 'charge_ar' && !acct) { showToast('Charging to A/R needs a client account. Link the client in the Events Builder first.', 'warning'); return; }
+      if (mode === 'charge_ar' && !acct) {   // the client on the quotation is not a POS account yet: create it, then post
+        if (!evbNewName(e)) { showToast('This event has no client name. Add it in the Events Builder first.', 'warning'); return; }
+        const made = await evbNewAcct(); if (!made) return;
+        return evbPost();
+      }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(evbb.date)) { showToast('Pick the sale date.', 'warning'); return; }
       if (mode === 'fully_paid' && !requireTill()) return;
       { const pend = evtPending(e);
         if (pend.length && !evbb.pendOk) { showConfirmDialog('Open extras tabs', `${pend.length} extras tab${pend.length > 1 ? 's' : ''} (${formatPHP(pend.reduce((t, x) => t + evtSum(x.items), 0))}) for this event ${pend.length > 1 ? 'are' : 'is'} still open and not part of this bill. Bill the original now anyway? You can bill the tabs out afterwards.`, () => { evbb.pendOk = true; evbPost(); }); return; } }
       evbb.pendOk = false;
       if (!tapLock('evb-post', 3000)) return;
-      const who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || 'Walk-in');
+      const who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || 'Walk-in');
       const xs = mode === 'fully_paid' ? evbXsTicked(e).map(x => x.t) : [], xsAmt = scR2(xs.reduce((t, x) => t + arRemaining(x), 0));
       const go = async () => {
         let si = '';
@@ -13975,7 +13982,7 @@ const eynsPush = (() => {
       const half = (document.querySelector('input[name="evbf-basis"]:checked') || {}).value === '50% Downpayment';
       const amt = parseFloat(document.getElementById('evbf-amount').value) || 0;
       if (amt <= 0) { showToast('Enter the amount received.', 'warning'); return; }
-      const acct = evbAccount(e), who = acct ? acct.name : ((e.bill && e.bill.accountName) || e.org || e.client || '');
+      const acct = evbAccount(e), who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || '');
       const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v; };
       // Reuse the one collection form, so numbering, the sheet push and the Cash Box all behave exactly as before.
       set('col-type', 'Event / Catering Downpayment'); try { onCollectionTypeChange(); } catch (x) {}
