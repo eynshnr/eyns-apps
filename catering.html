@@ -1357,7 +1357,8 @@
       const map = q.roomBookingsMap || {}, out = [];
       Object.keys(map).forEach(id => {
         const bk = map[id], n = Math.floor(Number(bk && bk.nights) || 0); if (n <= 0) return;
-        const r = (EV_ROOMS.list || []).find(x => x.id === id); if (!r) return;
+        const nk = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const r = (EV_ROOMS.list || []).find(x => x.id === id) || (bk && bk.roomNo ? (EV_ROOMS.list || []).find(x => nk(x.roomNo) === nk(bk.roomNo)) : null); if (!r) return;
         const pr = EV_ROOMS.posRoomOf ? EV_ROOMS.posRoomOf(r) : null;
         const from = String((bk && bk.checkIn) || q.eventDate || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return;
         out.push({ roomNo: pr ? String(pr.number) : '', label: String(r.roomNo || ''), checkIn: from, nights: n, kind: bk.kind === 'prep' ? 'prep' : 'extra', notes: String((bk && bk.notes) || '') });
@@ -4018,6 +4019,9 @@
             checkOut: addDaysToIsoDate(defaultCheckIn, 1)
           };
           const merged = { ...existing, ...patch };
+          // Keep the room's name with the booking: room IDs differ between room lists (built-in list, rooms catalog sheet, POS),
+          // and the name is how the booking is found again on another device.
+          { const rm = (roomList || []).find(x => x.id === roomId); if (rm) { merged.roomNo = rm.roomNo; merged.roomType = rm.type; } }
           if (patch.nights !== undefined) {
             const n = Math.max(0, Number(patch.nights) || 0);
             if (n <= 0) {
@@ -4202,6 +4206,29 @@
           })
           .sort((x, y) => String(x.checkIn).localeCompare(String(y.checkIn)) || String(x.roomNo).localeCompare(String(y.roomNo)));
       }, [showRoomsStep, roomList, roomBookingsMap, eventDate, posData.rooms]);
+
+      // A booked room whose ID is not in this device's room list used to vanish without a word (from the total, the POS bill and
+      // the hotel reservation). Now: match it again by its room name; if that is impossible, show it and stop the save.
+      useEffect(() => {
+        const ids = new Set(roomList.map(r => r.id)); const moves = [];
+        Object.keys(roomBookingsMap).forEach(id => {
+          const bk = roomBookingsMap[id]; if (ids.has(id) || !((Number(bk && bk.nights) || 0) > 0) || !bk.roomNo) return;
+          const m = roomList.find(r => normRoomKey(r.roomNo) === normRoomKey(bk.roomNo));
+          if (m && !roomBookingsMap[m.id]) moves.push([id, m.id]);
+        });
+        if (moves.length) { setRoomBookingsMap(prev => { const n = { ...prev }; moves.forEach(([a, b]) => { if (n[a] && !n[b]) { n[b] = n[a]; delete n[a]; } }); return n; }); return; }
+        // Older quotations kept only the room ID: add the room's name while this device can still match it.
+        const named = Object.keys(roomBookingsMap).filter(id => ids.has(id) && roomBookingsMap[id] && !roomBookingsMap[id].roomNo && (Number(roomBookingsMap[id].nights) || 0) > 0);
+        if (named.length) setRoomBookingsMap(prev => { const n = { ...prev }; named.forEach(id => { const rm = roomList.find(r => r.id === id); if (n[id] && rm) n[id] = { ...n[id], roomNo: rm.roomNo, roomType: rm.type }; }); return n; });
+      }, [roomList, roomBookingsMap]);
+      const orphanRooms = useMemo(() => {
+        if (!showRoomsStep) return [];
+        const ids = new Set(roomList.map(r => r.id));
+        return Object.keys(roomBookingsMap).filter(id => !ids.has(id) && (Number(roomBookingsMap[id] && roomBookingsMap[id].nights) || 0) > 0)
+          .map(id => ({ id, ...roomBookingsMap[id] }));
+      }, [showRoomsStep, roomList, roomBookingsMap]);
+      const orphanRoomsText = orphanRooms.map(o => `${o.roomNo || 'a room saved as "' + o.id + '"'} (${o.nights} night(s) from ${o.checkIn || '?'}${o.kind === 'prep' ? ', prep room' : ''})`).join('; ');
+      const removeOrphanRoom = id => setRoomBookingsMap(prev => { const n = { ...prev }; delete n[id]; return n; });
 
       const roomsSubtotal = useMemo(
         () => selectedRoomsList.reduce((s, r) => s + r.total, 0),
@@ -5848,6 +5875,10 @@
       };
 
       const handleSaveCurrentQuoteToLog = async override => {
+        if (orphanRooms.length && !(override && override.quoteStatus === 'Cancelled')) {
+          window.alert(`Not saved. This quotation has a booked room that is not in this device's room list:\n\n${orphanRoomsText}\n\nIt would drop out of the total, the POS bill and the hotel reservation. Go to Rooms: pick the room again, then tap "Remove" on the missing one. Or open the quotation on the device that made it.`);
+          return;
+        }
         const savedStatus = override && typeof override.quoteStatus === 'string' ? override.quoteStatus : quoteStatus;
         const hasO = k => Boolean(override) && Object.prototype.hasOwnProperty.call(override, k);
         const wasSaved = savedQuotes.some(sq => String(sq.docNumber) === String(docNumber));
@@ -8692,6 +8723,18 @@
                       return null;
                     })()}
                     {selectedRoomsList.length > 0 && <div className="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-900">{EV_ACTIVE.indexOf(quoteStatus) !== -1 ? 'Confirmed: these rooms are reserved in the hotel booking (POS). A room that someone else already holds will be reported and not reserved.' : 'When this quotation is Confirmed, these rooms are reserved in the hotel booking (POS) so nobody else can book them.'}</div>}
+                    {orphanRooms.length > 0 && (
+                      <div className="px-3 py-2.5 rounded-xl bg-red-50 border-2 border-red-400 text-[11px] text-red-900 space-y-1.5">
+                        <p className="font-bold">A booked room is missing from this device's room list, so it is NOT in the total, the POS bill or the hotel reservation:</p>
+                        {orphanRooms.map(o => (
+                          <div key={o.id} className="flex items-center justify-between gap-2 bg-white/70 rounded-lg px-2 py-1">
+                            <span>{o.roomNo || `Room saved as "${o.id}"`} · {o.nights} night(s) from {o.checkIn || '?'}{o.kind === 'prep' ? ' · prep room' : ''}</span>
+                            <button type="button" onClick={() => removeOrphanRoom(o.id)} className="px-2 py-0.5 rounded bg-red-600 text-white font-bold">Remove</button>
+                          </div>
+                        ))}
+                        <p>Pick the same room again below, then tap Remove on the missing one. The quotation cannot be saved until this is done.</p>
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto custom-scroll pr-1">
                       {roomList.map(room => {
                         const nights = Number(roomBookingsMap[room.id]?.nights) || 0;
