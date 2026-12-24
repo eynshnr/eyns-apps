@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-206</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-207</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2191,7 +2191,7 @@
         <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4"><h4 class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-2">This device</h4><div id="ctl-this"></div></div>
         <div class="border border-stone-200 rounded-2xl overflow-hidden">
           <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 font-bold text-slate-800 uppercase tracking-wider text-[11px]">Devices</div>
-          <table class="w-full text-left border-collapse"><thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Device</th><th class="py-2 px-3">Signed in</th><th class="py-2 px-3">Last seen</th><th class="py-2 px-3 text-right">Unsent</th><th class="py-2 px-3">Last saved</th></tr></thead><tbody id="ctl-devices" class="divide-y divide-stone-100"></tbody></table>
+          <table class="w-full text-left border-collapse"><thead><tr class="bg-stone-50 text-[10px] uppercase text-slate-500 border-b border-stone-200"><th class="py-2 px-3">Device</th><th class="py-2 px-3">Signed in</th><th class="py-2 px-3">Last seen</th><th class="py-2 px-3 text-right">Unsent</th><th class="py-2 px-3">Last saved</th><th class="py-2 px-3">Storage</th></tr></thead><tbody id="ctl-devices" class="divide-y divide-stone-100"></tbody></table>
         </div>
         <div class="border border-stone-200 rounded-2xl p-4 space-y-2" data-testid="ctl-os-series">
           <h4 class="font-bold text-slate-900 text-[12px]">OS number series</h4>
@@ -3522,7 +3522,7 @@ const eynsPush = (() => {
     var stateSlim = false, stateFull = false, _storageChars = 0, OUTQ = null, FAILQ = null;
     function slimState(st) {
       const cut = addDaysStr(getTodayDateStr(), -90), recent = x => !x || !x.date || x.date >= cut;
-      const o = Object.assign({}, st);
+      const o = Object.assign({}, st); o._slimCut = cut;   // remembered, so older records can be filled back from the database copy at start
       o.transactions = (st.transactions || []).filter(t => recent(t) || (t.arStatus && t.arStatus !== 'Paid' && t.arStatus !== 'Voided' && t.arStatus !== 'Overpaid'));
       ['cashOuts', 'mgmtCashOuts', 'cashBoxInflows', 'staffDeductions'].forEach(k => { if (Array.isArray(st[k])) o[k] = st[k].filter(recent); });
       if (Array.isArray(st.collections)) o.collections = st.collections.filter(c => recent(c) || /^Held/i.test(String(c.status || '')));
@@ -3532,14 +3532,18 @@ const eynsPush = (() => {
     function saveAppState(stateToSave = appState) {
       if (window.__posBlocked) return;   // a second POS window on this computer must never overwrite the one that is selling
       stateToSave.sheetsWebhookUrl = DEFAULT_WEBHOOK_URL;
+      // The page copy leaves out the OS and SI number registers (about 2 MB, and they come back from the sheet on every sync).
+      // The full copy, registers included, goes to the database storage, which is many times bigger.
+      const pageCopy = Object.assign({}, stateToSave); delete pageCopy.numReg; delete pageCopy._slimCut;
       let json = '';
-      try { json = JSON.stringify(stateToSave); } catch (err) { console.error('Could not serialise POS state:', err); return; }
+      try { json = JSON.stringify(pageCopy); } catch (err) { console.error('Could not serialise POS state:', err); return; }
       try { localStorage.setItem(STORAGE_KEY, json); stateFull = false; stateSlim = false; }
       catch (err) {
         console.error('Failed to persist POS state:', err);
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(stateToSave))); stateSlim = true; stateFull = false; if (OUTQ && OUTQ.full) writeOutbox(OUTQ.read()); }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(slimState(pageCopy))); stateSlim = true; stateFull = false; if (OUTQ && OUTQ.full) writeOutbox(OUTQ.read()); }
         catch (err2) { stateFull = true; }
       }
+      stateDbSave(stateToSave);
       try { renderOfflineBar(); } catch (e) {}
     }
 
@@ -4430,7 +4434,7 @@ const eynsPush = (() => {
     // the database copy carries them, so a refresh or restart can never lose them. Each copy carries the time it was written;
     // on start the newer copy wins, and nothing is sent until both have been compared (so an older copy is never sent twice). ----
     const SAFE_DB = 'eyns-pos-safe';
-    let _safeDb = null, _safeReady = false, _safeBroken = false, _safeReadyCbs = [];
+    var _safeDb = null, _safeReady = false, _safeBroken = false, _safeReadyCbs = [];
     function safeDbOpen() {
       return new Promise((res, rej) => {
         try {
@@ -4482,6 +4486,30 @@ const eynsPush = (() => {
       return S;
     }
     OUTQ = safeList(OUTBOX_KEY, 'outbox'); FAILQ = safeList(FAILED_KEY, 'failed');
+    // Full copy of this device's records in the database storage. Written shortly after each save (only the latest is kept).
+    var _stTimer = null, _stLatest = null;   // var: saveAppState can run before this line on a first start
+    function stateDbSave(st) {
+      _stLatest = st; if (_stTimer) return;
+      _stTimer = setTimeout(() => { _stTimer = null; safeWhenReady(() => {
+        if (_safeBroken || !_stLatest) return; let json = ''; try { json = JSON.stringify(_stLatest); } catch (e) { return; }
+        safeDbPut('state', { at: Date.now(), json }).catch(() => {});
+      }); }, 500);
+    }
+    // At start: bring back what the page copy had to leave out (the number registers, and older records it trimmed when it was full).
+    const STATE_LISTS = ['transactions', 'cashOuts', 'mgmtCashOuts', 'cashBoxInflows', 'staffDeductions', 'collections'];
+    function stateDbMerge(rec) {
+      if (!rec || !rec.json) return false; let db = null; try { db = JSON.parse(rec.json); } catch (e) { return false; }
+      if (!db || typeof db !== 'object') return false; let changed = false;
+      const atOf = r => (r && Date.parse(r.at)) || 0;
+      if (db.numReg && (!appState.numReg || atOf(db.numReg) > atOf(appState.numReg))) { appState.numReg = safeText(db.numReg); changed = true; }
+      const cut = appState._slimCut; delete appState._slimCut;
+      if (cut) STATE_LISTS.forEach(k => {
+        if (!Array.isArray(db[k])) return; if (!Array.isArray(appState[k])) appState[k] = [];
+        const have = new Set(appState[k].map(x => x && x.id).filter(Boolean));
+        db[k].forEach(x => { if (x && x.id && x.date && x.date < cut && !have.has(x.id)) { appState[k].push(safeText(x)); changed = true; } });
+      });
+      return changed;
+    }
     function outboxUnsafe() { return !!((OUTQ && OUTQ.unsafe()) || (FAILQ && FAILQ.unsafe())); }
     function lsList(k) { try { return JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { return []; } }
     function readOutbox() { return OUTQ ? OUTQ.read() : lsList(OUTBOX_KEY); }
@@ -4501,8 +4529,9 @@ const eynsPush = (() => {
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
       safeDbOpen().then(db => {
         _safeDb = db;
-        return Promise.all([safeDbGet('outbox'), safeDbGet('failed')]).then(([o, f]) => {
+        return Promise.all([safeDbGet('outbox'), safeDbGet('failed'), safeDbGet('state')]).then(([o, f, st]) => {
           if (done) return;   // too late: never mix in an old copy after sending started
+          try { if (stateDbMerge(st)) setTimeout(() => { try { refreshAllViews(); } catch (e) {} }, 0); } catch (e) {}
           // load before finish(): the merged list is written once the database is marked ready
           const lo = OUTQ.load(o), lf = FAILQ.load(f);
           if (!lo) OUTQ.write(OUTQ.read());   // first run on this version: put the current list in the database too
@@ -4538,6 +4567,7 @@ const eynsPush = (() => {
         const after = epMs ? readOutbox().filter(x => (Date.parse(x.ts) || 0) > epMs) : [];
         kept = after.length;
         [STORAGE_KEY, 'eyns_pos_last_saved'].forEach(k => localStorage.removeItem(k)); localStorage.setItem(EPOCH_KEY, serverEpoch);
+        _stLatest = null; safeDbPut('state', { at: Date.now(), json: '' }).catch(() => {});
         FAILQ.clear(); OUTQ.clear(); if (after.length) writeOutbox(after);
       } catch (e) {}
       alert('The owner started fresh. This device has cleared its saved copy and will reload from the sheet.' + (kept ? ` ${kept} change${kept === 1 ? '' : 's'} made after the reset ${kept === 1 ? 'is' : 'are'} kept and will be sent.` : ''));
@@ -4581,9 +4611,19 @@ const eynsPush = (() => {
         return await r.json();
       } finally { clearTimeout(to); }
     }
+    // How full this device is: the small page storage (about 5 million characters for the whole website) and the database storage.
+    const PAGE_LIMIT_CHARS = 5000000;
+    async function storageReport() {
+      const pct = Math.min(100, Math.round(storageChars() / PAGE_LIMIT_CHARS * 100));
+      let db = '';
+      try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); const mb = x => Math.round((Number(x) || 0) / 1048576); if (e && e.quota) db = `, database ${mb(e.usage)} of ${mb(e.quota).toLocaleString()} MB`; } } catch (e) {}
+      return { pct, text: `Page ${pct}%${db}` };
+    }
     async function sendHeartbeat() {
+      let sr = { pct: '', text: '' }; try { sr = await storageReport(); } catch (e) {}
       try {
-        const out = await directPost('Device_Heartbeat', { device_id: deviceId, name: deviceLabel() || deviceId, unsent: readOutbox().length, unsentOs: osWaitingIds().length, failed: failedCount(), lastOs: osLastUsedHere() ? osFmt(osLastUsedHere()) : '', lastSavedAt: lastSavedMs() ? new Date(lastSavedMs()).toISOString() : '', page: 'pos' });
+        const out = await directPost('Device_Heartbeat', { device_id: deviceId, storage: sr.text, storagePct: sr.pct, name: deviceLabel() || deviceId, unsent: readOutbox().length, unsentOs: osWaitingIds().length, failed: failedCount(), lastOs: osLastUsedHere() ? osFmt(osLastUsedHere()) : '', lastSavedAt: lastSavedMs() ? new Date(lastSavedMs()).toISOString() : '', page: 'pos' });
+        if (out) markOnline();   // the sheet answered, so this device is online
         if (out && out.ok && out.control) applyControl(out.control);
       } catch (e) {}
     }
@@ -4668,8 +4708,8 @@ const eynsPush = (() => {
       const anyUnsent = devs.some(d => Number(d.unsent) > 0 && d.device_id !== deviceId);
       document.getElementById('ctl-devices').innerHTML = devs.length ? devs.map(d => {
         const stale = d.last_seen && Date.now() - new Date(d.last_seen).getTime() > 5 * 60000;
-        return `<tr><td class="py-2 px-3 font-bold">${escHtml(d.name || d.device_id)}${d.device_id === control.posDeviceId ? ' <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">POS</span>' : ''}${d.device_id === deviceId ? ' <span class="text-[10px] text-slate-400">(this device)</span>' : ''}</td><td class="py-2 px-3">${escHtml(d.user || '')}</td><td class="py-2 px-3 ${stale ? 'text-rose-700 font-bold' : ''}">${escHtml(relTime(d.last_seen))}${stale ? ' (not seen recently)' : ''}</td><td class="py-2 px-3 text-right font-mono ${Number(d.unsent) > 0 ? 'text-rose-700 font-bold' : ''}">${Number(d.unsent) || 0}</td><td class="py-2 px-3">${escHtml(relTime(d.last_saved_at))}</td></tr>`;
-      }).join('') : '<tr><td colspan="5" class="py-4 text-center text-slate-400">No devices have reported in yet.</td></tr>';
+        return `<tr><td class="py-2 px-3 font-bold">${escHtml(d.name || d.device_id)}${d.device_id === control.posDeviceId ? ' <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px]">POS</span>' : ''}${d.device_id === deviceId ? ' <span class="text-[10px] text-slate-400">(this device)</span>' : ''}</td><td class="py-2 px-3">${escHtml(d.user || '')}</td><td class="py-2 px-3 ${stale ? 'text-rose-700 font-bold' : ''}">${escHtml(relTime(d.last_seen))}${stale ? ' (not seen recently)' : ''}</td><td class="py-2 px-3 text-right font-mono ${Number(d.unsent) > 0 ? 'text-rose-700 font-bold' : ''}">${Number(d.unsent) || 0}</td><td class="py-2 px-3">${escHtml(relTime(d.last_saved_at))}</td><td class="py-2 px-3 ${/^Page (8\d|9\d|100)%/.test(String(d.storage || '')) ? 'text-rose-700 font-bold' : /^Page [4-7]\d%/.test(String(d.storage || '')) ? 'text-amber-700 font-bold' : ''}">${escHtml(d.storage || '—')}</td></tr>`;
+      }).join('') : '<tr><td colspan="6" class="py-4 text-center text-slate-400">No devices have reported in yet.</td></tr>';
       const warn = document.getElementById('ctl-warn');
       warn.classList.toggle('hidden', !anyUnsent);
       warn.textContent = 'Another device still has changes it has not sent. Starting fresh now would throw those away. Wait until its "Unsent" count is 0 if any of it is real.';
@@ -4941,6 +4981,7 @@ const eynsPush = (() => {
             try { olrPoll(); } catch (e) {}
             continue;
           }
+          markOnline();   // the sheet answered (it refused this one), so the device is online
           // The server understood and refused (validation, role). Retrying will not help, but never lose it silently:
           // keep a copy in the "could not be saved" list (shown in the readiness check and included in Backup now).
           failedPush({ ...item, error: (out && out.error) || 'refused', at: new Date().toISOString() });
@@ -5780,7 +5821,7 @@ const eynsPush = (() => {
           ? `WARNING: ${readOutbox().length} change(s) on this device have NOT been sent to the sheet yet and will be thrown away. Use Backup first if they are real. Clear this device and reload from the Google Sheet?`
           : 'This will clear local browser cache and reload fresh data directly from your Google Sheet.',
         () => {
-          OUTQ.clear(); FAILQ.clear(); try { localStorage.removeItem('eyns_pos_last_saved'); } catch (e) {}
+          OUTQ.clear(); FAILQ.clear(); try { localStorage.removeItem('eyns_pos_last_saved'); } catch (e) {} _stLatest = null; safeDbPut('state', { at: Date.now(), json: '' }).catch(() => {});
           updateOutboxPill();
           // The OS numbers this till was given (its stock) stay with it: they are handed out to this device and still unused. Throwing them away left gaps.
           const keepPool = Array.isArray(appState.osPool) ? appState.osPool.slice() : [], keepHigh = Number(appState.osServerHigh) || 0, keepSeries = appState.osSeries;
