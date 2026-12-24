@@ -7541,6 +7541,9 @@ const eynsPush = (() => {
       return t && isM(t.paymentMethod) ? b : 0;
     }
     function isSplitTx(t) { return !!(t && Array.isArray(t.payments) && t.payments.length > 1); }
+    // What a client-account charge is FOR, before any deposit or payment. A hotel check-out billed to a client keeps the room and
+    // food (already counted as sales when sold) in foodSettled, so its own sale amount is 0: the statement must show both together.
+    function arAmt(t) { return Math.max(0, (Number(t && t.netAmount) || 0) + ((t && t.source === 'Hotel') ? (Number(t.foodSettled) || 0) : 0) + ((t && t.source === 'Royalty') ? (Number(t.passThrough) || 0) : 0)); }
     function receivedNow(t) { return Math.max(0, (Number(t.netAmount) || 0) + ((t && t.source === 'Hotel') ? (Number(t.foodSettled) || 0) : 0) + ((t && t.source === 'Royalty') ? (Number(t.passThrough) || 0) : 0) - depositCredit(t)); }
 
     // Food charged to a room was sold earlier, so paying it at check-out is a COLLECTION (like an A/R payment), not a new sale.
@@ -8871,7 +8874,7 @@ const eynsPush = (() => {
       const txs = arPool().filter(
         t => !t.voided && t.paymentMethod === 'Charge / A/R' && String(t.arAccount || t.detail || '').toLowerCase().trim() === target
       );
-      const totalBilled = txs.reduce((s, t) => s + (Number(t.netAmount) || 0), 0);
+      const totalBilled = txs.reduce((s, t) => s + arAmt(t), 0);
       const unpaidTxs = txs.filter(t => arRemaining(t) > 0.004);
       const openBalance = unpaidTxs.reduce((s, t) => s + arRemaining(t), 0);
       const creditTotal = txs.reduce((s, t) => s + arCredit(t), 0);
@@ -9050,7 +9053,7 @@ const eynsPush = (() => {
             <td class="py-2 px-2.5 font-mono font-bold text-slate-800">${docHtml(t)}${t.backEntry ? '<span class="ml-1.5 align-middle inline-block px-1.5 py-0.5 rounded bg-stone-200 text-slate-700 font-sans text-[9px] font-bold" title="Typed in from the paper OS booklet (More, Past A/R bill). Paper slips keep the number printed on them.">Paper slip</span>' : ''}<span class="block font-sans font-normal text-[10px] text-slate-400">${escHtml(chargeKind(t))}${si ? ' • ' + escHtml(si) : ''}</span>${(t.contact || t.office) ? `<span class="block font-sans font-semibold text-[10px] text-emerald-800">${escHtml(t.contact || '')}${t.contact && t.office ? ' · ' : ''}${escHtml(t.office || '')}</span>` : ''}</td>
             <td class="py-2 px-2.5 font-mono text-slate-500">${escHtml(t.date)}</td>
             <td class="py-2 px-2.5 text-slate-700">${escHtml(itemsText)}</td>
-            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(t.netAmount)}</td>
+            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-900">${formatPHP(arAmt(t))}</td>
             <td class="py-2 px-2.5 text-center">
               ${
                 arRemaining(t) > 0.004
@@ -9067,7 +9070,7 @@ const eynsPush = (() => {
       const ca = document.getElementById('cs-all'); if (ca) ca.checked = shown.length > 0 && shown.every(t => csSel.has(t.id));
       const sb = document.getElementById('cs-selbar'), tk = all.filter(t => csSel.has(t.id));
       if (!tk.length) { sb.classList.add('hidden'); sb.innerHTML = ''; return; }
-      const tot = tk.reduce((a, t) => a + (Number(t.netAmount) || 0), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
+      const tot = tk.reduce((a, t) => a + arAmt(t), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
       sb.classList.remove('hidden');
       sb.innerHTML = `<span class="font-bold text-sky-900">${tk.length} slip(s) ticked · ${formatPHP(tot)}${owed < tot - 0.004 ? ` · still owed ${formatPHP(owed)}` : ''}</span>
         <button type="button" data-testid="cs-pay-ticked" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-square-check mr-1"></i>Pay the ticked slips (${tk.length})</button>
@@ -9215,7 +9218,7 @@ const eynsPush = (() => {
       const st = getClientConsolidatedSummary(clientName);
       if (!onlyIds || !onlyIds.length) return st;
       const set = new Set(onlyIds), txs = st.txs.filter(t => set.has(t.id)), unpaidTxs = txs.filter(t => arRemaining(t) > 0.004);
-      return { txs, unpaidTxs, totalBilled: txs.reduce((s, t) => s + (Number(t.netAmount) || 0), 0), openBalance: unpaidTxs.reduce((s, t) => s + arRemaining(t), 0), creditTotal: txs.reduce((s, t) => s + arCredit(t), 0), subset: true };
+      return { txs, unpaidTxs, totalBilled: txs.reduce((s, t) => s + arAmt(t), 0), openBalance: unpaidTxs.reduce((s, t) => s + arRemaining(t), 0), creditTotal: txs.reduce((s, t) => s + arCredit(t), 0), subset: true };
     }
 
 
@@ -9970,14 +9973,14 @@ const eynsPush = (() => {
     function printTransactionSOA(txId) {
       const t = findTx(txId); if (!t) return;
       const acc = (appState.clientAccounts || []).find(c => c.name === (t.arAccount || t.detail)) || { name: t.arAccount || t.detail, type: 'Client Account', terms: '15 Days' };
-      const paid = Math.max(0, Math.round(((Number(t.netAmount) || 0) - arRemaining(t)) * 100) / 100), m = formatPHP;
+      const paid = Math.max(0, Math.round((arAmt(t) - arRemaining(t)) * 100) / 100), m = formatPHP;
       const ev = (appState.eventBookings || []).find(x => x.id === t.id || String(t.subType || '').indexOf('Event Extras (' + x.id + ')') === 0);
       const html = soaDoc({
         title: 'STATEMENT OF ACCOUNT', refs: [['Document', docHtml(t)], ['Statement date', escHtml(getTodayDateStr())], ['Terms', escHtml(acc.terms || '15 Days')]],
         party: [escHtml(acc.name), acc.contactPerson ? 'Attn: ' + escHtml(acc.contactPerson) : ''].filter(Boolean),
         detailsLabel: 'Transaction', details: [['Document no.', docHtml(t)], ['Date', escHtml(t.date) + (t.time ? ' ' + escHtml(t.time) : '')], ['Type', escHtml(chargeKind(t))]].concat(ev ? [['Event', escHtml((ev.occasion || 'Event') + ' · ' + ev.id)]] : []).concat(t.office ? [['Office', escHtml(t.office)]] : []),
-        sections: [{ title: `Charges · ${t.id}`, sub: `${t.date || ''}`, cols: SOA_COLS_LINES, rows: soaLineRows(t.items), foot: [['Gross', m(t.grossAmount)]].concat(Number(t.discountAmount) > 0 ? [['Less discounts', '-' + m(t.discountAmount)]] : []).concat([['Amount charged', m(t.netAmount), true]]) }],
-        summaryTitle: 'Account summary', summary: [['Amount charged', m(t.netAmount)]].concat(backPayRows(t, paid)).concat([['BALANCE DUE', m(arRemaining(t)), 'total']]),
+        sections: [{ title: `Charges · ${t.id}`, sub: `${t.date || ''}`, cols: SOA_COLS_LINES, rows: soaLineRows(t.items), foot: [['Gross', m(Number(t.grossAmount) || (arAmt(t) + (Number(t.discountAmount) || 0)))]].concat(Number(t.discountAmount) > 0 ? [['Less discounts', '-' + m(t.discountAmount)]] : []).concat([['Amount charged', m(arAmt(t)), true]]) }],
+        summaryTitle: 'Account summary', summary: [['Amount charged', m(arAmt(t))]].concat(backPayRows(t, paid)).concat([['BALANCE DUE', m(arRemaining(t)), 'total']]),
         notes: ['Please settle within the terms stated above. Kindly quote the document number when paying.'], sigs: ['Prepared by: ' + (appState.cashier || '')]
       });
       closeModal('client-accounts-modal');
@@ -9989,7 +9992,7 @@ const eynsPush = (() => {
       onlyIds = Array.isArray(onlyIds) ? onlyIds : null;
       const acc = (appState.clientAccounts || []).find(c => c.name === selectedClientAccountName) || { name: selectedClientAccountName, type: 'Client Account', terms: '15 Days' };
       const stats = statsOnly(selectedClientAccountName, onlyIds), m = formatPHP;
-      const rows = stats.txs.map(t => ['<span style="white-space:nowrap">' + escHtml(t.date) + '</span>', '<b style="white-space:nowrap">' + docHtml(t) + '</b>', escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || ''), m(t.netAmount), m(Math.min(Number(t.arPaid) || 0, Number(t.netAmount) || 0)), '<b>' + m(arRemaining(t)) + '</b>']);
+      const rows = stats.txs.map(t => ['<span style="white-space:nowrap">' + escHtml(t.date) + '</span>', '<b style="white-space:nowrap">' + docHtml(t) + '</b>', escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ') || t.detail || ''), m(arAmt(t)), m(Math.max(0, arAmt(t) - arRemaining(t))), '<b>' + m(arRemaining(t)) + '</b>']);
       const keepIds = new Set(stats.txs.map(t => t.id));
       const sis = siReg().filter(x => siIsLive(x) && String(x.client || '').toLowerCase().trim() === String(acc.name || '').toLowerCase().trim() && (!onlyIds || (x.osIds || []).some(id => keepIds.has(id))));
       const siSec = sis.length ? { title: 'Service Invoices on this account', sub: '', cols: [{ t: 'Invoice' }, { t: 'Slips' }, { t: 'Invoice amount', r: 1 }, { t: 'Paid', r: 1 }, { t: 'Left to pay', r: 1 }], rows: sis.map(x => { const S = siSummary(x); return ['<b>' + escHtml(x.id) + '</b>', escHtml((x.osIds || []).join(', ')), m(x.amount), m(S.paid), m(S.left)]; }) } : null;
@@ -10018,7 +10021,7 @@ const eynsPush = (() => {
       const dueOf = t => addDaysStr(String(t.date || today).slice(0, 10), days);
       const overdue = t => { const d = dueOf(t); return d < today ? Math.round((new Date(today) - new Date(d)) / 86400000) : 0; };
       const sections = open.map(t => {
-        const net = r2(t.netAmount), bal = r2(arRemaining(t)), paid = r2(Math.max(0, net - bal)), ev = evtOfTx(t), od = overdue(t);
+        const net = r2(arAmt(t)), bal = r2(arRemaining(t)), paid = r2(Math.max(0, net - bal)), ev = evtOfTx(t), od = overdue(t);
         const bits = [t.date ? prettyDay(t.date) : '', 'due ' + prettyDay(dueOf(t))].concat(od ? [od + ' day' + (od > 1 ? 's' : '') + ' overdue'] : []);
         const refs = [chargeKind(t)].concat(ev ? ['Event: ' + (ev.occasion || 'Event') + ' (' + ev.id + ')'] : []).concat(t.office ? [t.office] : []).concat(t.poRef ? ['PO ' + t.poRef] : []).concat(t.siNumber ? ['Service Invoice ' + t.siNumber] : []);
         const lines = (t.items || []).length ? soaLineRows(t.items) : [[escHtml(t.detail || 'Charge'), '1', soaMoney(net), soaMoney(net)]];
@@ -10029,7 +10032,7 @@ const eynsPush = (() => {
       const B = [['Not yet due', 0], ['1 to 30 days overdue', 0], ['31 to 60 days overdue', 0], ['Over 60 days overdue', 0]];
       open.forEach(t => { const od = overdue(t), k = od <= 0 ? 0 : od <= 30 ? 1 : od <= 60 ? 2 : 3; B[k][1] = r2(B[k][1] + arRemaining(t)); });
       const aging = { title: 'How old the balance is', sub: `Terms: ${acc.terms || '15 Days'} (due ${days} days after the charge date)`, cols: [{ t: 'Age' }, { t: 'Balance', r: 1 }], rows: B.map(b => [escHtml(b[0]), m(b[1])], ), foot: [['Total balance due', m(stats.openBalance), true]] };
-      const setSec = settled.length ? { title: 'Settled charges (for reference)', sub: `${settled.length} paid`, cols: [{ t: 'Date' }, { t: 'Doc #' }, { t: 'Particulars' }, { t: 'Amount', r: 1 }, { t: 'Paid on' }], rows: settled.slice(-40).map(t => ['<span style="white-space:nowrap">' + escHtml(prettyDay(t.date)) + '</span>', '<b style="white-space:nowrap">' + docHtml(t) + '</b>', escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ').slice(0, 90) || t.detail || ''), m(t.netAmount), escHtml(t.collectedDate ? prettyDay(t.collectedDate) + (t.collectedMethod ? ' (' + t.collectedMethod + ')' : '') : '')]) } : null;
+      const setSec = settled.length ? { title: 'Settled charges (for reference)', sub: `${settled.length} paid`, cols: [{ t: 'Date' }, { t: 'Doc #' }, { t: 'Particulars' }, { t: 'Amount', r: 1 }, { t: 'Paid on' }], rows: settled.slice(-40).map(t => ['<span style="white-space:nowrap">' + escHtml(prettyDay(t.date)) + '</span>', '<b style="white-space:nowrap">' + docHtml(t) + '</b>', escHtml((t.items || []).map(i => `${qtyTxt(i)} ${i.name}`).join(', ').slice(0, 90) || t.detail || ''), m(arAmt(t)), escHtml(t.collectedDate ? prettyDay(t.collectedDate) + (t.collectedMethod ? ' (' + t.collectedMethod + ')' : '') : '')]) } : null;
       const html = soaDoc({
         title: 'STATEMENT OF ACCOUNT', refs: [['Statement date', escHtml(today)], ['Terms', escHtml(acc.terms || '15 Days')]],
         party: [escHtml(acc.name), escHtml(acc.type || '') + (acc.contactPerson ? ' • Attn: ' + escHtml(acc.contactPerson) : '') + (acc.phone ? ' • ' + escHtml(acc.phone) : '')],
@@ -15346,6 +15349,12 @@ const eynsPush = (() => {
     function openEditTransactionModal(txId) {
       const tx = appState.transactions.find(t => t.id === txId);
       if (!tx) return;
+      // A room check-out or room payment only COLLECTS slips that were already sold (room nights, food charged to the room).
+      // Editing its lines would count those sales a second time. Fix the original slip instead, or void this check-out and redo it.
+      if (tx.source === 'Hotel' && (/A\/R settlement/.test(String(tx.subType || '')) || /^PAY-R/.test(String(tx.id || '')) || (Number(tx.foodSettled) || 0) > 0)) {
+        alert(`${roomOsOf(tx) || tx.id} cannot be edited here.\n\nThis is a room check-out or room payment: it only collects slips that were already sold (${roomOsOf(tx) || 'the room and food slips'}). Changing its lines would count those sales twice.\n\nTo change an amount, edit the original slip. To bill it to someone else, void this check-out and check the room out again.`);
+        return;
+      }
 
       editingTxDraft = {
         id: tx.id,
