@@ -2313,9 +2313,9 @@ function renderWeekSummary() {
 // ---------------------------------------------------------------- extra staff (on-call people for an event, paid by the day, no deductions)
 const XS_WORK = { event: 'Event', prep: 'Ingress/Egress/Prep', styling: 'Styling', rest: 'Regular duty' };
 /** Extra staff: a day of up to 9 hours is paid by the hour (P500 / 9 per hour), so 9 hours = P500. Past 9 hours, overtime
- *  counts like regular staff: from 3 full hours after the 9, every full hour = P500 / 9 x 1.25. A row covers 'days' days with
+ *  counts from 3 full hours after the 9, every full hour = P500 / 9 (no 1.25 premium: that is for regular staff only). A row covers 'days' days with
  *  the same times; the allowance is added once. Same as the Employee script. */
-const XS_DAY = 500, XS_HOURLY = XS_DAY / 9, XS_OT_MIN = 3, XS_OT_PREM = 1.25;
+const XS_DAY = 500, XS_HOURLY = XS_DAY / 9, XS_OT_MIN = 3, XS_OT_PREM = 1;
 /** One day of a row: base pay (up to 9 hours), full hours after the 9, overtime hours (0 when under 3) and overtime pay. */
 function xsDay(r) { const m = xsMinutes(r); if (m <= 540) return { base: m / 60 * XS_HOURLY, after: 0, otHrs: 0, ot: 0 };
   const after = Math.floor((m - 540) / 60), otHrs = after >= XS_OT_MIN ? after : 0; return { base: XS_DAY, after, otHrs, ot: otHrs * XS_HOURLY * XS_OT_PREM }; }
@@ -2415,7 +2415,7 @@ function renderExtra() {
     <td style="text-align:center"><input type="checkbox" ${r.paid ? 'checked' : ''} ${dis} onchange="xsEdit(${k},'paid',this.checked)"></td>
     <td>${fin ? '' : `<button class="btn" style="padding:2px 8px" title="Remove" onclick="xsDel(${k})">✕</button>`}</td></tr>`).join('');
   box.innerHTML = `<div class="card" style="margin-top:10px" data-testid="xs-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div><b>Extra staff this week</b> <span class="note">On-call people for an event, up to 9 hours paid by the hour (₱500 ÷ 9 = <b>₱55.56</b>), so 9 hours = ₱500. Past 9 hours, overtime from 3 full hours: ₱55.56 × 1.25 = <b>₱69.44</b> per full hour. No deductions, not on the Employees list.</span></div>
+      <div><b>Extra staff this week</b> <span class="note">On-call people for an event, up to 9 hours paid by the hour (₱500 ÷ 9 = <b>₱55.56</b>), so 9 hours = ₱500. Past 9 hours, overtime from 3 full hours: <b>₱55.56</b> per full hour (no premium). No deductions, not on the Employees list.</span></div>
       ${fin ? '' : '<div style="display:flex;gap:6px"><button class="btn" onclick="xsAdd(1)">+ Add a person</button><button class="btn" onclick="xsAddMany()">+ Add several</button></div>'}</div>
     ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Event</th><th style="width:14%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th>Work</th><th style="width:70px">Days</th><th style="width:120px" title="From the time in and time out. Each hour ₱500 ÷ 9 = ₱55.56.">Hours</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
       <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table><datalist id="xs-events">${evNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>${xsEventBox(L)}` : '<div class="note" style="margin-top:6px">None this week.</div>' + xsEventBox(L)}</div>`;
