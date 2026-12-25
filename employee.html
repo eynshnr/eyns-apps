@@ -1460,7 +1460,7 @@ function dow(s) { return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(s +
 
 function blankLine(e, carry, start) {
   const last = (carry.last || {})[e.id] || {};
-  const line = { empId: e.id, empName: e.name, paid: false, inputs: { rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], sty: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateSty: e.rateStyling || 0, rateEv: evRate({ rateRest: e.rateRest, rateEv: e.rateEvent }), bonus: 0,
+  const line = { empId: e.id, empName: e.name, paid: false, inputs: { dutyDay: 1, rest: [0, 0, 0, 0, 0, 0, 0], prep: [0, 0, 0, 0, 0, 0, 0], sty: [0, 0, 0, 0, 0, 0, 0], ev: [0, 0, 0, 0, 0, 0, 0], ot: [0, 0, 0, 0, 0, 0, 0], otBy: '', days: Array.from({ length: 7 }, () => ({ c: '', s: '', c2: '', s2: '', i: '', o: '' })), rateRest: e.rateRest, ratePrep: e.ratePrep, rateSty: e.rateStyling || 0, rateEv: evRate({ rateRest: e.rateRest, rateEv: e.rateEvent }), bonus: 0,
     ca: [0, 0, 0, 0, 0, 0, 0], charge: 0, late: 0, sss: !e.covered ? 0 : (last.sss != null ? last.sss : e.sss), pagibig: !e.covered ? 0 : (last.pagibig != null ? last.pagibig : e.pagibig), philhealth: !e.covered ? 0 : (last.philhealth != null ? last.philhealth : e.philhealth), loan: 0,
     prevBalance: (carry.balances || {})[e.id] || 0, deferral: 0, deductionIds: [], otRule: 3, hrPay: 1 } };
   const eff = start ? Array.from({ length: 7 }, (_, k) => effDay(e, addDays(start, k))) : [];
@@ -1492,6 +1492,7 @@ async function openRun(id) {
   if (pend && pend.snap) { cur = JSON.parse(JSON.stringify(pend.snap)); dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun(); return; }
   $('pay-msg').innerHTML = '<div class="note">Opening the week…</div>'; const o = await apiGet('run', { run_id: id }, true); if (!o.ok) { $('pay-msg').innerHTML = ''; toast(o.error || 'Could not open the week.', true); return; }
   cur = { id: o.run.id, rev: Number(o.run.rev) || 0, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, extra: Array.isArray(o.run.extra) ? o.run.extra : [], lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
+  if (cur.status !== 'Finalized') cur.lines.forEach(l => { if (l.inputs && !(+l.inputs.dutyDay >= 1)) { l.inputs.dutyDay = 1; syncDays(l); if (isTimed(l.inputs)) dirty = true; } });   // Event/Styling/Prep days count from time in (9 hours)
   // employees added after the week was created
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
   if (cur.status !== 'Finalized') { await loadSchedChanges(); renderRun(); }
@@ -1561,16 +1562,20 @@ function outAbs(a, b0, first, last) {
 function dayInfo(inp, x) {
   const out = { lateMin: 0, lateHrs: 0, late: 0, otHrs: 0, earlyMin: 0, underHrs: 0, under: 0, afterMin: 0, otNight: 0, otDuty: '', startEarlyMin: 0, otEarly: 0, offSched: false };
   const sg = segs(x); if (!sg.length) return out;
-  const first = sg[0], last = sg[sg.length - 1]; out.otDuty = last.c;
+  let first = sg[0], last = sg[sg.length - 1]; out.otDuty = last.c;
   const rate = c => c === 'e' ? evRate(inp) : c === 's' ? (+inp.rateSty || 0) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
   const a = toMin(x.i), b0 = toMin(x.o);
+  // Event, Styling and Ingress/Egress/Prep days belong to the day, not to a shift: the first 9 hours from the actual time in are the day.
+  // No late; hours after the 9 are overtime (from 3 full hours); fewer than 9 hours is undertime. Weeks finalized before this keep the shift rule.
+  if (+inp.dutyDay >= 1 && sg.length === 1 && 'pes'.includes(first.c) && a != null) { first = last = Object.assign({}, first, { sh: { s: a, e: a + OT_HRS * 60 } }); out.byDay = true; }
   // Worked at a different time of day than scheduled (the Time in to Time out do not overlap the scheduled shift at all): nothing is worked out as late, undertime or overtime.
   // The day needs its shift changed in the Schedule ("Change in Schedule"), then the times are compared with that shift.
-  if (+inp.hrPay >= 1 && a != null && b0 != null) {
+  if (!out.byDay && +inp.hrPay >= 1 && a != null && b0 != null) {
     const bAct = outAbs(a, b0, first, last);
     if (![-1440, 0, 1440].some(k => a < last.sh.e + k && bAct > first.sh.s + k)) { out.offSched = true; return out; }
   }
   if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / OT_DIV); }   // late is deducted per hour; any part of an hour counts as a full hour
+  if (out.byDay) out.dayEnd = first.sh.e;
   if (a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= earlyMinMin(inp, first.c)) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
   if (b0 != null) {
     const b = outAbs(a, b0, first, last);   // finished after midnight?
@@ -2110,6 +2115,7 @@ function renderTimes(soft) {
       if (f.offSched) bits.push(`<b style="color:#be123c">Time in and out are outside the scheduled shift. Press Change in Schedule on this day to set the shift actually worked. Until then nothing is counted as late or overtime.</b>`);
       if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven, the weekly 15-minute grace</b>`);
       else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
+      if (f.byDay) bits.push(`<span style="color:#334155">${DUTY[d.c]} day: 9 hours from time in, to ${t12(f.dayEnd % 1440)}</span>`);
       if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)${f.otEarly ? ' (' + f.otEarly + ' early)' : ''}</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time in and Time out: this is a very long day.</b>' : ''));
       if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: not overtime (${earlyMinTxt() === 'special arrangement' ? 'early starts count only on event days' : 'under 3 hours'})`);
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
