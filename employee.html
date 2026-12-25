@@ -336,7 +336,7 @@
         <button class="btn" onclick="evmLoad(true)">Refresh</button>
         <button class="btn pri" onclick="evmPrint()">Print</button>
       </div>
-      <p class="note" style="margin:6px 0 0">Each event's manpower cost: the staff days linked to the event on the time sheets (Ingress/Egress/Prep, Event and Styling, with their overtime), plus the extra staff put under the event. Catering staffing and Styling are kept apart. Pick an event for its details, or see all events below.</p>
+      <p class="note" style="margin:6px 0 0">Each event's manpower cost: the staff days linked to the event on the time sheets (Ingress/Egress/Prep, Event and Styling, with their overtime), plus the extra staff put under the event. Catering staffing and Styling are kept apart. Only days linked to the event count. Events with no staff cost yet are not listed. Tap an event for each person and day.</p>
       <div id="evm-body" style="margin-top:10px"></div>
     </div>
   </div>
@@ -631,11 +631,11 @@ async function evmAll() {
   if (EVM.doc) return; evmAllRender();
 }
 function evmAllData() {
-  const rows = evmQuotes().map(q => { const D = evmData(evmDocOf(q)); return D && { doc: D.doc, q, label: evmLabel(q), date: boIso(String(q.eventDate || '').slice(0, 10)), cat: D.cat, sty: D.sty, ex: D.exT, total: D.total, evTotal: D.evTotal, unlinked: D.unlinked }; }).filter(Boolean);
+  const rows = evmQuotes().map(q => { const D = evmData(evmDocOf(q)); return D && { doc: D.doc, q, label: evmLabel(q), date: boIso(String(q.eventDate || '').slice(0, 10)), cat: D.cat, sty: D.sty, ex: D.exT, total: D.total, evTotal: D.evTotal, unlinked: D.unlinked }; }).filter(r => r && r.total > 0);   // events with no staff cost yet (future events, rentals) are not listed
   // staff days on Ingress/Egress/Prep, Event or Styling that are not linked to any event and fall on no event's dates
   const known = new Set(evmQuotes().map(evmDocOf)), dated = new Set(); evmQuotes().forEach(q => evmDates(q).forEach(d => dated.add(d)));
   const loose = []; Object.values(EVM.weeks).forEach(o => { const run = o.run; if (!run) return; (o.lines || []).forEach(l => { for (let j = 0; j < 7; j++) { const dt = addDays(run.start, j);
-    evmDayCost(l.inputs, j).forEach(c => { if ((c.evDoc && known.has(c.evDoc)) || (!c.evDoc && dated.has(dt))) return; loose.push({ name: l.empName, date: dt, w: c.w, total: r2(c.pay + (c.ot || 0)), week: run }); }); } }); });
+    evmDayCost(l.inputs, j).forEach(c => { if (c.evDoc && known.has(c.evDoc)) return; loose.push({ name: l.empName, date: dt, w: c.w, total: r2(c.pay + (c.ot || 0)), week: run }); }); } }); });
   rows.sort((a, b) => EVM.sort === 'cost' ? b.total - a.total : String(b.date).localeCompare(String(a.date)));
   return { rows, loose: loose.sort((a, b) => a.date.localeCompare(b.date)) };
 }
@@ -647,7 +647,9 @@ function evmAllRender() {
     <div style="overflow:auto;margin-top:6px"><table class="t" data-testid="evm-all"><thead><tr><th>Event</th><th class="num">Catering staffing</th><th class="num">Styling</th><th class="num">Extra staff</th><th class="num">Total manpower</th><th class="num">Of event total</th><th></th></tr></thead><tbody>
       ${A.rows.map(r => `<tr data-testid="evm-all-row"><td><a href="#" onclick="$('evm-sel').value='${escAttr(r.doc)}'; evmPick('${escAttr(r.doc)}'); return false"><b>${esc(r.label)}</b></a>${r.unlinked ? `<div class="note" style="color:#b45309">${r.unlinked} staff day(s) counted by date only: link them to the event on the time sheet</div>` : ''}</td><td class="num">${P(r.cat)}</td><td class="num">${P(r.sty)}</td><td class="num">${P(r.ex)}</td><td class="num"><b>${P(r.total)}</b></td><td class="num">${pct(r)}</td><td><button class="btn" style="padding:2px 8px" onclick="$('evm-sel').value='${escAttr(r.doc)}'; evmPick('${escAttr(r.doc)}')">Details</button></td></tr>`).join('') || '<tr><td colspan="7" class="note">No confirmed events.</td></tr>'}
       <tr style="font-weight:800;background:#ecf5ef"><td>All events</td><td class="num">${P(T('cat'))}</td><td class="num">${P(T('sty'))}</td><td class="num">${P(T('ex'))}</td><td class="num">${P(T('total'))}</td><td></td><td></td></tr></tbody></table></div>
-    ${A.loose.length ? `<div class="warn" style="margin-top:10px" data-testid="evm-loose"><b>${A.loose.length} staff day(s) on Ingress/Egress/Prep, Event or Styling are not linked to any event</b> (${P(A.loose.reduce((s, r) => s + r.total, 0))}). Open the week's time sheet and pick the event on each day:<div style="margin-top:4px">${A.loose.slice(0, 30).map(r => `${esc(r.name)} · ${esc(boPretty(r.date))} · ${esc(EVM_WORK[r.w])}`).join('<br>')}${A.loose.length > 30 ? '<br>…' : ''}</div></div>` : ''}`;
+    ${A.loose.length ? (() => { const wk = new Map(); A.loose.forEach(r => { const g = wk.get(r.week.id) || { run: r.week, n: 0, t: 0 }; g.n++; g.t += r.total; wk.set(r.week.id, g); });
+      return `<div class="warn" style="margin-top:10px" data-testid="evm-loose"><b>Not counted under any event yet: ${A.loose.length} staff day(s), ${P(A.loose.reduce((s, r) => s + r.total, 0))}.</b> These are Ingress/Egress/Prep, Event or Styling days with no event picked on the time sheet. Open the week, open the person's time sheet and pick the event in <b>Which event?</b>:
+        <table class="t" style="margin-top:6px"><thead><tr><th>Payroll week</th><th class="num">Days</th><th class="num">Cost</th><th></th></tr></thead><tbody>${[...wk.values()].sort((a, b) => String(b.run.start).localeCompare(String(a.run.start))).map(g => `<tr><td>${esc(boPretty(g.run.start))} to ${esc(boPretty(g.run.end))}${g.run.status === 'Finalized' ? ' <span class="note">(finalized: reopen the week to link them)</span>' : ''}</td><td class="num">${g.n}</td><td class="num">${P(r2(g.t))}</td><td><button class="btn" style="padding:2px 8px" onclick="evmOpenWeek('${escAttr(g.run.id)}')">Open week</button></td></tr>`).join('')}</tbody></table></div>`; })() : ''}`;
 }
 function evmDates(q) { const s = EVM.saved[evmDocOf(q)]; return (s && s.dates && s.dates.length ? s.dates : evmDefaultDates(q)).slice().sort(); }
 function evmOff(doc) { return new Set(((EVM.saved[doc] || {}).off) || []); }
@@ -675,10 +677,10 @@ function evmData(docArg) {
   Object.values(EVM.weeks).forEach(o => { const run = o.run; if (!run) return;
     (o.lines || []).forEach(l => { for (let j = 0; j < 7; j++) { const dt = addDays(run.start, j);
       evmDayCost(l.inputs, j).forEach(c => {
-        // a day linked to an event counts for that event only; a day not linked yet counts by the event's dates (as before)
-        if (c.evDoc ? c.evDoc !== doc : !dset.has(dt)) return;
+        // only days linked to this event on the time sheet count: no guessing by date (two events on the same dates took the same days)
+        if (c.evDoc !== doc) return;
         const key = l.empId + '|' + dt; reg.push(Object.assign({ key, empId: l.empId, name: l.empName, date: dt, week: run, on: !off.has(key), linked: !!c.evDoc, clash: c.evDoc ? [] : (others[dt] || []) }, c, { total: r2(c.pay + (c.ot || 0)) })); }); } });
-    (run.extra || []).forEach((r, k) => { if (evmMatchExtra(r, q, doc)) extra.push(Object.assign({}, r, { week: run, amt: r2((+r.days || 0) * (+r.rate || 0) + (+r.allow || 0)) })); });
+    (run.extra || []).forEach((r, k) => { if (evmMatchExtra(r, q, doc)) extra.push(Object.assign({}, r, { week: run, amt: xsAmt(r) })); });
   });
   reg.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   const regT = r2(reg.filter(r => r.on).reduce((a, r) => a + r.total, 0)), exT = r2(extra.reduce((a, r) => a + r.amt, 0));
@@ -702,8 +704,8 @@ function evmRender() {
         ${D.reg.map(r => `<tr data-testid="evm-reg-row" style="${r.on ? '' : 'opacity:.45'}"><td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="evmToggle('${escAttr(r.key)}',this.checked)" aria-label="Count ${esc(r.name)} on ${esc(r.date)}"></td><td>${esc(boPretty(r.date))}${r.clash.length ? `<div class="note" style="color:#b45309">Also that day: ${esc(r.clash.join(', '))}</div>` : ''}</td><td>${esc(r.name)}</td><td>${EVM_WORK[r.w]}${r.linked ? '<div class="note" style="color:#047857">linked on the time sheet</div>' : '<div class="note" style="color:#b45309">by date only: not linked yet</div>'}</td><td class="num">${r.days}</td><td class="num">${P(r.rate)}</td><td class="num">${P(r.pay)}</td><td class="num">${r.ot ? P(r.ot) : ''}</td><td class="num"><b>${P(r.total)}</b></td></tr>`).join('')}
         <tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Regular staff</td><td class="num">${P(D.regT)}</td></tr></tbody></table></div>` : `<p class="note" style="margin-top:4px">Nobody has prep, event or styling duty on these dates in the payroll yet.${D.noWeek.length ? ' Some dates have no payroll week yet.' : ''}</p>`}</div>
     <div style="margin-top:14px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>Extra staff</b> <span class="note">On-call people put under this event in the weekly payroll's Extra staff.</span></div><button class="btn pri" data-testid="evm-add-extra" onclick="evmAddExtra()">+ Add extra staff for this event</button></div>
-      ${D.extra.length ? `<div style="overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Name</th><th>Dates of duty</th><th>Work</th><th class="num">Days</th><th class="num">Pay per day</th><th class="num">Allowance</th><th class="num">Total</th><th>Payroll week</th></tr></thead><tbody>
-        ${D.extra.map(r => `<tr data-testid="evm-extra-row"><td>${esc(r.name || '(no name)')}</td><td>${esc(evmXsDates(r, r.week))}${xsTime(r.tin) ? `<div class="note">${esc(xsT12(r.tin) + ' – ' + xsT12(r.tout))}</div>` : ''}</td><td>${esc(XS_WORK[r.work] || 'Event')}</td><td class="num">${r.days || ''}</td><td class="num">${P(r.rate)}</td><td class="num">${r.allow ? P(r.allow) : ''}</td><td class="num"><b>${P(r.amt)}</b></td><td><a href="#" onclick="evmOpenWeek('${escAttr(r.week.id)}');return false">${esc(fmtD(r.week.start))}</a></td></tr>`).join('')}
+      ${D.extra.length ? `<div style="overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Name</th><th>Dates of duty</th><th>Work</th><th class="num">Days</th><th class="num">Hours (night)</th><th class="num">Allowance</th><th class="num">Total</th><th>Payroll week</th></tr></thead><tbody>
+        ${D.extra.map(r => `<tr data-testid="evm-extra-row"><td>${esc(r.name || '(no name)')}</td><td>${esc(evmXsDates(r, r.week))}${xsTime(r.tin) ? `<div class="note">${esc(xsT12(r.tin) + ' – ' + xsT12(r.tout))}</div>` : ''}</td><td>${esc(XS_WORK[r.work] || 'Event')}</td><td class="num">${r.days || ''}</td><td class="num">${esc(xsPayTxt(r))}</td><td class="num">${r.allow ? P(r.allow) : ''}</td><td class="num"><b>${P(r.amt)}</b></td><td><a href="#" onclick="evmOpenWeek('${escAttr(r.week.id)}');return false">${esc(fmtD(r.week.start))}</a></td></tr>`).join('')}
         <tr style="font-weight:800;background:#ecf5ef"><td colspan="6">Extra staff</td><td class="num">${P(D.exT)}</td><td></td></tr></tbody></table></div>` : '<p class="note" style="margin-top:4px">No extra staff under this event yet.</p>'}</div>`;
 }
 function evmXsDates(r, run) { const a = r.date || run.start, b = r.dateTo && r.dateTo > a ? r.dateTo : a; return a === b ? boPretty(a) : boPretty(a) + ' to ' + boPretty(b); }
@@ -735,7 +737,7 @@ function evmPrint() {
     <p><b>Total manpower ${P(D.total)}</b> (regular ${P(D.regT)}, extra ${P(D.exT)})${D.evTotal ? ` · ${(D.total / D.evTotal * 100).toFixed(1)}% of the event total ${P(D.evTotal)}` : ''}${D.pax ? ` · ${P(D.total / D.pax)} per pax` : ''}</p>
     <table class="pt"><thead><tr><th>Date</th><th>Name</th><th>Work</th><th>Days</th><th>Rate</th><th>OT</th><th>Total</th></tr></thead><tbody>
     ${D.reg.filter(r => r.on).map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${EVM_WORK[r.w]}</td><td>${r.days}</td><td>${P(r.rate)}</td><td>${r.ot ? P(r.ot) : ''}</td><td>${P(r.total)}</td></tr>`).join('')}
-    ${D.extra.map(r => `<tr><td>${esc(evmXsDates(r, r.week))}</td><td>${esc(r.name)} (extra)</td><td>${esc(XS_WORK[r.work] || 'Event')}</td><td>${r.days}</td><td>${P(r.rate)}</td><td>${r.allow ? 'allow. ' + P(r.allow) : ''}</td><td>${P(r.amt)}</td></tr>`).join('')}
+    ${D.extra.map(r => `<tr><td>${esc(evmXsDates(r, r.week))}</td><td>${esc(r.name)} (extra)</td><td>${esc(XS_WORK[r.work] || 'Event')}</td><td>${r.days}</td><td>${esc(xsPayTxt(r))}</td><td>${r.allow ? 'allow. ' + P(r.allow) : ''}</td><td>${P(r.amt)}</td></tr>`).join('')}
     <tr style="font-weight:700"><td colspan="6">TOTAL</td><td>${P(D.total)}</td></tr></tbody></table></div>`;
   window.print();
 }
@@ -2290,7 +2292,19 @@ function renderWeekSummary() {
 }
 // ---------------------------------------------------------------- extra staff (on-call people for an event, paid by the day, no deductions)
 const XS_WORK = { event: 'Event', prep: 'Ingress/Egress/Prep', styling: 'Styling', rest: 'Regular duty' };
-function xsAmt(r) { return r2((+r.days || 0) * (+r.rate || 0) + (+r.allow || 0)); }
+/** Extra staff are paid by the hour: every hour from time in to time out = P500 / 9, plus 10% night differential on the hours
+ *  between 10 PM and 6 AM. A row covers 'days' days with the same times; the allowance is added once. Same as the Employee script. */
+const XS_HOURLY = 500 / 9, XS_NIGHT = 0.10;
+function xsNight(r) {
+  const a = xsTime(r.tin), b0 = xsTime(r.tout); if (!a || !b0) return 0;
+  const m = v => +v.slice(0, 2) * 60 + +v.slice(3), A = m(a), B0 = m(b0), B = B0 <= A ? B0 + 1440 : B0, ov = (x, y) => Math.max(0, Math.min(B, y) - Math.max(A, x));
+  return (ov(0, 360) + ov(1320, 1800) + ov(2760, 3240)) / 60;
+}
+function xsMinutes(r) { const a = xsTime(r.tin), b = xsTime(r.tout); if (!a || !b) return 0; let m = (+b.slice(0, 2) * 60 + +b.slice(3)) - (+a.slice(0, 2) * 60 + +a.slice(3)); if (m <= 0) m += 1440; return m; }
+function xsHourPay(r) { return r2((+r.days || 0) * (xsMinutes(r) / 60 * XS_HOURLY)); }
+function xsNightPay(r) { return r2((+r.days || 0) * (xsNight(r) * XS_HOURLY * XS_NIGHT)); }
+function xsAmt(r) { return r2((+r.days || 0) * (xsMinutes(r) / 60 * XS_HOURLY + xsNight(r) * XS_HOURLY * XS_NIGHT) + (+r.allow || 0)); }
+function xsPayTxt(r) { const h = xsMinutes(r) / 60, n = xsNight(r); if (!h) return 'Enter time in and out'; const f = v => (Math.round(v * 100) / 100).toString(); return `${f(h)} hr${n ? ' · ' + f(n) + ' night' : ''}${(+r.days || 0) > 1 ? ' × ' + r.days + ' days' : ''}`; }
 function xsTotal() { return r2((cur && cur.extra || []).reduce((a, r) => a + xsAmt(r), 0)); }
 const xsTime = v => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '';
 function xsHrs(r) { const a = xsTime(r.tin), b = xsTime(r.tout); if (!a || !b) return 0; let m = (+b.slice(0, 2) * 60 + +b.slice(3)) - (+a.slice(0, 2) * 60 + +a.slice(3)); if (m <= 0) m += 1440; return Math.round(m / 6) / 10; }   // past midnight counts to the next day
@@ -2303,17 +2317,34 @@ function xsByEvent(L) {
     const name = String(r.event || '').trim().replace(/\s+/g, ' '), key = name.toLowerCase() || '~';
     const g = m.get(key) || { event: name || 'No event named', none: !name, people: new Set(), days: 0, hrs: 0, pay: 0, allow: 0, total: 0, paid: 0 };
     g.people.add(String(r.name || '').trim().toLowerCase() || ('row' + Math.random())); g.days += +r.days || 0; g.hrs += xsHrs(r) * Math.max(1, +r.days || 1);
-    g.pay += r2((+r.days || 0) * (+r.rate || 0)); g.allow += +r.allow || 0; g.total += xsAmt(r); if (r.paid) g.paid += xsAmt(r); m.set(key, g);
+    g.pay += r2(xsHourPay(r) + xsNightPay(r)); g.allow += +r.allow || 0; g.total += xsAmt(r); if (r.paid) g.paid += xsAmt(r); m.set(key, g);
   });
   return [...m.values()].map(g => ({ ...g, people: g.people.size, total: r2(g.total), paid: r2(g.paid), hrs: Math.round(g.hrs * 10) / 10 })).sort((a, b) => (a.none - b.none) || b.total - a.total);
 }
+/** This week's manpower cost per event: regular staff days linked to the event on the time sheets (day pay + their overtime)
+ *  plus the extra staff put under it. Kept apart: Catering staffing (ingress/egress/prep and event) and Styling. */
+function wkByEvent(L) {
+  const m = new Map(), key = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const get = (label, none) => { const k = none ? '~none' : key(label); let g = m.get(k); if (!g) { g = { event: label || 'No event named', none: !!none, regDays: 0, regPeople: new Set(), regPay: 0, xsPeople: new Set(), xsHrs: 0, xsPay: 0, cat: 0, sty: 0, total: 0, paid: 0 }; m.set(k, g); } return g; };
+  (cur.lines || []).forEach(l => { for (let j = 0; j < 7; j++) evmDayCost(l.inputs, j).forEach(c => {
+    const q = c.evDoc ? evmQuotes().find(x => evmDocOf(x) === c.evDoc) : null, g = c.evDoc ? get(q ? evmLabel(q) : c.evDoc) : get('', true), t = r2(c.pay + (c.ot || 0));
+    g.regDays += c.days; g.regPeople.add(l.empId); g.regPay += t; if (c.w === 's') g.sty += t; else g.cat += t; g.total += t; }); });
+  (L || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).forEach(r => {
+    const g = String(r.event || '').trim() ? get(String(r.event).trim()) : get('', true), a = xsAmt(r);
+    g.xsPeople.add(String(r.name || '').trim().toLowerCase() || ('row' + Math.random())); g.xsHrs += xsMinutes(r) / 60 * Math.max(1, +r.days || 1); g.xsPay += a;
+    if (r.work === 'styling') g.sty += a; else g.cat += a; g.total += a; if (r.paid) g.paid += a; });
+  return [...m.values()].map(g => ({ ...g, regPeople: g.regPeople.size, xsPeople: g.xsPeople.size, xsHrs: Math.round(g.xsHrs * 10) / 10, regPay: r2(g.regPay), xsPay: r2(g.xsPay), cat: r2(g.cat), sty: r2(g.sty), total: r2(g.total), paid: r2(g.paid) }))
+    .sort((a, b) => (a.none - b.none) || b.total - a.total);
+}
 function xsEventBox(L, forPrint) {
-  const G = xsByEvent(L); if (!G.length) return '';
-  const row = g => `<tr${g.none ? ' style="color:#9a3412"' : ''}><td><b>${esc(g.event)}</b></td><td class="num">${g.people}</td><td class="num">${+g.days.toFixed(2)}</td><td class="num">${g.hrs ? g.hrs + ' h' : ''}</td><td class="num">${P(g.pay)}</td><td class="num">${g.allow ? P(g.allow) : ''}</td><td class="num"><b>${P(g.total)}</b></td>${forPrint ? '' : `<td class="num">${g.paid ? P(g.paid) : ''}</td>`}</tr>`;
-  const head = `<tr><th>Event</th><th>People</th><th>Person-days</th><th>Hours</th><th>Pay</th><th>Allowance</th><th>Manpower cost</th>${forPrint ? '' : '<th>Already paid</th>'}</tr>`;
-  if (forPrint) return `<h4 style="margin:12px 0 4px">Extra staff by event</h4><table class="pt"><thead>${head}</thead><tbody>${G.map(row).join('')}</tbody></table>`;
-  return `<div data-testid="xs-by-event" style="margin-top:10px;border:1px solid #cfe3d6;border-radius:10px;padding:8px 10px;background:#f6fbf8"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>Manpower cost by event (extra staff this week)</b><span class="note">Use it to judge a bonus or a limit for the next event.</span></div>
-    <table class="t" style="margin-top:6px"><thead>${head}</thead><tbody>${G.map(row).join('')}</tbody></table>${G.some(g => g.none) ? '<div class="note" style="color:#9a3412">Some rows have no event. Type the event so they count under it.</div>' : ''}</div>`;
+  const G = wkByEvent(L); if (!G.length) return '';
+  const T = k => r2(G.reduce((s, g) => s + g[k], 0));
+  const row = g => `<tr${g.none ? ' style="color:#9a3412"' : ''} data-testid="wk-ev-row"><td><b>${esc(g.none ? 'Not linked to an event' : g.event)}</b></td><td class="num">${g.regDays ? +g.regDays.toFixed(2) + ' day(s), ' + g.regPeople + ' staff' : ''}</td><td class="num">${g.regPay ? P(g.regPay) : ''}</td><td class="num">${g.xsPeople ? g.xsPeople + ' people, ' + g.xsHrs + ' h' : ''}</td><td class="num">${g.xsPay ? P(g.xsPay) : ''}</td><td class="num">${P(g.cat)}</td><td class="num">${g.sty ? P(g.sty) : ''}</td><td class="num"><b>${P(g.total)}</b></td></tr>`;
+  const head = `<tr><th>Event</th><th class="num">Regular staff</th><th class="num">Their pay + overtime</th><th class="num">Extra staff</th><th class="num">Extra staff pay</th><th class="num">Catering staffing</th><th class="num">Styling</th><th class="num">Manpower cost</th></tr>`;
+  const foot = `<tr style="font-weight:800;background:#ecf5ef"><td>This week</td><td></td><td class="num">${P(T('regPay'))}</td><td></td><td class="num">${P(T('xsPay'))}</td><td class="num">${P(T('cat'))}</td><td class="num">${P(T('sty'))}</td><td class="num">${P(T('total'))}</td></tr>`;
+  if (forPrint) return `<h4 style="margin:12px 0 4px">Manpower cost by event this week</h4><table class="pt"><thead>${head}</thead><tbody>${G.map(row).join('')}${foot}</tbody></table>`;
+  return `<div data-testid="xs-by-event" style="margin-top:10px;border:1px solid #cfe3d6;border-radius:10px;padding:8px 10px;background:#f6fbf8"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>Manpower cost by event this week</b><span class="note">Regular staff days picked for the event on the time sheets, plus extra staff. Overtime goes with the day it belongs to.</span></div>
+    <div style="overflow:auto"><table class="t" style="margin-top:6px"><thead>${head}</thead><tbody>${G.map(row).join('')}${foot}</tbody></table></div>${G.some(g => g.none) ? '<div class="note" style="color:#9a3412">"Not linked to an event": pick the event on those time sheet days (Which event?) or type it on the extra staff row, so the cost counts under it.</div>' : ''}</div>`;
 }
 function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, dateTo: r.dateTo && r.dateTo > (r.date || cur.start) ? r.dateTo : '', tin: xsTime(r.tin), tout: xsTime(r.tout), event: String(r.event || '').trim().slice(0, 80), eventDoc: String(r.eventDoc || ''), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
 function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return;
@@ -2323,7 +2354,7 @@ function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return;
     const a = r.date || cur.start, b = r.dateTo || a; r.days = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
     dirty = true; stashDraft(); renderExtra(); recalcTotals(); return; }
   if (f === 'tin' || f === 'tout') { const h = document.getElementById('xs-hrs-' + k); if (h) h.textContent = xsHrs(r) ? xsHrs(r) + ' h' : ''; }
-  dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); if (f !== 'name' && f !== 'event' && f !== 'tin' && f !== 'tout') recalcTotals(); xsSumRefresh(); }
+  dirty = true; stashDraft(); const c = document.getElementById('xs-amt-' + k); if (c) c.textContent = P(xsAmt(r)); { const hc = document.getElementById('xs-hpay-' + k); if (hc) { hc.textContent = xsPayTxt(r); hc.style.color = xsMinutes(r) ? '' : '#b45309'; hc.style.fontWeight = xsMinutes(r) ? '' : '700'; } } if (f !== 'name' && f !== 'event') recalcTotals(); /* the times set the pay now */ xsSumRefresh(); }
 /** Confirmed events within a month of this payroll week, offered in the Event box so extra staff are tied to the right event. */
 function xsEventLabels() { if (!cur) return []; if (!BOS.quotes || !BOS.quotes.length) { if (!xsEventLabels.asked) { xsEventLabels.asked = 1; boFetchQuotes().then(q => { if (q) { BOS.quotes = q; renderExtra(); } }); } return []; }
   const lo = addDays(cur.start, -31), hi = addDays(cur.end, 31); return evmQuotes().filter(q => { const d = String(q.eventDate).slice(0, 10); return d >= lo && d <= hi; }).map(evmLabel); }
@@ -2359,21 +2390,21 @@ function renderExtra() {
     <td><div style="display:flex;gap:3px;align-items:center"><input type="time" data-testid="xs-in-${k}" ${inp} ${dis} value="${esc(xsTime(r.tin))}" title="Time in" onchange="xsEdit(${k},'tin',this.value)"><span class="note">–</span><input type="time" data-testid="xs-out-${k}" ${inp} ${dis} value="${esc(xsTime(r.tout))}" title="Time out" onchange="xsEdit(${k},'tout',this.value)"></div><div class="note" id="xs-hrs-${k}" style="text-align:right">${xsHrs(r) ? xsHrs(r) + ' h' : ''}</div></td>
     <td><select ${inp} ${dis} onchange="xsEdit(${k},'work',this.value)">${Object.keys(XS_WORK).map(w => `<option value="${w}" ${w === (r.work || 'event') ? 'selected' : ''}>${XS_WORK[w]}</option>`).join('')}</select></td>
     <td><input type="number" min="0" step="0.5" ${inp} ${dis} value="${r.days || ''}" oninput="xsEdit(${k},'days',this.value)"></td>
-    <td><input type="number" min="0" step="any" ${inp} ${dis} value="${r.rate || ''}" oninput="xsEdit(${k},'rate',this.value)"></td>
+    <td class="note" id="xs-hpay-${k}" style="white-space:nowrap;${xsMinutes(r) ? '' : 'color:#b45309;font-weight:700'}">${esc(xsPayTxt(r))}</td>
     <td><input type="number" min="0" step="any" ${inp} ${dis} value="${r.allow || ''}" placeholder="0" oninput="xsEdit(${k},'allow',this.value)"></td>
     <td class="num" id="xs-amt-${k}" style="font-weight:700">${P(xsAmt(r))}</td>
     <td style="text-align:center"><input type="checkbox" ${r.paid ? 'checked' : ''} ${dis} onchange="xsEdit(${k},'paid',this.checked)"></td>
     <td>${fin ? '' : `<button class="btn" style="padding:2px 8px" title="Remove" onclick="xsDel(${k})">✕</button>`}</td></tr>`).join('');
   box.innerHTML = `<div class="card" style="margin-top:10px" data-testid="xs-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div><b>Extra staff this week</b> <span class="note">On-call people for an event, paid by the day. No deductions, not on the Employees list.</span></div>
+      <div><b>Extra staff this week</b> <span class="note">On-call people for an event, paid by the hour: ₱500 ÷ 9 = <b>₱55.56</b> an hour from time in to time out, plus <b>10% night differential</b> for hours between 10 PM and 6 AM. No deductions, not on the Employees list.</span></div>
       ${fin ? '' : '<div style="display:flex;gap:6px"><button class="btn" onclick="xsAdd(1)">+ Add a person</button><button class="btn" onclick="xsAddMany()">+ Add several</button></div>'}</div>
-    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Event</th><th style="width:14%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th>Work</th><th style="width:70px">Days</th><th style="width:90px">Pay per day</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
-      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table><datalist id="xs-events">${evNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>${xsEventBox(L)}` : '<div class="note" style="margin-top:6px">None this week.</div>'}</div>`;
+    ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Event</th><th style="width:14%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th>Work</th><th style="width:70px">Days</th><th style="width:120px" title="From the time in and time out. Each hour ₱500 ÷ 9 = ₱55.56; hours between 10 PM and 6 AM get +10%.">Hours (night)</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
+      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table><datalist id="xs-events">${evNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>${xsEventBox(L)}` : '<div class="note" style="margin-top:6px">None this week.</div>' + xsEventBox(L)}</div>`;
 }
 function xsPrint() {
   const L = (cur.extra || []).filter(r => xsAmt(r) > 0 || r.name); if (!L.length) return '';
-  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Event</th><th>Name</th><th>Dates of duty</th><th>Time in – out</th><th>Work</th><th>Days</th><th>Pay per day</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
-    ${L.slice().sort((a, b) => (!String(a.event || '').trim() - !String(b.event || '').trim()) || String(a.event || '').trim().toLowerCase().localeCompare(String(b.event || '').trim().toLowerCase())).map(r => `<tr><td><b>${esc(r.event || '')}</b></td><td>${esc(r.name || '')}</td><td>${esc(xsDates(r))}</td><td>${xsTime(r.tin) || xsTime(r.tout) ? esc(xsT12(r.tin) + ' – ' + xsT12(r.tout)) : ''}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${P(r.rate)}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
+  return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Event</th><th>Name</th><th>Dates of duty</th><th>Time in – out</th><th>Work</th><th>Days</th><th>Hours (night)</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
+    ${L.slice().sort((a, b) => (!String(a.event || '').trim() - !String(b.event || '').trim()) || String(a.event || '').trim().toLowerCase().localeCompare(String(b.event || '').trim().toLowerCase())).map(r => `<tr><td><b>${esc(r.event || '')}</b></td><td>${esc(r.name || '')}</td><td>${esc(xsDates(r))}</td><td>${xsTime(r.tin) || xsTime(r.tout) ? esc(xsT12(r.tin) + ' – ' + xsT12(r.tout)) : ''}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${esc(xsPayTxt(r))}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
     <tr style="font-weight:700"><td colspan="8">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>${xsEventBox(L, true)}`;
 }
 function recalcTotals() {
@@ -2476,6 +2507,7 @@ async function finalizeRun() {
   if (!cur) return;
   { const miss = cur.lines.map((l, i) => ({ l, i, m: missingTimes(l.inputs) })).filter(z => z.m.length);
     if (miss.length) { toast('Time in and Time out are missing for: ' + miss.slice(0, 4).map(z => z.l.empName + ' (' + z.m.map(j => dow(addDays(cur.start, j))).join(', ') + ')').join('; ') + (miss.length > 4 ? ' and ' + (miss.length - 4) + ' more' : '') + '. Fill them in, or mark the day off or absent in the Schedule.', true); openTimes(miss[0].i); return; }
+    { const nt = (cur.extra || []).filter(r => String(r.name || '').trim() && !xsMinutes(r)); if (nt.length) { toast(nt.length + ' extra staff ' + (nt.length === 1 ? 'row has' : 'rows have') + ' no time in and out, so no pay: ' + nt.slice(0, 4).map(r => r.name).join(', ') + '. Enter the times first.', true); return; } }
     { const nn = (cur.extra || []).filter(r => xsAmt(r) > 0 && !String(r.name || '').trim()).length; if (nn) { toast(nn + ' extra staff ' + (nn === 1 ? 'row has' : 'rows have') + ' pay but no name. Type the names first, so each person can sign.', true); return; } }
     { const tw = cur.lines.map((l, i) => ({ l, i, d: twoDuty(l.inputs) })).filter(z => z.d.length);
       if (tw.length) { toast('One duty per day: keep one duty on ' + tw.slice(0, 4).map(z => z.l.empName + ' (' + z.d.map(j => dow(addDays(cur.start, j))).join(', ') + ')').join('; ') + (tw.length > 4 ? ' and ' + (tw.length - 4) + ' more' : '') + '. Open their time sheet and press Keep.', true); return; } }
