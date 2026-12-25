@@ -696,11 +696,9 @@ function evmRender() {
   $('evm-body').innerHTML = `
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b style="font-size:15px">${esc(q.clientName || '')}</b> · ${esc(q.occasion || '')} · ${esc(boPretty(String(q.eventDate).slice(0, 10)))} · ${D.pax || '?'} pax <span class="note">${esc(D.doc)}</span></div>${EVM.err ? `<span class="note" style="color:#b91c1c">${esc(EVM.err)}</span>` : ''}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${kpi(P(D.total), 'Total manpower cost', 'evm-total')}${kpi(P(D.cat), 'Catering staffing', 'evm-cat')}${kpi(P(D.sty), 'Styling', 'evm-sty')}${kpi(P(D.regT), 'Regular staff', 'evm-reg')}${kpi(P(D.exT), 'Extra staff', 'evm-extra')}${kpi(D.pax ? P(D.total / D.pax) : '—', 'Per pax')}${kpi(D.evTotal ? (D.total / D.evTotal * 100).toFixed(1) + '%' : '—', pct)}</div>
-    <div style="margin-top:12px" data-testid="evm-calls"><b>Call times</b> <span class="note">When the crew must report on each day, by duty. A staff day linked to this event starts at its call time: in later is late; the day is 9 hours from the call; after that is overtime (from 3 full hours); leaving before the 9 hours is undertime. No call time: the day counts from the person's time in.</span>
-      <div style="overflow:auto"><table class="t" style="margin-top:6px;max-width:760px"><thead><tr><th>Date</th><th>Ingress/Egress/Prep</th><th>Event</th><th>Styling</th><th></th></tr></thead><tbody>
-        ${D.dates.map(d => `<tr><td><b>${esc(boPretty(d))}</b>${D.noWeek.includes(d) ? ' <span class="note" style="color:#b45309">(no payroll week yet)</span>' : ''}</td>${['p', 'e', 's'].map(c => `<td><input type="time" data-testid="evm-call-${d}-${c}" value="${esc(evCallFor(D.doc, d, c))}" onchange="evmCallSet('${d}','${c}',this.value)" style="padding:4px;border:1px solid var(--line);border-radius:7px"></td>`).join('')}<td>${D.dates.length > 1 ? `<button class="btn" style="padding:2px 8px" title="Take this date off" onclick="evmDate('${d}',false)">✕</button>` : ''}</td></tr>`).join('')}
-      </tbody></table></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><input type="date" id="evm-add-date" style="padding:5px;border:1px solid var(--line);border-radius:8px"><button class="btn" onclick="evmDate($('evm-add-date').value,true)">+ Add date</button></div></div>
+    <div style="margin-top:12px"><b>Dates counted</b> <span class="note">The event's dates and the day before for prep. Add or take off a date if the prep was on another day.</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">${D.dates.map(d => `<span class="chip" style="background:#eef6f0">${esc(boPretty(d))}${D.noWeek.includes(d) ? ' <span style="color:#b45309">(no payroll week yet)</span>' : ''} <a href="#" onclick="evmDate('${d}',false);return false" title="Take this date off" style="margin-left:4px;color:#991b1b;text-decoration:none">✕</a></span>`).join('')}
+        <input type="date" id="evm-add-date" style="padding:5px;border:1px solid var(--line);border-radius:8px"><button class="btn" onclick="evmDate($('evm-add-date').value,true)">+ Add date</button></div></div>
     <div style="margin-top:14px"><b>Regular staff</b> <span class="note">Everyone with prep, event or styling duty on those dates in the weekly payroll. Untick a day that was for another event.</span>
       ${D.reg.length ? `<div style="overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>Count</th><th>Date</th><th>Employee</th><th>Work</th><th class="num">Days</th><th class="num">Rate</th><th class="num">Pay</th><th class="num">Overtime</th><th class="num">Total</th></tr></thead><tbody>
         ${D.reg.map(r => `<tr data-testid="evm-reg-row" style="${r.on ? '' : 'opacity:.45'}"><td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="evmToggle('${escAttr(r.key)}',this.checked)" aria-label="Count ${esc(r.name)} on ${esc(r.date)}"></td><td>${esc(boPretty(r.date))}${r.clash.length ? `<div class="note" style="color:#b45309">Also that day: ${esc(r.clash.join(', '))}</div>` : ''}</td><td>${esc(r.name)}</td><td>${EVM_WORK[r.w]}${r.linked ? '<div class="note" style="color:#047857">linked on the time sheet</div>' : '<div class="note" style="color:#b45309">by date only: not linked yet</div>'}</td><td class="num">${r.days}</td><td class="num">${P(r.rate)}</td><td class="num">${P(r.pay)}</td><td class="num">${r.ot ? P(r.ot) : ''}</td><td class="num"><b>${P(r.total)}</b></td></tr>`).join('')}
@@ -714,12 +712,7 @@ function evmXsDates(r, run) { const a = r.date || run.start, b = r.dateTo && r.d
 async function evmSave(patch) {
   const doc = EVM.doc, q = evmQuotes().find(x => evmDocOf(x) === doc); if (!q) return;
   const s = Object.assign({ doc, dates: evmDates(q), off: [...evmOff(doc)] }, EVM.saved[doc] || {}, patch); EVM.saved[doc] = s; evmRender();
-  const o = await api0('em_save', { doc, dates: s.dates, off: s.off, calls: s.calls || {} }); if (!o || !o.ok) toast('Not saved: ' + ((o && o.error) || 'no internet') + '. Try again.', true);
-}
-function evmCallSet(d, c, v) {
-  const s = EVM.saved[EVM.doc] || {}, calls = JSON.parse(JSON.stringify(s.calls || {})); calls[d] = calls[d] || {};
-  if (/^\d{2}:\d{2}$/.test(v || '')) calls[d][c] = v; else delete calls[d][c]; if (!Object.keys(calls[d]).length) delete calls[d];
-  evmSave({ calls }); toast('Call time saved. Open weeks pick it up when opened.');
+  const o = await api0('em_save', { doc, dates: s.dates, off: s.off }); if (!o || !o.ok) toast('Not saved: ' + ((o && o.error) || 'no internet') + '. Try again.', true);
 }
 function evmDate(d, add) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) { toast('Pick a date first.', true); return; }
@@ -1499,8 +1492,7 @@ async function openRun(id) {
   if (pend && pend.snap) { cur = JSON.parse(JSON.stringify(pend.snap)); dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun(); return; }
   $('pay-msg').innerHTML = '<div class="note">Opening the week…</div>'; const o = await apiGet('run', { run_id: id }, true); if (!o.ok) { $('pay-msg').innerHTML = ''; toast(o.error || 'Could not open the week.', true); return; }
   cur = { id: o.run.id, rev: Number(o.run.rev) || 0, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, extra: Array.isArray(o.run.extra) ? o.run.extra : [], lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
-  if (cur.status !== 'Finalized') cur.lines.forEach(l => { if (l.inputs && !(+l.inputs.dutyDay >= 1)) { l.inputs.dutyDay = 1; syncDays(l); if (isTimed(l.inputs)) dirty = true; } });
-  if (cur.status !== 'Finalized') { const id0 = cur.id; loadCalls().then(() => { if (!cur || cur.id !== id0) return; let ch = false; cur.lines.forEach(l => { if (applyCalls(l, cur.start)) ch = true; }); if (ch) { dirty = true; try { recalcTotals(); } catch (e) {} try { if (TM >= 0 && !$('tm-modal').classList.contains('hidden')) renderTimes(); } catch (e) {} } }); }   // Event/Styling/Prep days count from time in (9 hours)
+  if (cur.status !== 'Finalized') cur.lines.forEach(l => { if (l.inputs && !(+l.inputs.dutyDay >= 1)) { l.inputs.dutyDay = 1; syncDays(l); if (isTimed(l.inputs)) dirty = true; } });   // Event/Styling/Prep days count from time in (9 hours)
   // employees added after the week was created
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
   if (cur.status !== 'Finalized') { await loadSchedChanges(); renderRun(); }
@@ -1575,8 +1567,7 @@ function dayInfo(inp, x) {
   const a = toMin(x.i), b0 = toMin(x.o);
   // Event, Styling and Ingress/Egress/Prep days belong to the day, not to a shift: the first 9 hours from the actual time in are the day.
   // No late; hours after the 9 are overtime (from 3 full hours); fewer than 9 hours is undertime. Weeks finalized before this keep the shift rule.
-  // The day starts at the crew's call time for that event and duty (Event manpower → Call times, copied onto the day), or at the time in when none is set.
-  if (+inp.dutyDay >= 1 && sg.length === 1 && 'pes'.includes(first.c) && a != null) { const cs = toMin(x.call), st = cs != null ? cs : a; first = last = Object.assign({}, first, { sh: { s: st, e: st + OT_HRS * 60 } }); out.byDay = true; out.byCall = cs != null; }
+  if (+inp.dutyDay >= 1 && sg.length === 1 && 'pes'.includes(first.c) && a != null) { first = last = Object.assign({}, first, { sh: { s: a, e: a + OT_HRS * 60 } }); out.byDay = true; }
   // Worked at a different time of day than scheduled (the Time in to Time out do not overlap the scheduled shift at all): nothing is worked out as late, undertime or overtime.
   // The day needs its shift changed in the Schedule ("Change in Schedule"), then the times are compared with that shift.
   if (!out.byDay && +inp.hrPay >= 1 && a != null && b0 != null) {
@@ -1584,8 +1575,8 @@ function dayInfo(inp, x) {
     if (![-1440, 0, 1440].some(k => a < last.sh.e + k && bAct > first.sh.s + k)) { out.offSched = true; return out; }
   }
   if (a != null && a - first.sh.s > LATE_GRACE_MIN) { out.lateMin = a - first.sh.s; out.lateHrs = Math.ceil(out.lateMin / 60); out.late = r2(out.lateHrs * rate(first.c) / OT_DIV); }   // late is deducted per hour; any part of an hour counts as a full hour
-  if (out.byDay) { out.dayStart = first.sh.s; out.dayEnd = first.sh.e; }
-  if (!out.byDay && a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= earlyMinMin(inp, first.c)) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
+  if (out.byDay) out.dayEnd = first.sh.e;
+  if (a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= earlyMinMin(inp, first.c)) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
   if (b0 != null) {
     const b = outAbs(a, b0, first, last);   // finished after midnight?
     if (b < last.sh.e) { out.earlyMin = last.sh.e - b; out.underHrs = Math.ceil(out.earlyMin / 60); out.under = r2(out.underHrs * rate(last.c) / OT_DIV); }   // leaving early is deducted like late: per hour, any part of an hour counts as a full hour
@@ -2004,7 +1995,6 @@ function closeTimes() { $('tm-modal').classList.add('hidden'); TM = -1; renderRu
 function tmNav(d) { const n = TM + d; if (n < 0 || n >= cur.lines.length) return; TM = n; renderTimes(); }
 function tmSet(j, k, v) {
   const l = cur.lines[TM], x = l.inputs.days[j]; x[k] = v;
-  if (k === 'ev' || k === 'c') { x.callHand = false; x.call = ''; setTimeout(() => { if (applyCalls(l, cur.start)) { dirty = true; renderTimes(); } }, 0); }
   if (k === 'c') { if (v && !x.s) { const e = employees.find(z => z.id === l.empId); if (e && e.shift) x.s = e.shift; } if (!v) { keepTimes(x); x.i = ''; x.o = ''; x.c2 = ''; x.s2 = ''; } if (!v || v === 'r') x.ev = ''; }
   if (k === 'c2' && !v) x.s2 = '';
   syncDays(l); dirty = true; stashDraft(); renderTimes(['i', 'o', 'st', 'en', 'st2', 'en2', 'v'].includes(k));
@@ -2022,19 +2012,6 @@ function tmKeepOne(j, n) {
     toast('Enter who approved it and press Save approved change, so ' + DUTY[keep] + ' is the duty for this day.');
   }
 }
-/** The crew call time for a staff day: from Event manpower → Call times, for the day's event, date and duty. */
-function evCallFor(ev, date, c) { const v = ((((EVM.saved || {})[ev] || {}).calls || {})[date] || {})[c]; return /^\d{2}:\d{2}$/.test(v || '') ? v : ''; }
-function applyCalls(l, start) {
-  let ch = false; ((l.inputs || {}).days || []).forEach((x, j) => { if (!x || x.callHand) return;
-    const v = x.ev && 'pes'.includes(x.c) ? evCallFor(x.ev, addDays(start, j), x.c) : ''; if ((x.call || '') !== v) { x.call = v; ch = true; } });
-  if (ch) syncDays(l); return ch;
-}
-async function loadCalls() { if (EVM.callsLoaded) return; const s = await apiGet0('em_list'); if (s && s.ok) { EVM.saved = EVM.saved || {}; s.items.forEach(x => { EVM.saved[x.doc] = Object.assign({}, EVM.saved[x.doc] || {}, x); }); EVM.callsLoaded = true; } }
-function tmCall(j, v) {   // a different call time for this one person and day; empty goes back to the event's call time
-  const l = cur.lines[TM], x = l.inputs.days[j]; if (!x) return; v = /^\d{2}:\d{2}$/.test(v || '') ? v : '';
-  if (v) { x.call = v; x.callHand = true; } else { x.callHand = false; x.call = ''; applyCalls(l, cur.start); }
-  syncDays(l); dirty = true; stashDraft(); renderTimes();
-}
 const twoDuty = inp => ((inp && inp.days) || []).map((x, j) => x && x.c && x.c2 ? j : -1).filter(j => j >= 0);
 /** The confirmed events near a date, for the event picker on a time sheet day. */
 const EV_PICK = { asked: false };
@@ -2047,8 +2024,7 @@ function evNear(date, keep) {
 function evPickHtml(j, d, dis) {
   if (!d.c || d.c === 'r') return '';
   const qs = evNear(addDays(cur.start, j), d.ev), miss = !d.ev;
- const callBox = d.ev ? `<div style="margin-top:4px;display:flex;gap:4px;align-items:center;flex-wrap:wrap"><span class="note">Call time</span><input type="time" ${dis} data-testid="tm-call-${j}" value="${esc(d.call || '')}" onchange="tmCall(${j},this.value)" style="padding:2px 4px;border:1px solid #cbd5e1;border-radius:6px">${d.callHand ? '<span class="note">(this person only)</span>' : d.call ? '<span class="note">(crew call)</span>' : '<span class="note" style="color:#b45309">none set: counted from time in</span>'}</div>` : '';
-  return `<div style="margin-top:5px"><select ${dis} data-testid="tm-ev-${j}" onchange="tmSet(${j},'ev',this.value)" style="max-width:220px;${miss ? 'border:2px solid #f59e0b;background:#fffbeb' : ''}"><option value="">Which event?</option>${qs.map(q => `<option value="${esc(evmDocOf(q))}" ${evmDocOf(q) === d.ev ? 'selected' : ''}>${esc(evmLabel(q))}</option>`).join('')}</select>${miss ? '<div class="note" style="color:#b45309">Pick the event, so this day is costed to it.</div>' : ''}${callBox}</div>`;
+  return `<div style="margin-top:5px"><select ${dis} data-testid="tm-ev-${j}" onchange="tmSet(${j},'ev',this.value)" style="max-width:220px;${miss ? 'border:2px solid #f59e0b;background:#fffbeb' : ''}"><option value="">Which event?</option>${qs.map(q => `<option value="${esc(evmDocOf(q))}" ${evmDocOf(q) === d.ev ? 'selected' : ''}>${esc(evmLabel(q))}</option>`).join('')}</select>${miss ? '<div class="note" style="color:#b45309">Pick the event, so this day is costed to it.</div>' : ''}</div>`;
 }
 function tmSecond(j) { const x = cur.lines[TM].inputs.days[j]; if (!x.c) return; x.c2 = x.c === 'p' ? 'e' : x.c; x.s2 = ['6-3', '7-4', '10-7'].includes(x.s) ? '3-12' : ''; x.st2 = ''; x.en2 = ''; syncDays(cur.lines[TM]); dirty = true; stashDraft(); renderTimes(); }
 /** Time in and Time out that were typed for a day are never thrown away. When the day stops being a worked day (an absence is recorded, a change is cancelled, the duty is cleared) they are set aside on the day
@@ -2139,7 +2115,7 @@ function renderTimes(soft) {
       if (f.offSched) bits.push(`<b style="color:#be123c">Time in and out are outside the scheduled shift. Press Change in Schedule on this day to set the shift actually worked. Until then nothing is counted as late or overtime.</b>`);
       if (f.graced) bits.push(`<b style="color:#047857">Late ${hm(f.lateMin)}: forgiven, the weekly 15-minute grace</b>`);
       else if (f.lateMin) bits.push(`<b style="color:#be123c">Late ${hm(f.lateMin)} = ${f.lateHrs} hr deducted: ${P(f.late)}</b>`);
-      if (f.byDay) bits.push(`<span style="color:#334155">${DUTY[d.c]} day: ${f.byCall ? 'call time ' + t12(f.dayStart) : '9 hours from time in'}, to ${t12(f.dayEnd % 1440)}</span>`);
+      if (f.byDay) bits.push(`<span style="color:#334155">${DUTY[d.c]} day: 9 hours from time in, to ${t12(f.dayEnd % 1440)}</span>`);
       if (f.otHrs) bits.push(`<b style="color:#6d28d9">Overtime ${f.otHrs} hr(s)${f.otEarly ? ' (' + f.otEarly + ' early)' : ''}</b>` + (f.otHrs >= 6 ? ' <b style="color:#be123c">Check AM or PM on the Time in and Time out: this is a very long day.</b>' : ''));
       if (f.startEarlyMin && !f.otEarly) bits.push(`${hm(f.startEarlyMin)} before the shift: not overtime (${earlyMinTxt() === 'special arrangement' ? 'early starts count only on event days' : 'under 3 hours'})`);
       else if (f.afterMin) bits.push(`${hm(f.afterMin)} after the shift: under 3 hours, no overtime`);
