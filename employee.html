@@ -631,7 +631,7 @@ async function evmAll() {
   if (EVM.doc) return; evmAllRender();
 }
 function evmAllData() {
-  const rows = evmQuotes().map(q => { const D = evmData(evmDocOf(q)); return D && { doc: D.doc, q, label: evmLabel(q), date: boIso(String(q.eventDate || '').slice(0, 10)), cat: D.cat, sty: D.sty, ex: D.exT, total: D.total, evTotal: D.evTotal, unlinked: D.unlinked }; }).filter(r => r && r.total > 0);   // events with no staff cost yet (future events, rentals) are not listed
+  const rows = evmQuotes().map(q => { const D = evmData(evmDocOf(q)); return D && { doc: D.doc, q, label: evmLabel(q), date: boIso(String(q.eventDate || '').slice(0, 10)), cat: D.cat, sty: D.sty, bud: D.bud, ex: D.exT, total: D.total, evTotal: D.evTotal, unlinked: D.unlinked }; }).filter(r => r && r.total > 0);   // events with no staff cost yet (future events, rentals) are not listed
   // staff days on Ingress/Egress/Prep, Event or Styling that are not linked to any event and fall on no event's dates
   const known = new Set(evmQuotes().map(evmDocOf)), dated = new Set(); evmQuotes().forEach(q => evmDates(q).forEach(d => dated.add(d)));
   const loose = []; Object.values(EVM.weeks).forEach(o => { const run = o.run; if (!run) return; (o.lines || []).forEach(l => { for (let j = 0; j < 7; j++) { const dt = addDays(run.start, j);
@@ -644,15 +644,24 @@ function evmAllRender() {
   const pct = r => r.evTotal > 0 ? (r.total / r.evTotal * 100).toFixed(1) + '%' : '—';
   $('evm-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><b style="font-size:15px">All events</b>
       <label class="note">Sort by <select onchange="EVM.sort=this.value; evmAllRender()" data-testid="evm-sort"><option value="date" ${EVM.sort === 'date' ? 'selected' : ''}>Event date (newest first)</option><option value="cost" ${EVM.sort === 'cost' ? 'selected' : ''}>Manpower cost (highest first)</option></select></label></div>
-    <div style="overflow:auto;margin-top:6px"><table class="t" data-testid="evm-all"><thead><tr><th>Event</th><th class="num">Catering staffing</th><th class="num">Styling</th><th class="num">Extra staff</th><th class="num">Total manpower</th><th class="num">Of event total</th><th></th></tr></thead><tbody>
-      ${A.rows.map(r => `<tr data-testid="evm-all-row"><td><a href="#" onclick="$('evm-sel').value='${escAttr(r.doc)}'; evmPick('${escAttr(r.doc)}'); return false"><b>${esc(r.label)}</b></a>${r.unlinked ? `<div class="note" style="color:#b45309">${r.unlinked} staff day(s) counted by date only: link them to the event on the time sheet</div>` : ''}</td><td class="num">${P(r.cat)}</td><td class="num">${P(r.sty)}</td><td class="num">${P(r.ex)}</td><td class="num"><b>${P(r.total)}</b></td><td class="num">${pct(r)}</td><td><button class="btn" style="padding:2px 8px" onclick="$('evm-sel').value='${escAttr(r.doc)}'; evmPick('${escAttr(r.doc)}')">Details</button></td></tr>`).join('') || '<tr><td colspan="7" class="note">No confirmed events.</td></tr>'}
-      <tr style="font-weight:800;background:#ecf5ef"><td>All events</td><td class="num">${P(T('cat'))}</td><td class="num">${P(T('sty'))}</td><td class="num">${P(T('ex'))}</td><td class="num">${P(T('total'))}</td><td></td><td></td></tr></tbody></table></div>
+    <div style="overflow:auto;margin-top:6px"><table class="t" data-testid="evm-all"><thead><tr><th>Event</th><th class="num">Catering staffing</th><th class="num">Styling</th><th class="num">Extra staff</th><th class="num">Total manpower</th><th>Budget</th><th class="num">Of event total</th><th></th></tr></thead><tbody>
+      ${A.rows.map(r => `<tr data-testid="evm-all-row"><td><a href="#" onclick="$('evm-sel').value='${escAttr(r.doc)}'; evmPick('${escAttr(r.doc)}'); return false"><b>${esc(r.label)}</b></a>${r.unlinked ? `<div class="note" style="color:#b45309">${r.unlinked} staff day(s) counted by date only: link them to the event on the time sheet</div>` : ''}</td><td class="num">${P(r.cat)}</td><td class="num">${P(r.sty)}</td><td class="num">${P(r.ex)}</td><td class="num"><b>${P(r.total)}</b></td><td data-testid="evm-all-bud" style="font-size:12px;white-space:nowrap">${r.bud.cat ? `Catering: ${evmLeft(r.cat, r.bud.cat)}` : ''}${r.bud.cat && r.bud.sty ? '<br>' : ''}${r.bud.sty ? `Styling: ${evmLeft(r.sty, r.bud.sty)}` : ''}${!r.bud.cat && !r.bud.sty ? '<span class="note">not set</span>' : ''}</td><td class="num">${pct(r)}</td><td><button class="btn" style="padding:2px 8px" onclick="$('evm-sel').value='${escAttr(r.doc)}'; evmPick('${escAttr(r.doc)}')">Details</button></td></tr>`).join('') || '<tr><td colspan="8" class="note">No confirmed events.</td></tr>'}
+      <tr style="font-weight:800;background:#ecf5ef"><td>All events</td><td class="num">${P(T('cat'))}</td><td class="num">${P(T('sty'))}</td><td class="num">${P(T('ex'))}</td><td class="num">${P(T('total'))}</td><td></td><td></td><td></td></tr></tbody></table></div>
     ${A.loose.length ? (() => { const wk = new Map(); A.loose.forEach(r => { const g = wk.get(r.week.id) || { run: r.week, n: 0, t: 0 }; g.n++; g.t += r.total; wk.set(r.week.id, g); });
       return `<div class="warn" style="margin-top:10px" data-testid="evm-loose"><b>Not counted under any event yet: ${A.loose.length} staff day(s), ${P(A.loose.reduce((s, r) => s + r.total, 0))}.</b> These are Ingress/Egress/Prep, Event or Styling days with no event picked on the time sheet. Open the week, open the person's time sheet and pick the event in <b>Which event?</b>:
         <table class="t" style="margin-top:6px"><thead><tr><th>Payroll week</th><th class="num">Days</th><th class="num">Cost</th><th></th></tr></thead><tbody>${[...wk.values()].sort((a, b) => String(b.run.start).localeCompare(String(a.run.start))).map(g => `<tr><td>${esc(boPretty(g.run.start))} to ${esc(boPretty(g.run.end))}${g.run.status === 'Finalized' ? ' <span class="note">(finalized: reopen the week to link them)</span>' : ''}</td><td class="num">${g.n}</td><td class="num">${P(r2(g.t))}</td><td><button class="btn" style="padding:2px 8px" onclick="evmOpenWeek('${escAttr(g.run.id)}')">Open week</button></td></tr>`).join('')}</tbody></table></div>`; })() : ''}`;
 }
 function evmDates(q) { const s = EVM.saved[evmDocOf(q)]; return (s && s.dates && s.dates.length ? s.dates : evmDefaultDates(q)).slice().sort(); }
 function evmOff(doc) { return new Set(((EVM.saved[doc] || {}).off) || []); }
+/** The manpower budget typed for an event: catering staffing and styling, in pesos (0 = no budget set). */
+function evmBudget(doc) { const b = (EVM.saved[doc] || {}).budget || {}; return { cat: +b.cat || 0, sty: +b.sty || 0 }; }
+function evmSetBudget(k, v) {
+  const n = Math.round(Math.min(10000000, Math.max(0, +v || 0)) * 100) / 100;
+  if (n === evmBudget(EVM.doc)[k]) return;
+  evmSave({ budget: Object.assign(evmBudget(EVM.doc), { [k]: n }) });
+}
+/** Used against budget, as words: "₱1,200.00 left" or "₱300.00 over the budget". */
+function evmLeft(used, bud) { if (!bud) return ''; const d = r2(bud - used); return d >= 0 ? `<span style="color:#15803d">${P(d)} left</span>` : `<b style="color:#b91c1c">${P(-d)} over the budget</b>`; }
 /** The cost of one person's prep, event or styling work on one day of a payroll week: the day's pay at that work's rate, plus that day's overtime. */
 function evmDayCost(inputs, j) {
   const a = applyDays(normInputs(inputs || {})), u = k => +((a[k] || [])[j]) || 0, out = [];
@@ -687,7 +696,7 @@ function evmData(docArg) {
   const cat = r2(reg.filter(r => r.on && r.w !== 's').reduce((a, r) => a + r.total, 0) + extra.filter(r => r.work !== 'styling').reduce((a, r) => a + r.amt, 0));
   const sty = r2(reg.filter(r => r.on && r.w === 's').reduce((a, r) => a + r.total, 0) + extra.filter(r => r.work === 'styling').reduce((a, r) => a + r.amt, 0));
   const unlinked = reg.filter(r => r.on && !r.linked).length;
-  return { q, doc, dates, reg, extra, noWeek, regT, exT, cat, sty, unlinked, total: r2(regT + exT), evTotal: evmTotalOf(q), pax: +q.paxCount || 0 };
+  return { q, doc, dates, reg, extra, noWeek, regT, exT, cat, sty, unlinked, bud: evmBudget(doc), total: r2(regT + exT), evTotal: evmTotalOf(q), pax: +q.paxCount || 0 };
 }
 function evmRender() {
   const D = evmData(); if (!D) return; const q = D.q;
@@ -696,6 +705,11 @@ function evmRender() {
   $('evm-body').innerHTML = `
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b style="font-size:15px">${esc(q.clientName || '')}</b> · ${esc(q.occasion || '')} · ${esc(boPretty(String(q.eventDate).slice(0, 10)))} · ${D.pax || '?'} pax <span class="note">${esc(D.doc)}</span></div>${EVM.err ? `<span class="note" style="color:#b91c1c">${esc(EVM.err)}</span>` : ''}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${kpi(P(D.total), 'Total manpower cost', 'evm-total')}${kpi(P(D.cat), 'Catering staffing', 'evm-cat')}${kpi(P(D.sty), 'Styling', 'evm-sty')}${kpi(P(D.regT), 'Regular staff', 'evm-reg')}${kpi(P(D.exT), 'Extra staff', 'evm-extra')}${kpi(D.pax ? P(D.total / D.pax) : '—', 'Per pax')}${kpi(D.evTotal ? (D.total / D.evTotal * 100).toFixed(1) + '%' : '—', pct)}</div>
+    <div style="margin-top:12px" data-testid="evm-budget"><b>Manpower budget</b> <span class="note">How much this event may spend on staff (regular staff, overtime and extra staff). Type an amount; it saves when you leave the box.</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[['cat', 'Catering staffing budget', D.cat], ['sty', 'Styling budget', D.sty]].map(([k, t, used]) => `<div style="flex:1;min-width:220px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff">
+        <label class="note" for="evm-bud-${k}">${t}</label>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:4px">₱ <input id="evm-bud-${k}" data-testid="evm-bud-${k}" type="number" min="0" step="100" inputmode="decimal" value="${D.bud[k] || ''}" placeholder="not set" style="width:130px;padding:6px;border:1px solid var(--line);border-radius:8px" onchange="evmSetBudget('${k}', this.value)"></div>
+        <div style="margin-top:6px;font-size:13px" data-testid="evm-left-${k}">Used ${P(used)}${D.bud[k] ? ' · ' + evmLeft(used, D.bud[k]) : ''}</div></div>`).join('')}</div></div>
     <div style="margin-top:12px"><b>Dates counted</b> <span class="note">The event's dates and the day before for prep. Add or take off a date if the prep was on another day.</span>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">${D.dates.map(d => `<span class="chip" style="background:#eef6f0">${esc(boPretty(d))}${D.noWeek.includes(d) ? ' <span style="color:#b45309">(no payroll week yet)</span>' : ''} <a href="#" onclick="evmDate('${d}',false);return false" title="Take this date off" style="margin-left:4px;color:#991b1b;text-decoration:none">✕</a></span>`).join('')}
         <input type="date" id="evm-add-date" style="padding:5px;border:1px solid var(--line);border-radius:8px"><button class="btn" onclick="evmDate($('evm-add-date').value,true)">+ Add date</button></div></div>
@@ -712,7 +726,7 @@ function evmXsDates(r, run) { const a = r.date || run.start, b = r.dateTo && r.d
 async function evmSave(patch) {
   const doc = EVM.doc, q = evmQuotes().find(x => evmDocOf(x) === doc); if (!q) return;
   const s = Object.assign({ doc, dates: evmDates(q), off: [...evmOff(doc)] }, EVM.saved[doc] || {}, patch); EVM.saved[doc] = s; evmRender();
-  const o = await api0('em_save', { doc, dates: s.dates, off: s.off }); if (!o || !o.ok) toast('Not saved: ' + ((o && o.error) || 'no internet') + '. Try again.', true);
+  const o = await api0('em_save', { doc, dates: s.dates, off: s.off, budget: s.budget || {} }); if (!o || !o.ok) toast('Not saved: ' + ((o && o.error) || 'no internet') + '. Try again.', true);
 }
 function evmDate(d, add) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) { toast('Pick a date first.', true); return; }
@@ -735,6 +749,7 @@ function evmPrint() {
   const D = evmData(); if (!D) { toast('Choose an event first.', true); return; }
   $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0">EYNS: Event manpower</h3><p style="margin:2px 0 8px">${esc(D.q.clientName || '')} · ${esc(D.q.occasion || '')} · ${esc(String(D.q.eventDate).slice(0, 10))} · ${D.pax} pax · ${esc(D.doc)}</p>
     <p><b>Total manpower ${P(D.total)}</b> (regular ${P(D.regT)}, extra ${P(D.exT)})${D.evTotal ? ` · ${(D.total / D.evTotal * 100).toFixed(1)}% of the event total ${P(D.evTotal)}` : ''}${D.pax ? ` · ${P(D.total / D.pax)} per pax` : ''}</p>
+    ${D.bud.cat || D.bud.sty ? `<p>${D.bud.cat ? `Catering staffing ${P(D.cat)} of ${P(D.bud.cat)} budget: ${evmLeft(D.cat, D.bud.cat)}` : ''}${D.bud.cat && D.bud.sty ? ' · ' : ''}${D.bud.sty ? `Styling ${P(D.sty)} of ${P(D.bud.sty)} budget: ${evmLeft(D.sty, D.bud.sty)}` : ''}</p>` : ''}
     <table class="pt"><thead><tr><th>Date</th><th>Name</th><th>Work</th><th>Days</th><th>Rate</th><th>OT</th><th>Total</th></tr></thead><tbody>
     ${D.reg.filter(r => r.on).map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${EVM_WORK[r.w]}</td><td>${r.days}</td><td>${P(r.rate)}</td><td>${r.ot ? P(r.ot) : ''}</td><td>${P(r.total)}</td></tr>`).join('')}
     ${D.extra.map(r => `<tr><td>${esc(evmXsDates(r, r.week))}</td><td>${esc(r.name)} (extra)</td><td>${esc(XS_WORK[r.work] || 'Event')}</td><td>${r.days}</td><td>${esc(xsPayTxt(r))}</td><td>${r.allow ? 'allow. ' + P(r.allow) : ''}</td><td>${P(r.amt)}</td></tr>`).join('')}
