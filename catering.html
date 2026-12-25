@@ -6754,7 +6754,9 @@
                   const done = q => Boolean(q.eventPosting || q.eventClose || q.quoteStatus === 'Fully Paid');
                   const past = q => q.eventDate && String(q.eventDate).slice(0, 10) < tdy;
                   const byDate = (a, b) => String(a.eventDate || '9999').localeCompare(String(b.eventDate || '9999'));
-                  const upcoming = savedConfirmed.filter(q => !past(q)).sort(byDate);
+                  const isRent = q => q.bookingCategory === 'rental';   // equipment rentals are listed apart from events
+                  const upcoming = savedConfirmed.filter(q => !past(q) && !isRent(q)).sort(byDate);
+                  const upcomingRent = savedConfirmed.filter(q => !past(q) && isRent(q)).sort(byDate);
                   const toBill = savedConfirmed.filter(q => past(q) && !done(q)).sort(byDate);
                   const finished = savedConfirmed.filter(q => past(q) && done(q)).sort((a, b) => byDate(b, a));
                   const evCard = q => (
@@ -6762,7 +6764,7 @@
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="font-bold text-espresso-950 break-words">{q.clientName || 'Client'}{q.clientOrg ? ` · ${q.clientOrg}` : ''}</div>
-                              <div className="text-xs text-espresso-800/75 break-words">{q.occasion || 'Event'} · {q.eventDate ? formatPrettyDate(q.eventDate) : 'no date'}</div>
+                              <div className="text-xs text-espresso-800/75 break-words">{isRent(q) && <span data-testid="ev-rental-tag" className="inline-block mr-1 text-[10px] font-extrabold rounded-full px-1.5 py-px bg-sky-100 text-sky-900 border border-sky-200">Rental</span>}{q.occasion || (isRent(q) ? 'Equipment rental' : 'Event')} · {q.eventDate ? formatPrettyDate(q.eventDate) : 'no date'}</div>
                             </div>
                             <span className={`shrink-0 text-[10px] font-extrabold rounded-full px-2 py-0.5 ${q.quoteStatus === 'Fully Paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{q.eventClose ? 'Closed' : q.quoteStatus === 'Fully Paid' ? 'Paid' : q.eventPosting ? 'Billed' : 'Confirmed'}</span>
                           </div>
@@ -6776,9 +6778,16 @@
                     <section className="space-y-3" data-testid="ev-upcoming">
                       <h2 className="font-serif text-lg font-bold text-espresso-950">Upcoming events <span className="text-sm font-sans font-bold text-espresso-800/60">({upcoming.length})</span></h2>
                       {upcoming.length === 0 ? (
-                        <p className="text-sm text-espresso-800/70 bg-white border border-dashed border-cream-200 rounded-2xl p-5">No upcoming confirmed events. Confirmed events from today on appear here.</p>
+                        <p className="text-sm text-espresso-800/70 bg-white border border-dashed border-cream-200 rounded-2xl p-5">No upcoming confirmed events. Confirmed events from today on appear here (rentals are listed separately).</p>
                       ) : (<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{upcoming.map(evCard)}</div>)}
                     </section>
+                    {upcomingRent.length > 0 && (
+                      <section className="space-y-3" data-testid="ev-rentals">
+                        <h2 className="font-serif text-lg font-bold text-espresso-950">Upcoming rentals <span className="text-sm font-sans font-bold text-espresso-800/60">({upcomingRent.length})</span></h2>
+                        <p className="text-xs text-espresso-800/75 -mt-1">Equipment rentals, kept apart from events. They still use the same stock room and are paid on the POS Events board.</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{upcomingRent.map(evCard)}</div>
+                      </section>
+                    )}
                     {toBill.length > 0 && (
                       <section className="space-y-3" data-testid="ev-tobill">
                         <h2 className="font-serif text-lg font-bold text-espresso-950">Finished, still to bill <span className="text-sm font-sans font-bold text-amber-700">({toBill.length})</span></h2>
