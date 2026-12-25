@@ -1492,7 +1492,7 @@ async function openRun(id) {
   if (pend && pend.snap) { cur = JSON.parse(JSON.stringify(pend.snap)); dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun(); return; }
   $('pay-msg').innerHTML = '<div class="note">Opening the week…</div>'; const o = await apiGet('run', { run_id: id }, true); if (!o.ok) { $('pay-msg').innerHTML = ''; toast(o.error || 'Could not open the week.', true); return; }
   cur = { id: o.run.id, rev: Number(o.run.rev) || 0, start: o.run.start, end: o.run.end, status: o.run.status, notes: o.run.notes, extra: Array.isArray(o.run.extra) ? o.run.extra : [], lines: o.lines.map(l => ({ empId: l.empId, empName: l.empName, paid: l.paid, inputs: normInputs(l.inputs) })) };
-  if (cur.status !== 'Finalized') cur.lines.forEach(l => { if (l.inputs && !(+l.inputs.dutyDay >= 1)) { l.inputs.dutyDay = 1; syncDays(l); if (isTimed(l.inputs)) dirty = true; } });   // late/undertime at the regular rate; no early overtime (see dayInfo) // Event/Styling/Prep days count from time in (9 hours)
+  if (cur.status !== 'Finalized') cur.lines.forEach(l => { if (l.inputs && !(+l.inputs.dutyDay >= 1)) { l.inputs.dutyDay = 1; syncDays(l); if (isTimed(l.inputs)) dirty = true; } });   // no early overtime (see dayInfo)
   // employees added after the week was created
   dirty = false; $('pay-msg').innerHTML = ''; fillRunSel(); renderRun();
   if (cur.status !== 'Finalized') { await loadSchedChanges(); renderRun(); }
@@ -1566,9 +1566,9 @@ function dayInfo(inp, x) {
   const rate = c => c === 'e' ? evRate(inp) : c === 's' ? (+inp.rateSty || 0) : c === 'p' ? (+inp.ratePrep || 0) : (+inp.rateRest || 0);
   const a = toMin(x.i), b0 = toMin(x.o);
   // The schedule comes first: every day follows its shift. The type of day (Regular duty, Ingress/Egress/Prep, Event, Styling) sets the day rate,
-  // the event and the budget. In weeks under this rule (dutyDay), late and undertime are deducted at the regular rate (like overtime), and coming in
-  // early is never overtime on any day. Weeks finalized before keep their old rules (event-day early overtime, deductions at the duty's rate).
-  const newRule = +inp.dutyDay >= 1, dedRate = c => newRule ? (+inp.rateRest || 0) : rate(c); out.newRule = newRule;
+  // the event and the budget. In weeks under this rule (dutyDay), late and undertime are deducted at the day's own rate (Event, Styling, Prep,
+  // Regular), and coming in early is never overtime on any day. Weeks finalized before keep their old rules (event-day early overtime).
+  const newRule = +inp.dutyDay >= 1, dedRate = rate;   /* late and undertime are deducted at the day's own rate (Event, Styling, Prep, Regular) */ out.newRule = newRule;
   // Worked at a different time of day than scheduled (the Time in to Time out do not overlap the scheduled shift at all): nothing is worked out as late, undertime or overtime.
   // The day needs its shift changed in the Schedule ("Change in Schedule"), then the times are compared with that shift.
   if (+inp.hrPay >= 1 && a != null && b0 != null) {
@@ -1579,7 +1579,7 @@ function dayInfo(inp, x) {
   if (a != null && first.sh.s - a > 0 && first.sh.s - a <= 720) { out.startEarlyMin = first.sh.s - a; if (out.startEarlyMin >= earlyMinMin(inp, newRule ? 'r' : first.c)) out.otEarly = Math.floor(out.startEarlyMin / 60); }   // came in before the shift: from 3 hours early it is early overtime (same rule as staying late)
   if (b0 != null) {
     const b = outAbs(a, b0, first, last);   // finished after midnight?
-    if (b < last.sh.e) { out.earlyMin = last.sh.e - b; out.underHrs = Math.ceil(out.earlyMin / 60); out.under = r2(out.underHrs * dedRate(last.c) / OT_DIV); }   // undertime per hour at the regular rate (like overtime); weeks before the day rule keep the duty's rate   // leaving early is deducted like late: per hour, any part of an hour counts as a full hour
+    if (b < last.sh.e) { out.earlyMin = last.sh.e - b; out.underHrs = Math.ceil(out.earlyMin / 60); out.under = r2(out.underHrs * dedRate(last.c) / OT_DIV); }   // undertime per hour at the day's own rate; weeks before the day rule keep the duty's rate   // leaving early is deducted like late: per hour, any part of an hour counts as a full hour
     else { out.afterMin = b - last.sh.e; if (out.afterMin >= OT_MIN * 60) { out.otHrs = Math.floor(out.afterMin / 60); out.otNight = r2(Math.max(0, last.sh.e + out.otHrs * 60 - Math.max(last.sh.e, 1440)) / 60); } }   // otNight: the overtime hours that fall after 12 midnight; only those carry the x1.3
 
   }
