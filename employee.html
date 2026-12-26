@@ -671,6 +671,12 @@ function evmDayCost(inputs, j) {
   if (out.length) out[0].ot = r2(ot);
   return out;
 }
+/** Regular duty on day j (not an event): days, day pay at the regular rate, and that day's regular overtime. */
+function evmRegCost(inputs, j) {
+  const a = applyDays(normInputs(inputs || {})), n = +((a.rest || [])[j]) || 0; if (!(n > 0)) return null;
+  const c = Object.assign({}, a, { ot: (a.ot || []).map((h, k) => k === j ? h : 0) });
+  return { days: n, pay: r2(n * (+a.rateRest || 0)), ot: r2(otCalc(c).otRest) };
+}
 function evmMatchExtra(r, q, doc) {
   if (r.eventDoc) return r.eventDoc === doc;
   // an event typed by hand counts when it names the client: every word of the client's name is in it ("julius and reyna wedding" for "Julius & Reyna")
@@ -2344,16 +2350,18 @@ function xsByEvent(L) {
  *  plus the extra staff put under it. Kept apart: Catering staffing (ingress/egress/prep and event) and Styling. */
 function wkByEvent(L) {
   const m = new Map(), key = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
-  const get = (label, none) => { const k = none ? '~none' : key(label); let g = m.get(k); if (!g) { g = { event: label || 'No event named', none: !!none, regDays: 0, regPeople: new Set(), regPay: 0, xsPeople: new Set(), xsHrs: 0, xsPay: 0, cat: 0, sty: 0, total: 0, paid: 0 }; m.set(k, g); } return g; };
-  (cur.lines || []).forEach(l => { for (let j = 0; j < 7; j++) evmDayCost(l.inputs, j).forEach(c => {
+  const get = (label, none, ops) => { const k = ops ? '~ops' : none ? '~none' : key(label); let g = m.get(k); if (!g) { g = { event: label || 'No event named', none: !!none && !ops, ops: !!ops, regDays: 0, regPeople: new Set(), regPay: 0, xsPeople: new Set(), xsHrs: 0, xsPay: 0, cat: 0, sty: 0, total: 0, paid: 0 }; m.set(k, g); } return g; };
+  (cur.lines || []).forEach(l => { for (let j = 0; j < 7; j++) { evmDayCost(l.inputs, j).forEach(c => {
     const q = c.evDoc ? evmQuotes().find(x => evmDocOf(x) === c.evDoc) : null, g = c.evDoc ? get(q ? evmLabel(q) : c.evDoc) : get('', true), t = r2(c.pay + (c.ot || 0));
-    g.regDays += c.days; g.regPeople.add(l.empId); g.regPay += t; if (c.w === 's') g.sty += t; else g.cat += t; g.total += t; }); });
+    g.regDays += c.days; g.regPeople.add(l.empId); g.regPay += t; if (c.w === 's') g.sty += t; else g.cat += t; g.total += t; });
+    const rg = evmRegCost(l.inputs, j); if (rg) { const g = get('', false, true), t = r2(rg.pay + rg.ot); g.regDays += rg.days; g.regPeople.add(l.empId); g.regPay += t; g.total += t; } } });
   (L || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).forEach(r => {
-    const g = String(r.event || '').trim() ? get(String(r.event).trim()) : get('', true), a = xsAmt(r);
+    // extra staff on Regular duty with no event = regular operations (regular payroll), not a missing link
+    const g = String(r.event || '').trim() ? get(String(r.event).trim()) : r.work === 'rest' ? get('', false, true) : get('', true), a = xsAmt(r);
     g.xsPeople.add(String(r.name || '').trim().toLowerCase() || ('row' + Math.random())); g.xsHrs += xsMinutes(r) / 60 * Math.max(1, +r.days || 1); g.xsPay += a;
-    if (r.work === 'styling') g.sty += a; else g.cat += a; g.total += a; if (r.paid) g.paid += a; });
+    if (g.ops) { /* regular operations: not catering staffing or styling */ } else if (r.work === 'styling') g.sty += a; else g.cat += a; g.total += a; if (r.paid) g.paid += a; });
   return [...m.values()].map(g => ({ ...g, regPeople: g.regPeople.size, xsPeople: g.xsPeople.size, xsHrs: Math.round(g.xsHrs * 10) / 10, regPay: r2(g.regPay), xsPay: r2(g.xsPay), cat: r2(g.cat), sty: r2(g.sty), total: r2(g.total), paid: r2(g.paid) }))
-    .sort((a, b) => (a.none - b.none) || b.total - a.total);
+    .sort((a, b) => (a.none - b.none) || (a.ops - b.ops) || b.total - a.total);
 }
 /** One line per extra person this week: all their rows (events, days) added up, with what is already paid and what is still to pay.
  *  Names are matched without regard to capitals or extra spaces ("Kayl" = "kayl "). */
@@ -2371,12 +2379,12 @@ function xsPersonBox(L, forPrint) {
 function xsEventBox(L, forPrint) {
   const G = wkByEvent(L); if (!G.length) return '';
   const T = k => r2(G.reduce((s, g) => s + g[k], 0));
-  const row = g => `<tr${g.none ? ' style="color:#9a3412"' : ''} data-testid="wk-ev-row"><td><b>${esc(g.none ? 'Not linked to an event' : g.event)}</b></td><td class="num">${g.regDays ? +g.regDays.toFixed(2) + ' day(s), ' + g.regPeople + ' staff' : ''}</td><td class="num">${g.regPay ? P(g.regPay) : ''}</td><td class="num">${g.xsPeople ? g.xsPeople + ' people, ' + g.xsHrs + ' h' : ''}</td><td class="num">${g.xsPay ? P(g.xsPay) : ''}</td><td class="num">${P(g.cat)}</td><td class="num">${g.sty ? P(g.sty) : ''}</td><td class="num"><b>${P(g.total)}</b></td></tr>`;
+  const row = g => `<tr${g.none ? ' style="color:#9a3412"' : g.ops ? ' style="color:#475569;background:#f8fafc"' : ''} data-testid="wk-ev-row"><td><b>${esc(g.none ? 'Not linked to an event' : g.ops ? 'Regular operations (not an event)' : g.event)}</b>${g.ops ? '<div class="note">Regular duty days and extra staff on Regular duty</div>' : ''}</td><td class="num">${g.regDays ? +g.regDays.toFixed(2) + ' day(s), ' + g.regPeople + ' staff' : ''}</td><td class="num">${g.regPay ? P(g.regPay) : ''}</td><td class="num">${g.xsPeople ? g.xsPeople + ' people, ' + g.xsHrs + ' h' : ''}</td><td class="num">${g.xsPay ? P(g.xsPay) : ''}</td><td class="num">${g.ops ? '' : P(g.cat)}</td><td class="num">${g.sty ? P(g.sty) : ''}</td><td class="num"><b>${P(g.total)}</b></td></tr>`;
   const head = `<tr><th>Event</th><th class="num">Regular staff</th><th class="num">Their pay + overtime</th><th class="num">Extra staff</th><th class="num">Extra staff pay</th><th class="num">Catering staffing</th><th class="num">Styling</th><th class="num">Manpower cost</th></tr>`;
   const foot = `<tr style="font-weight:800;background:#ecf5ef"><td>This week</td><td></td><td class="num">${P(T('regPay'))}</td><td></td><td class="num">${P(T('xsPay'))}</td><td class="num">${P(T('cat'))}</td><td class="num">${P(T('sty'))}</td><td class="num">${P(T('total'))}</td></tr>`;
   if (forPrint) return `<h4 style="margin:12px 0 4px">Manpower cost by event this week</h4><table class="pt"><thead>${head}</thead><tbody>${G.map(row).join('')}${foot}</tbody></table>`;
-  return `<div data-testid="xs-by-event" style="margin-top:10px;border:1px solid #cfe3d6;border-radius:10px;padding:8px 10px;background:#f6fbf8"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>Manpower cost by event this week</b><span class="note">Regular staff days picked for the event on the time sheets, plus extra staff. Overtime goes with the day it belongs to.</span></div>
-    <div style="overflow:auto"><table class="t" style="margin-top:6px"><thead>${head}</thead><tbody>${G.map(row).join('')}${foot}</tbody></table></div>${G.some(g => g.none) ? '<div class="note" style="color:#9a3412">"Not linked to an event": pick the event on those time sheet days (Which event?) or type it on the extra staff row, so the cost counts under it.</div>' : ''}</div>`;
+  return `<div data-testid="xs-by-event" style="margin-top:10px;border:1px solid #cfe3d6;border-radius:10px;padding:8px 10px;background:#f6fbf8"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b>Manpower cost by event this week</b><span class="note">Event days picked on the time sheets, plus extra staff; Regular duty days under Regular operations. Day pay + overtime, before deductions and bonuses. Overtime goes with the day it belongs to.</span></div>
+    <div style="overflow:auto"><table class="t" style="margin-top:6px"><thead>${head}</thead><tbody>${G.map(row).join('')}${foot}</tbody></table></div>${G.some(g => g.none) ? '<div class="note" style="color:#9a3412">"Not linked to an event": pick the event on those time sheet days (Which event?) or type it on the extra staff row, so the cost counts under it.</div>' : ''}${G.some(g => g.ops) ? '<div class="note">"Regular operations": regular staff on Regular duty days (day pay + overtime) and extra staff on Regular duty with no event. They count in the week\'s manpower cost, not in any event\'s catering staffing or styling.</div>' : ''}</div>`;
 }
 function xsClean() { return (cur.extra || []).filter(r => String(r.name || '').trim() || xsAmt(r) > 0).map(r => ({ name: String(r.name || '').trim().slice(0, 60), date: r.date || cur.start, dateTo: r.dateTo && r.dateTo > (r.date || cur.start) ? r.dateTo : '', tin: xsTime(r.tin), tout: xsTime(r.tout), event: String(r.event || '').trim().slice(0, 80), eventDoc: String(r.eventDoc || ''), work: XS_WORK[r.work] ? r.work : 'event', days: +r.days || 0, rate: +r.rate || 0, allow: +r.allow || 0, paid: !!r.paid })); }
 function xsEdit(k, f, v) { const r = cur.extra[k]; if (!r) return;
