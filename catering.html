@@ -1332,9 +1332,12 @@
     function evSpan(q) {
       const from = String(q.eventDate || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
-      let to = evAddDays(from, Math.max(1, Math.floor(Number(q.eventDays) || 1)) - 1);
-      const ret = String(q.rentalReturnDate || '').slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(ret) && ret > to) to = ret;
+      // The return date counts only for rentals. Every quotation carries a hidden return date (the builder sets it to
+      // "14 days from when the quote was started + 1"), so on a seminar or celebration it stretched the event to that date.
+      const n = Math.max(1, Math.floor(Number(q.eventDays) || 1)), cat = q.bookingCategory, ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d > to && d <= evAddDays(from, 60);
+      let to = cat === 'seminar' ? evAddDays(from, n - 1) : from;
+      if (cat === 'rental') { const ret = String(q.rentalReturnDate || '').slice(0, 10); if (ok(ret)) to = ret; }
+      if (cat === 'seminar' && q.seminarDayDates && typeof q.seminarDayDates === 'object') Object.keys(q.seminarDayDates).forEach(k => { const d = String(q.seminarDayDates[k] || '').slice(0, 10); if (+k >= 1 && +k <= n && ok(d)) to = d; });
       return { from, to };
     }
     /** Other active events at the same venue on overlapping dates (and overlapping times when both are known). */
@@ -1957,8 +1960,10 @@
     const beoAddDays = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
     function beoEndOf(q) {
       const a = beoIso(String(q.eventDate || '').slice(0, 10)); if (!a) return '';
-      let e = a; [q.rentalReturnDate].concat(q.seminarDayDates && typeof q.seminarDayDates === 'object' ? Object.values(q.seminarDayDates) : []).forEach(x => { const v = beoIso(String(x || '').slice(0, 10)); if (v > e) e = v; });
-      const n = Number(q.eventDays) || 1; if (q.bookingCategory === 'seminar' && n > 1 && beoAddDays(a, n - 1) > e) e = beoAddDays(a, n - 1);
+      // only the fields of this kind of booking (same as the Staff app): no left-over return date or extra seminar days
+      let e = a; const n = Number(q.eventDays) || 1, cat = q.bookingCategory, sd = q.seminarDayDates && typeof q.seminarDayDates === 'object' ? q.seminarDayDates : {};
+      (cat === 'rental' ? [q.rentalReturnDate] : []).concat(cat === 'seminar' ? Object.keys(sd).filter(k => +k >= 1 && +k <= n).map(k => sd[k]) : []).forEach(x => { const v = beoIso(String(x || '').slice(0, 10)); if (v > e && v <= beoAddDays(a, 60)) e = v; });
+      if (cat === 'seminar' && n > 1 && beoAddDays(a, n - 1) > e) e = beoAddDays(a, n - 1);
       return e;
     }
     /** The handout the staff see: no prices. The Employee script also keeps only these fields. Same as the Staff app made it. */
@@ -4501,7 +4506,7 @@
       };
       // Warn before confirming an event whose venue is already taken on those dates.
       const venueClashOk = (override) => {
-        const rec = { docNumber, eventVenue, eventDate, eventDays, rentalReturnDate, eventTime, ...(override || {}) };
+        const rec = { docNumber, bookingCategory, eventVenue, eventDate, eventDays, rentalReturnDate, seminarDayDates, eventTime, ...(override || {}) };
         const hits = evClashes(rec, savedQuotes);
         if (!hits.length) return true;
         const lines = hits.slice(0, 4).map(o => `• ${o.occasion || 'Event'} for ${o.clientName || 'a client'} (${o.docNumber}), ${o.eventDate ? formatPrettyDate(o.eventDate) : ''}${o.eventTime ? ', ' + o.eventTime : ''}`).join('\n');
