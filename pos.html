@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-208</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-209</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -6499,7 +6499,7 @@ const eynsPush = (() => {
         banner.classList.remove('hidden');
         { const mv = document.getElementById('loaded-tab-move'); if (mv) mv.classList.toggle('hidden', tab.orderType !== 'Dine-In'); }
         document.getElementById('loaded-tab-title').textContent = `${tab.id} • ${tab.targetLabel}`;
-        document.getElementById('loaded-tab-slips').textContent = `Slips: ${(tab.osNumbers || []).join(', ')} • Opened ${tab.openedAt}`;
+        document.getElementById('loaded-tab-slips').textContent = `${(tab.osNumbers || []).length ? 'Slips: ' + tab.osNumbers.join(', ') : 'OS number at Bill Out'} • Opened ${tab.openedAt}`;
         badge.classList.remove('hidden');
         badge.textContent = `Tab: ${tab.targetLabel}`;
         if (parkBtnText) parkBtnText.textContent = 'Update Parked Tab';
@@ -6518,11 +6518,9 @@ const eynsPush = (() => {
         showToast('Add at least one dish before parking the order.', 'warning');
         return;
       }
-      if (!(await ensureNumbers({ os: true }))) return;
-
+      // No OS number when a tab is opened, added to or held: the OS is given when the bill is charged (Bill Out, room, A/R, event).
       const today = getTodayDateStr();
       const timeNow = getCurrentTimeStr();
-      const osId = osFmt(appState.nextOsNumber);
 
       // An order from the order pad for one exact open tab goes into that tab, whatever its name.
       const intoTab = currentOrder.mergeIntoTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.mergeIntoTabId) : null;
@@ -6564,10 +6562,6 @@ const eynsPush = (() => {
             if (match) { match.qty += newItem.qty; match.log = (match.log || []).concat(newItem.log || []); }
             else existingTab.items.push({ ...newItem });
           });
-          if (!existingTab.osNumbers.includes(osId)) {
-            existingTab.osNumbers.push(osId);
-            appState.nextOsNumber += 1; appState.osHeld = false;
-          }
         }
         existingTab.salesClassification = currentOrder.salesClassification;
         existingTab.targetLabel = targetLabel;
@@ -6578,8 +6572,8 @@ const eynsPush = (() => {
         const savedLabel = existingTab.targetLabel;
         const savedId = existingTab.id;
         clearCurrentOrder();
-        showToast(`Order merged into ${savedId} (${savedLabel})!`);
-        return;
+        showToast(`Order added to ${savedId} (${savedLabel}). The OS number is given at Bill Out.`);
+        return savedId;
       }
 
       const newTab = {
@@ -6591,18 +6585,18 @@ const eynsPush = (() => {
         salesClassification: currentOrder.salesClassification,
         openedAt: timeNow,
         date: today,
-        osNumbers: [osId],
+        osNumbers: [],   // filled only by tabs opened before this rule; a new tab gets its OS when it is charged
         items: currentOrder.items.map(i => ({ ...i })),
         cashier: appState.cashier
       };
 
       appState.parkedTabs.push(newTab);
-      appState.nextOsNumber += 1; appState.osHeld = false;
       saveAppState();
       pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
 
       clearCurrentOrder();
-      showToast(`Parked ${osId} under ${newTab.id} (${targetLabel})! Decide payment/charge at final Bill Out.`);
+      showToast(`Parked as ${newTab.id} (${targetLabel}). The OS number is given at Bill Out.`);
+      return newTab.id;
     }
 
 
@@ -6697,7 +6691,7 @@ const eynsPush = (() => {
               <div class="p-3.5 space-y-2">
                 <div class="flex justify-between text-[10px] text-slate-500 border-b border-stone-100 pb-1.5">
                   <span>Opened: ${tab.openedAt}</span>
-                  <span class="font-mono">Slips: ${(tab.osNumbers || []).join(', ')}</span>
+                  <span class="font-mono">${(tab.osNumbers || []).length ? 'Slips: ' + tab.osNumbers.join(', ') : 'OS at Bill Out'}</span>
                 </div>
                 <div class="max-h-32 overflow-y-auto divide-y divide-stone-100">
                   ${itemsPreview}
@@ -6791,7 +6785,7 @@ const eynsPush = (() => {
           <div class="text-[11px] space-y-0.5 border-b border-dashed border-slate-400 pb-2">
             <div class="flex justify-between"><span>Open Tab #:</span><span class="font-bold">${tab.id}</span></div>
             <div class="flex justify-between"><span>Table / Guest:</span><span class="font-bold">${tab.targetLabel}</span></div>
-            <div class="flex justify-between"><span>Order Slips:</span><span>${(tab.osNumbers || []).join(', ')}</span></div>
+            ${(tab.osNumbers || []).length ? `<div class="flex justify-between"><span>Order Slips:</span><span>${tab.osNumbers.join(', ')}</span></div>` : ''}
             <div class="flex justify-between"><span>Printed At:</span><span>${getTodayDateStr()} ${getCurrentTimeStr()}</span></div>
           </div>
           <div class="border-b border-dashed border-slate-400 pb-2">
@@ -7188,7 +7182,7 @@ const eynsPush = (() => {
     }
     /** Pays one bill in two payments and puts the Service Invoice on one payment or on both. Each payment is its own sale record, so the sales reports stay right. */
     function commitSplitSale(c) {
-      const { totals, sp, siTags, osLabel, loadedTab, detailLabel, today, timeNow, refNumber, handed } = c;
+      const { totals, sp, siTags, osLabel, loadedTab, newOsUsed, detailLabel, today, timeNow, refNumber, handed } = c;
       const r2 = x => Math.round(x * 100) / 100, q4 = x => Math.round(x * 10000) / 10000;
       const share1 = sp.a / sp.due;
       const items1 = [], items2 = [];
@@ -7223,8 +7217,8 @@ const eynsPush = (() => {
         };
       });
       recs.forEach(r => appState.transactions.push(r));
-      if (!loadedTab) { appState.nextOsNumber += 1; appState.osHeld = false; }
-      else { appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id); pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs }); }
+      if (newOsUsed) { appState.nextOsNumber += 1; appState.osHeld = false; }
+      if (loadedTab) { appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id); pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs }); }
       saveAppState();
       recs.forEach(r => pushToGoogleSheets('POS_Transactions', r));
       clearCurrentOrder(); autoClassify(); renderClientAccountDropdowns();
@@ -7259,7 +7253,7 @@ const eynsPush = (() => {
       currentOrder.salesClassification = autoClass();
       {
         const tabNow = currentOrder.activeTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId) : null;
-        if (!(await ensureNumbers({ os: !tabNow }))) return;
+        if (!(await ensureNumbers({ os: !(tabNow && (tabNow.osNumbers || []).length) }))) return;   // a tab from before the rule keeps its slips' numbers
       }
 
       const totals = getCartTotals();
@@ -7272,9 +7266,10 @@ const eynsPush = (() => {
       const loadedTab = currentOrder.activeTabId
         ? (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId)
         : null;
-      const consolidatedOsLabel = loadedTab && loadedTab.osNumbers.length > 0
+      const consolidatedOsLabel = loadedTab && (loadedTab.osNumbers || []).length > 0
         ? loadedTab.osNumbers.join('+')
         : osId;
+      const newOsUsed = !(loadedTab && (loadedTab.osNumbers || []).length > 0);   // this charge took the next OS number
 
       // Event extras: always charged to the event client's A/R. Order Slip only; the Service Invoice is issued later with the rest of that client's slips.
       let evtCtx = null, prevPayMethod = currentOrder.paymentMethod;
@@ -7319,9 +7314,8 @@ const eynsPush = (() => {
           txId: consolidatedOsLabel
         });
 
-        if (!loadedTab) {
-          appState.nextOsNumber += 1; appState.osHeld = false;
-        } else {
+        if (newOsUsed) { appState.nextOsNumber += 1; appState.osHeld = false; }
+        if (loadedTab) {
           appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id);
           pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
         }
@@ -7399,7 +7393,7 @@ const eynsPush = (() => {
             siTags.push(r.si);
           }
           tresCompleteNoSale(consolidatedOsLabel);
-          commitSplitSale({ totals, sp, siTags, osLabel: consolidatedOsLabel, loadedTab, detailLabel, today, timeNow, refNumber, handed });
+          commitSplitSale({ totals, sp, siTags, osLabel: consolidatedOsLabel, loadedTab, newOsUsed, detailLabel, today, timeNow, refNumber, handed });
           return;
         }
       } else if (currentOrder.paymentMethod === 'Charge / A/R') {
@@ -7474,9 +7468,8 @@ const eynsPush = (() => {
       }
       appState.transactions.push(txRecord);
       tresFinishSale(txRecord, totals);
-      if (!loadedTab) {
-        appState.nextOsNumber += 1; appState.osHeld = false;
-      } else {
+      if (newOsUsed) { appState.nextOsNumber += 1; appState.osHeld = false; }
+      if (loadedTab) {
         appState.parkedTabs = (appState.parkedTabs || []).filter(t => t.id !== loadedTab.id);
         pushToGoogleSheets('Parked_Tabs_Sync', { tabs: appState.parkedTabs });
       }
@@ -14043,12 +14036,11 @@ const eynsPush = (() => {
       if (o.kind === 'room') { const s = document.querySelector('#order-type-detail-container select'); if (s) s.value = String(o.target); }
       currentOrder.items = items.map(x => ({ ...x })); items.forEach(it => { try { logOrderQty(it, it.qty); } catch (e) {} });
       renderCart();
-      const before = JSON.stringify((appState.parkedTabs || []).map(t => [t.id, (t.osNumbers || []).length]));
-      await parkCurrentOrderToTab();
+      const parkedId = await parkCurrentOrderToTab();
       if (currentOrder.items.length) { const s = floorDone(); s.delete(id); try { localStorage.setItem(FLOOR_DONE_KEY, JSON.stringify(Array.from(s))); } catch (e) {} showToast('The order could not be put into a tab. It is still waiting.', 'error'); clearCurrentOrder(); return false; }
       currentOrder.mergeIntoTabId = null;
-      const tab = (appState.parkedTabs || []).find(t => { const b = JSON.parse(before).find(x => x[0] === t.id); return !b || b[1] !== (t.osNumbers || []).length; }) || null;
-      const os = tab ? (tab.osNumbers || []).slice(-1)[0] || '' : '';
+      const tab = parkedId ? (appState.parkedTabs || []).find(t => t.id === parkedId) || null : null;
+      const os = '';   // the OS number is given at Bill Out, not when the order is taken
       o.status = 'Accepted'; o.os = os;
       pushToGoogleSheets('Floor_Order_Update', { order_id: id, status: 'Accepted', tab_id: tab ? tab.id : '', os });
       floorTicket(o, tab, os); floorBadge(); renderFloor();
