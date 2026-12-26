@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-209</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-210</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3728,6 +3728,7 @@ const eynsPush = (() => {
               subType: String(t.order_type || 'Dine-In'),
               salesClassification: (isTakeoutOnly || (['Royalty', 'Hotel'].includes(String(t.source)) && !siCol && !t.si_later_number && !/SI-/i.test(txnId))) ? 'Takeouts (OS Only)' : 'Sales (OS + Service Invoice)',
               siNumber: siCol || (txnId.match(/SI-\d+/i) || [''])[0],
+              osNumber: String(t.os_number || ''),   // an event bill's OS number (its id is the quote number)
               siTyped: !!siCol,
               laterSi: t.si_later_number ? { number: String(t.si_later_number), date: formatAnyDate(t.si_later_date), by: '' } : null,
               detail: String(t.customer_name || ''),
@@ -9204,6 +9205,7 @@ const eynsPush = (() => {
       return os.join(', ');
     }
     function docHtml(t) {
+      if (t && t.osNumber && !/^OS-/i.test(String(t.id || ''))) return `${escHtml(t.osNumber)}<span style="display:block;font-size:9px;font-weight:normal;color:#64748b;font-family:inherit">event bill ${escHtml(t.id)}</span>`;
       const os = roomOsOf(t);
       return os ? `${escHtml(os)}<span style="display:block;font-size:9px;font-weight:normal;color:#64748b;font-family:inherit">room check-out ${escHtml(t.id)}</span>` : escHtml(t.id);
     }
@@ -14421,7 +14423,7 @@ const eynsPush = (() => {
         return evbPost();
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(evbb.date)) { showToast('Pick the sale date.', 'warning'); return; }
-      if (mode === 'fully_paid' && !requireTill()) return;
+      if (!requireTill()) return;   // every event bill takes an OS number, and only the till gives OS numbers
       { const pend = evtPending(e);
         if (pend.length && !evbb.pendOk) { showConfirmDialog('Open extras tabs', `${pend.length} extras tab${pend.length > 1 ? 's' : ''} (${formatPHP(pend.reduce((t, x) => t + evtSum(x.items), 0))}) for this event ${pend.length > 1 ? 'are' : 'is'} still open and not part of this bill. Bill the original now anyway? You can bill the tabs out afterwards.`, () => { evbb.pendOk = true; evbPost(); }); return; } }
       evbb.pendOk = false;
@@ -14447,6 +14449,9 @@ const eynsPush = (() => {
         adjust_reason: evbb.adj ? evbb.adj.reason.trim() : (b.specialReason ? 'Special price from the Events Builder: ' + String(b.specialReason).trim() : ''),
         mode, payment_method: mode === 'fully_paid' ? evbb.method : '', cr_number: evbb.or.trim(), si_number: si, deposit_collection_ids: deps.map(d => d.id), cashier: appState.cashier || 'POS'
       };
+      // Every charge carries an OS number: the event bill takes the next one in the till's series (the quote number stays as its reference).
+      if (!(await ensureNumbers({ os: true }))) { showToast('Could not get an OS number. Nothing was posted.', 'error'); return; }
+      payload.os_number = osFmt(appState.nextOsNumber);
       for (let attempt = 0; attempt < 3; attempt++) {
         let approval = null;
         if (currentRole !== 'owner') {
@@ -14461,7 +14466,8 @@ const eynsPush = (() => {
         if (out && out.code === 'APPROVAL_FAILED') { showToast((out && out.error) || 'That password did not work.', 'error'); continue; }
         if (out && out.ok !== false) {
           if (out.siDuplicate) showToast(`Warning: ${si} is already on ${out.siDuplicate}. The sale was saved and flagged. Check the booklet.`, 'warning');
-          else showToast(out.duplicate ? `${e.id} was already billed.` : `${e.id} billed: ${formatPHP(payload.total)} ${mode === 'fully_paid' ? 'fully paid' : 'to A/R'}.`);
+          else showToast(out.duplicate ? `${e.id} was already billed.` : `${e.id} billed under ${out.os || payload.os_number}: ${formatPHP(payload.total)} ${mode === 'fully_paid' ? 'fully paid' : 'to A/R'}.`);
+          if (!out.duplicate && out.os) { appState.nextOsNumber = Number(appState.nextOsNumber) + 1; appState.osHeld = false; saveAppState(); }   // that number is used now
           e.billed = true; e.billedState = 'yes'; e.billedMode = out.mode || mode; e.billedDate = payload.date;
           closeModal('evb-bill-modal');
           try { await syncFromGoogleSheets(false); } catch (x) {}
