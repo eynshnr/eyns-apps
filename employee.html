@@ -2355,6 +2355,19 @@ function wkByEvent(L) {
   return [...m.values()].map(g => ({ ...g, regPeople: g.regPeople.size, xsPeople: g.xsPeople.size, xsHrs: Math.round(g.xsHrs * 10) / 10, regPay: r2(g.regPay), xsPay: r2(g.xsPay), cat: r2(g.cat), sty: r2(g.sty), total: r2(g.total), paid: r2(g.paid) }))
     .sort((a, b) => (a.none - b.none) || b.total - a.total);
 }
+/** One line per extra person this week: all their rows (events, days) added up, with what is already paid and what is still to pay.
+ *  Names are matched without regard to capitals or extra spaces ("Kayl" = "kayl "). */
+function xsPersonBox(L, forPrint) {
+  const G = new Map(); (L || []).forEach(r => { const nm = String(r.name || '').trim().replace(/\s+/g, ' '); if (!nm) return; const k = nm.toLowerCase();
+    const g = G.get(k) || { name: nm, ev: new Set(), n: 0, tot: 0, paid: 0 }; const a = xsAmt(r); g.n++; g.tot = r2(g.tot + a); if (r.paid) g.paid = r2(g.paid + a);
+    if (String(r.event || '').trim()) g.ev.add(String(r.event).trim().split(' · ')[0]); G.set(k, g); });
+  const rows = [...G.values()].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())); if (!rows.length) return '';
+  const T = f => r2(rows.reduce((s, g) => s + g[f], 0)), ev = g => esc([...g.ev].join(', ') || 'no event'), due = g => r2(g.tot - g.paid);
+  if (forPrint) return `<h4 style="margin:12px 0 4px">Total per person</h4><table class="pt"><thead><tr><th>Name</th><th>Events</th><th>Lines</th><th>Total</th><th>Paid</th><th>To pay</th><th>Signature</th></tr></thead><tbody>${rows.map(g => `<tr><td><b>${esc(g.name)}</b></td><td>${ev(g)}</td><td>${g.n}</td><td>${P(g.tot)}</td><td>${g.paid ? P(g.paid) : ''}</td><td><b>${P(due(g))}</b></td><td></td></tr>`).join('')}<tr style="font-weight:700"><td colspan="3">TOTAL</td><td>${P(T('tot'))}</td><td>${P(T('paid'))}</td><td>${P(r2(T('tot') - T('paid')))}</td><td></td></tr></tbody></table>`;
+  return `<div data-testid="xs-by-person" style="margin-top:10px;border:1px solid #d8d2c4;border-radius:10px;padding:8px 10px;background:#fbfaf6"><b>Total per person this week</b> <span class="note">Each person's lines added up, across events and days. Tick Paid on their lines when paid.</span>
+    <div style="overflow:auto"><table class="t" style="margin-top:6px"><thead><tr><th>Name</th><th>Events</th><th class="num">Lines</th><th class="num">Total</th><th class="num">Paid</th><th class="num">To pay</th></tr></thead><tbody>${rows.map(g => `<tr data-testid="xs-person-row"><td><b>${esc(g.name)}</b></td><td style="font-size:12px">${ev(g)}</td><td class="num">${g.n}</td><td class="num">${P(g.tot)}</td><td class="num">${g.paid ? P(g.paid) : ''}</td><td class="num"><b>${P(due(g))}</b></td></tr>`).join('')}
+    <tr style="font-weight:800;background:#f1ede3"><td colspan="3">Total for ${rows.length} ${rows.length === 1 ? 'person' : 'people'}</td><td class="num">${P(T('tot'))}</td><td class="num">${P(T('paid'))}</td><td class="num">${P(r2(T('tot') - T('paid')))}</td></tr></tbody></table></div></div>`;
+}
 function xsEventBox(L, forPrint) {
   const G = wkByEvent(L); if (!G.length) return '';
   const T = k => r2(G.reduce((s, g) => s + g[k], 0));
@@ -2380,6 +2393,9 @@ function xsEventLabels() { if (!cur) return []; if (!BOS.quotes || !BOS.quotes.l
 function xsSumRefresh() {   // refresh the by-event box and the event pick-list without redrawing the rows (keeps the cursor where it is)
   if (!cur) return; const L = cur.extra || [], dl = document.getElementById('xs-events');
   if (dl) dl.innerHTML = [...new Set(L.map(r => String(r.event || '').trim()).filter(Boolean).concat(xsEventLabels()))].map(n => `<option value="${esc(n)}">`).join('');
+  const pb = document.querySelector('[data-testid=xs-by-person]'), ph = xsPersonBox(L);   // per-person totals first (the by-event box may be absent)
+  if (pb) { if (ph) { const t = document.createElement('div'); t.innerHTML = ph; pb.replaceWith(t.firstElementChild); } else pb.remove(); }
+  else if (ph) { const eb = document.querySelector('[data-testid=xs-by-event]'), tb = document.querySelector('[data-testid=xs-card] table'); if (eb) eb.insertAdjacentHTML('beforebegin', ph); else if (tb) tb.parentElement.insertAdjacentHTML('afterend', ph); }
   const b = document.querySelector('[data-testid=xs-by-event]'); if (!b) return; const h = xsEventBox(L);
   if (h) { const t = document.createElement('div'); t.innerHTML = h; b.replaceWith(t.firstElementChild); } else b.remove(); }
 function xsAdd(n) {
@@ -2418,13 +2434,13 @@ function renderExtra() {
       <div><b>Extra staff this week</b> <span class="note">On-call people for an event, paid <b>₱500 per 9-hour shift</b>, rounded to the nearest shift (13.5 hours or more = 2 shifts, 22.5 or more = 3). Under 9 hours: by the hour, ₱500 ÷ 9 = ₱55.56. No overtime on top. No deductions, not on the Employees list.</span></div>
       ${fin ? '' : '<div style="display:flex;gap:6px"><button class="btn" onclick="xsAdd(1)">+ Add a person</button><button class="btn" onclick="xsAddMany()">+ Add several</button></div>'}</div>
     ${L.length ? `<div style="overflow:auto;margin-top:8px"><table class="t" style="min-width:1180px"><thead><tr><th style="width:15%">Event</th><th style="width:14%">Name</th><th style="width:210px">Dates of duty</th><th style="width:220px">Time in – Time out</th><th>Work</th><th style="width:70px">Days</th><th style="width:120px" title="From the time in and time out. Each hour ₱500 ÷ 9 = ₱55.56.">Hours</th><th style="width:90px" title="Transport, meal or other allowance">Allowance</th><th>Total</th><th>Paid</th><th></th></tr></thead>
-      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table><datalist id="xs-events">${evNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>${xsEventBox(L)}` : '<div class="note" style="margin-top:6px">None this week.</div>' + xsEventBox(L)}</div>`;
+      <tbody>${rows}<tr style="font-weight:800;background:#ecf5ef"><td colspan="8">Total for ${L.length} extra ${L.length === 1 ? 'person' : 'people'}</td><td class="num">${P(xsTotal())}</td><td colspan="2"></td></tr></tbody></table><datalist id="xs-events">${evNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>${xsPersonBox(L)}${xsEventBox(L)}` : '<div class="note" style="margin-top:6px">None this week.</div>' + xsEventBox(L)}</div>`;
 }
 function xsPrint() {
   const L = (cur.extra || []).filter(r => xsAmt(r) > 0 || r.name); if (!L.length) return '';
   return `<h4 style="margin:14px 0 4px">Extra staff</h4><table class="pt"><thead><tr><th>Event</th><th>Name</th><th>Dates of duty</th><th>Time in – out</th><th>Work</th><th>Days</th><th>Hours</th><th>Allowance</th><th>Total</th><th>Signature</th></tr></thead><tbody>
     ${L.slice().sort((a, b) => (!String(a.event || '').trim() - !String(b.event || '').trim()) || String(a.event || '').trim().toLowerCase().localeCompare(String(b.event || '').trim().toLowerCase())).map(r => `<tr><td><b>${esc(r.event || '')}</b></td><td>${esc(r.name || '')}</td><td>${esc(xsDates(r))}</td><td>${xsTime(r.tin) || xsTime(r.tout) ? esc(xsT12(r.tin) + ' – ' + xsT12(r.tout)) : ''}</td><td>${XS_WORK[r.work] || 'Event'}</td><td>${r.days || ''}</td><td>${esc(xsPayTxt(r))}</td><td>${r.allow ? P(r.allow) : ''}</td><td>${P(xsAmt(r))}</td><td style="width:110px"></td></tr>`).join('')}
-    <tr style="font-weight:700"><td colspan="8">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>${xsEventBox(L, true)}`;
+    <tr style="font-weight:700"><td colspan="8">TOTAL</td><td>${P(xsTotal())}</td><td></td></tr></tbody></table>${xsPersonBox(L, true)}${xsEventBox(L, true)}`;
 }
 function recalcTotals() {
   let t = { gross: 0, ded: 0, net: 0, def: 0, adj: 0, pay: 0, bal: 0, rest: 0, prep: 0, ev: 0, sty: 0, ot: 0 };
