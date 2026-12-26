@@ -600,6 +600,8 @@ const EVM_WORK = { p: 'Ingress/Egress/Prep', e: 'Event', s: 'Styling' };
 function evmQuotes() { return (BOS.quotes || []).filter(q => String(q.bookingCategory || '') !== 'rental' && /^(confirmed|fully paid)$/i.test(String(q.quoteStatus || '')) && boIso(String(q.eventDate || '').slice(0, 10))); }
 function evmDocOf(q) { return String(q.docNumber || q.id || ''); }
 function evmLabel(q) { const d = boIso(String(q.eventDate || '').slice(0, 10)); return `${q.clientName || 'Client'} · ${q.occasion || 'Event'}${d ? ' (' + fmtD(d) + ')' : ''}`; }
+/** The label in the event list, with the last day when the event runs over several days ("… (Dec 7) to Dec 9"). */
+function evmOptLabel(q) { const d = boIso(String(q.eventDate || '').slice(0, 10)), e = d ? boEnd(q) : ''; return evmLabel(q) + (e && e > d ? ' to ' + fmtD(e) : ''); }
 function evmTotalOf(q) { return +q.grandTotal || +((q.postBill || {}).total) || 0; }
 function evmDefaultDates(q) { const a = boIso(String(q.eventDate || '').slice(0, 10)), e = boEnd(q) || a; const out = [addDays(a, -1)]; for (let d = a; d <= e && out.length < 20; d = addDays(d, 1)) out.push(d); return out; }
 async function evmLoad(force) {
@@ -610,7 +612,7 @@ async function evmLoad(force) {
   if (force || !runs.length) await loadRuns();
   const today = localToday(), qs = evmQuotes().slice().sort((a, b) => String(b.eventDate).localeCompare(String(a.eventDate)));
   const up = qs.filter(x => (boEnd(x) || '') >= today).reverse(), past = qs.filter(x => (boEnd(x) || '') < today);
-  sel.innerHTML = `<option value="">Choose an event…</option>${up.length ? `<optgroup label="Coming up">${up.map(x => `<option value="${esc(evmDocOf(x))}">${esc(evmLabel(x))}</option>`).join('')}</optgroup>` : ''}${past.length ? `<optgroup label="Done">${past.map(x => `<option value="${esc(evmDocOf(x))}">${esc(evmLabel(x))}</option>`).join('')}</optgroup>` : ''}`;
+  sel.innerHTML = `<option value="">Choose an event…</option>${up.length ? `<optgroup label="Coming up">${up.map(x => `<option value="${esc(evmDocOf(x))}">${esc(evmOptLabel(x))}</option>`).join('')}</optgroup>` : ''}${past.length ? `<optgroup label="Done">${past.map(x => `<option value="${esc(evmDocOf(x))}">${esc(evmOptLabel(x))}</option>`).join('')}</optgroup>` : ''}`;
   if (!qs.length) { $('evm-body').innerHTML = `<p class="note" style="color:#b91c1c">${esc(BOS.qerr || 'No confirmed events found in the Events Builder.')}</p>`; return; }
   if (EVM.doc && qs.some(x => evmDocOf(x) === EVM.doc)) { sel.value = EVM.doc; evmPick(EVM.doc); } else evmAll();
 }
@@ -904,9 +906,12 @@ function boSaveUrl() { const v = ($('bo-url').value || '').trim(); lsSet('eyns_e
 const boIso = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d) : '';
 function boEnd(q) {
   const a = boIso(String(q.eventDate || '').slice(0, 10)); if (!a) return '';
-  let e = a; const cand = [q.rentalReturnDate].concat(q.seminarDayDates && typeof q.seminarDayDates === 'object' ? Object.values(q.seminarDayDates) : []);
-  cand.forEach(x => { const v = boIso(String(x || '').slice(0, 10)); if (v > e) e = v; });
-  const n = Number(q.eventDays) || 1; if (q.bookingCategory === 'seminar' && n > 1 && addDays(a, n - 1) > e) e = addDays(a, n - 1);
+  // only the fields that belong to this kind of booking: a return date left over on a non-rental, or seminar day dates on a
+  // non-seminar (or beyond its number of days), must not stretch the event (it would show as "coming up" and claim staff days)
+  let e = a; const n = Number(q.eventDays) || 1, cat = q.bookingCategory, sd = q.seminarDayDates && typeof q.seminarDayDates === 'object' ? q.seminarDayDates : {};
+  const cand = (cat === 'rental' ? [q.rentalReturnDate] : []).concat(cat === 'seminar' ? Object.keys(sd).filter(k => +k >= 1 && +k <= n).map(k => sd[k]) : []);
+  cand.forEach(x => { const v = boIso(String(x || '').slice(0, 10)); if (v > e && v <= addDays(a, 60)) e = v; });
+  if (cat === 'seminar' && n > 1 && addDays(a, n - 1) > e) e = addDays(a, n - 1);
   return e;
 }
 /** Quoted service lines with their real counts. The bridge keeps only the ones that are on the equipment list. */
