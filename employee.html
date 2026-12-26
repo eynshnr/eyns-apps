@@ -596,7 +596,8 @@ function showTab(t) {
 // ============================================================ Event manpower: regular staff on the event's dates + the event's extra staff = what the event's manpower cost
 const EVM = { doc: '', saved: {}, weeks: {}, loading: false };
 const EVM_WORK = { p: 'Ingress/Egress/Prep', e: 'Event', s: 'Styling' };
-function evmQuotes() { return (BOS.quotes || []).filter(q => /^(confirmed|fully paid)$/i.test(String(q.quoteStatus || '')) && boIso(String(q.eventDate || '').slice(0, 10))); }
+/** Confirmed events that use staff: equipment rentals (Events Builder category 'rental') are left out. */
+function evmQuotes() { return (BOS.quotes || []).filter(q => String(q.bookingCategory || '') !== 'rental' && /^(confirmed|fully paid)$/i.test(String(q.quoteStatus || '')) && boIso(String(q.eventDate || '').slice(0, 10))); }
 function evmDocOf(q) { return String(q.docNumber || q.id || ''); }
 function evmLabel(q) { const d = boIso(String(q.eventDate || '').slice(0, 10)); return `${q.clientName || 'Client'} · ${q.occasion || 'Event'}${d ? ' (' + fmtD(d) + ')' : ''}`; }
 function evmTotalOf(q) { return +q.grandTotal || +((q.postBill || {}).total) || 0; }
