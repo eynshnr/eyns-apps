@@ -105,6 +105,11 @@
     @media print { .modal-x { display:none; } }
     .thermal-preview { max-width: 302px !important; padding: .5rem !important; font-size: 11px; }
       @keyframes duePulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
+      /* Rooms past check-out: a warning look that nothing else in the app uses (yellow and black), so it cannot pass for part of the design */
+      @keyframes odRing { 0%,100% { box-shadow: 0 0 0 3px #facc15, 0 0 0 6px #111827; } 50% { box-shadow: 0 0 0 3px #111827, 0 0 0 6px #facc15; } }
+      .od-card { animation: odRing 1.2s steps(1) infinite; }
+      .od-strip { background: repeating-linear-gradient(135deg, #facc15 0 18px, #fde047 18px 36px); color: #111827; border-top: 3px solid #111827; border-bottom: 3px solid #111827; }
+      @media (prefers-reduced-motion: reduce) { .od-card { animation: none; box-shadow: 0 0 0 3px #facc15, 0 0 0 6px #111827; } }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
@@ -311,6 +316,7 @@
         <button onclick="switchTab('hotel')" id="tab-btn-hotel" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Hotel & Collections">
           <i class="fa-solid fa-bed"></i><span>Hotel Rooms</span>
           <span id="badge-occupied-rooms" class="px-1.5 py-0.2 rounded-full text-[10px] bg-gold-300/60 text-espresso-900 font-mono">0</span>
+          <span id="badge-overdue-rooms" class="hidden px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-yellow-400 text-slate-900 ring-2 ring-slate-900"></span>
         </button>
         <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Cash Box, Daily Purchases, Bills Payment, Staff Advances">
           <i class="fa-solid fa-vault"></i><span>Cash &amp; Expenses</span>
@@ -10527,9 +10533,17 @@ const eynsPush = (() => {
       }
       if (!due.length) { el.className = 'hidden'; el.textContent = ''; return; }
       el.onclick = () => { switchTab('hotel'); setHotelSection('rooms'); };
-      const late = due.some(x => x.i.days < 0);
-      el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${late ? 'bg-rose-700' : 'bg-sky-700'}`;
-      el.textContent = 'Check-outs: ' + due.map(x => `Room ${x.r.number} ${x.r.guest.name} (${x.i.days < 0 ? 'overdue ' + (-x.i.days) + ' day' + (x.i.days === -1 ? '' : 's') : 'today'}, owes ${formatPHP(x.i.balance)})`).join(' · ') + '. Tap to open Rooms.';
+      const late = due.filter(x => x.i.days < 0), today = due.filter(x => x.i.days === 0);
+      if (!late.length) {
+        el.className = 'no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center bg-sky-700';
+        el.textContent = 'Check-outs today: ' + today.map(x => `Room ${x.r.number} ${x.r.guest.name}${x.i.balance > 0 ? ' (owes ' + formatPHP(x.i.balance) + ')' : ''}`).join(' · ') + '. Tap to open Rooms.';
+        return;
+      }
+      el.className = 'no-print cursor-pointer od-strip px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2';
+      el.setAttribute('role', 'alert');
+      el.innerHTML = `<span class="flex items-center gap-2 text-sm sm:text-base font-black uppercase tracking-wide"><i class="fa-solid fa-triangle-exclamation text-xl"></i>${late.length} room${late.length === 1 ? '' : 's'} past check-out</span>`
+        + `<span class="flex-1 min-w-[220px] text-[13px] font-extrabold">${late.map(x => `Room ${escHtml(x.r.number)} ${escHtml(x.r.guest.name || '')}, due ${prettyDay(x.i.out)}${x.i.balance > 0 ? ', owes ' + formatPHP(x.i.balance) : ''}`).join(' · ')}. Not checked out or extended.${today.length ? ` Also due today: ${today.map(x => 'Room ' + escHtml(x.r.number)).join(', ')}.` : ''}</span>`
+        + `<span class="px-3 py-1.5 rounded-lg bg-slate-900 text-yellow-300 text-[13px] font-black whitespace-nowrap">Open Rooms <i class="fa-solid fa-arrow-right ml-1"></i></span>`;
     }
 
     function renderRoomRack() {
@@ -10559,6 +10573,7 @@ const eynsPush = (() => {
       document.getElementById('kpi-active-collections').textContent = formatPHP(heldCollectionsTotal);
       document.getElementById('kpi-room-rev').textContent = formatPHP(todayRoomRev);
       document.getElementById('badge-occupied-rooms').textContent = `${occCount}/${rooms.length}`;
+      { const od = overdueRooms().length, b = document.getElementById('badge-overdue-rooms'); if (b) { b.textContent = `${od} overdue`; b.classList.toggle('hidden', !od); } }
 
       const statusConfig = {
         Available: {
@@ -10638,7 +10653,7 @@ const eynsPush = (() => {
             ${room.status === 'Available' ? `<div class="font-semibold">${freeNights > 0 ? `Free for walk-ins up to ${freeNights} night${freeNights === 1 ? '' : 's'}` : 'Arriving today'}</div>` : ''}</div>`;
         }
         return `
-          <div onclick="handleRoomCardClick('${room.number}')" class="cursor-pointer bg-white rounded-2xl border-2 ${cfg.border} shadow-xs hover:shadow-md transition overflow-hidden flex flex-col justify-between active:scale-[0.98]">
+          <div onclick="handleRoomCardClick('${room.number}')" class="cursor-pointer bg-white rounded-2xl border-2 ${cfg.border} ${room.status === 'Occupied' && room.guest && (roomCheckoutInfo(room) || {}).days < 0 ? 'od-card' : ''} shadow-xs hover:shadow-md transition overflow-hidden flex flex-col justify-between active:scale-[0.98]">
             <div class="${cfg.headerBg} px-3.5 py-2.5 flex items-center justify-between">
               <span class="font-mono font-extrabold text-sm">RM ${room.number}</span>
               <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${cfg.badgeBg}">
