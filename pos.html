@@ -281,7 +281,7 @@
         </div>
         <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Confirm Action</h3>
       </div>
-      <p id="confirm-message" class="text-sm text-slate-600 mb-6 leading-relaxed">Are you sure you want to proceed?</p>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-6 leading-relaxed whitespace-pre-line">Are you sure you want to proceed?</p>
       <div class="flex justify-end gap-3">
         <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">
           Cancel
@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-211</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-212</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -10499,6 +10499,21 @@ const eynsPush = (() => {
       return { out, days, balance };
     }
     const prettyDay = str => new Date(str + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+    /** Guests past their check-out date with no check-out or extension saved (Rooms 2, 14 and 17 on Dec 28). */
+    function overdueRooms() {
+      return (appState.rooms || []).filter(r => r.status === 'Occupied' && r.guest).map(r => ({ r, i: roomCheckoutInfo(r) })).filter(x => x.i && x.i.days < 0)
+        .map(x => ({ room: x.r.number, name: x.r.guest.name || 'guest', out: x.i.out, days: -x.i.days, balance: x.i.balance }));
+    }
+    function overdueText(list) { return list.map(o => `Room ${o.room} (${o.name}, due out ${prettyDay(o.out)}${o.balance > 0 ? ', owes ' + formatPHP(o.balance) : ''})`).join('\n'); }
+    // Once an hour while a room is overdue, the till shows it in a box that has to be answered (the banner alone was easy to ignore).
+    let _overdueAskedAt = 0;
+    function overdueNag() {
+      const list = overdueRooms(); if (!list.length || Date.now() - _overdueAskedAt < 60 * 60000) return;
+      const ov = document.getElementById('auth-overlay'); if (authSession.get() === undefined || (ov && !ov.classList.contains('hidden'))) return;
+      _overdueAskedAt = Date.now();
+      showConfirmDialog(`${list.length} room${list.length === 1 ? ' is' : 's are'} past check-out`, `${overdueText(list)}\n\nNo check-out or extension was saved. If the guest is still there, open the room and Extend the stay (the extra night is charged). If the guest has left, Check out now. The shift cannot be closed while a room stays like this.`, () => { switchTab('hotel'); try { setHotelSection('rooms'); } catch (e) {} });
+    }
+    setInterval(overdueNag, 60000);
     function renderCheckoutBanner() {
       const el = document.getElementById('checkout-banner'); if (!el) return;
       const due = (appState.rooms || []).filter(r => r.status === 'Occupied' && r.guest).map(r => ({ r, i: roomCheckoutInfo(r) })).filter(x => x.i && x.i.days <= 0).sort((a, b) => a.i.days - b.i.days);
@@ -10521,7 +10536,7 @@ const eynsPush = (() => {
       try { rsvMigrate(); } catch (e) { console.error(e); }
       try { purgeAllVoidedFolios(); } catch (e) { console.error(e); }
       try { renderHistories(); } catch (e) {}
-      renderCheckoutBanner();
+      renderCheckoutBanner(); setTimeout(overdueNag, 1500);
       try { renderReservationBoard(); } catch (e) { console.error(e); }
       try { onCollectionTypeChange(true); } catch (e) {}
       try { if (!document.getElementById('hotel-sec-cal').classList.contains('hidden')) renderReservationCalendar(); } catch (e) {}
@@ -13125,7 +13140,19 @@ const eynsPush = (() => {
       const moved = Math.round((mv - (Number(prev.moveAt) || 0)) * 100) / 100;
       return { expected: Math.round(((Number(prev.actual) || 0) + moved) * 100) / 100, base: Number(prev.actual) || 0, moved, prev };
     }
-    function openShiftCount() {
+    let _shiftOverdueNote = '';
+    async function openShiftCount() {
+      // A shift cannot end while a guest is past check-out with nothing saved: extend or check out first. Only the owner's approval, with a reason, lets it through (the reason goes on the shift count).
+      _shiftOverdueNote = '';
+      const od = overdueRooms();
+      if (od.length) {
+        if (!window.confirm(`The shift cannot be closed yet. ${od.length} room${od.length === 1 ? ' is' : 's are'} past check-out with nothing saved:\n\n${overdueText(od)}\n\nOK = go to Hotel and extend or check them out.\nCancel = close the shift anyway (owner approval and a reason).`)) {
+          if (!(await ownerCodeGate('Close the shift with rooms past check-out', true))) return;
+          const why = (window.prompt('Why are these rooms still open? (required, goes on the shift record)', '') || '').trim();
+          if (why.length < 4) { showToast('A reason is needed. The shift was not closed.', 'warning'); return; }
+          _shiftOverdueNote = `Rooms past check-out left open (approved): ${od.map(o => 'Room ' + o.room).join(', ')}. Reason: ${why}`;
+        } else { switchTab('hotel'); try { setHotelSection('rooms'); } catch (e) {} return; }
+      }
       _denomMode = 'shift'; _denomDate = getTodayDateStr();
       document.getElementById('denom-title').textContent = `End shift · ${appState.cashier || ''} · ${_denomDate}`;
       document.getElementById('denom-intro').textContent = 'Count every bill and coin in the drawer now, after any cash-out to management. The POS compares it with what should be there since the last count.';
@@ -13179,7 +13206,7 @@ const eynsPush = (() => {
       const total = denomRecalc(), den = {}; document.querySelectorAll('#denom-rows input').forEach(i => { const n = Math.max(0, parseInt(i.value) || 0); if (n) den[i.dataset.d] = n; });
       if (total <= 0) { showToast('Count the bills and coins first.', 'warning'); return; }
       const x = shiftExpected(_denomDate), now = new Date();
-      const c = { id: localId('SH'), date: _denomDate, time: getCurrentTimeStr(), at: now.toISOString(), cashier: appState.cashier || '', actual: total, expected: x.expected, base: x.base, moveAt: Math.round(cashMovementFor(_denomDate) * 100) / 100, denoms: den, note: (document.getElementById('denom-note').value || '').trim().slice(0, 120) };
+      const c = { id: localId('SH'), date: _denomDate, time: getCurrentTimeStr(), at: now.toISOString(), cashier: appState.cashier || '', actual: total, expected: x.expected, base: x.base, moveAt: Math.round(cashMovementFor(_denomDate) * 100) / 100, denoms: den, note: [(document.getElementById('denom-note').value || '').trim().slice(0, 120), _shiftOverdueNote].filter(Boolean).join(' | ').slice(0, 400) };
       const last = document.getElementById('denom-lastshift').checked;
       if (appState.osLastCheck && Date.now() - new Date(appState.osLastCheck.at).getTime() < 30 * 60000) c.osCheck = osCheckText(appState.osLastCheck);
       (appState.shiftCounts = appState.shiftCounts || []).push(c);
