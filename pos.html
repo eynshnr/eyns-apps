@@ -1934,7 +1934,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-212</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-213</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -6273,6 +6273,20 @@ const eynsPush = (() => {
     function evtPick(id) { currentOrder.eventId = id; renderOrderTypeDetail(); }
     const evtTag = e => `Event Extras (${e.id})`;
     function evtPosted(e) { return (appState.transactions || []).filter(t => t.subType === evtTag(e) || t.subType === evtTag(e) + ' (Bill Out)' || String(t.subType || '').indexOf('Event Extras (' + e.id + ')') === 0).filter(t => !t.voided); }
+    /** From the order slip: bill out the confirmed quotation together with its extras (the same bill as Events board → Pull up and bill).
+     *  Items still on the slip are charged to the event first (each charge has its own OS), so they land on that bill too. */
+    async function evtBillOut() {
+      const e = currentOrder.eventId ? evbFind(currentOrder.eventId) : null;
+      if (!e) { showToast('Choose the event first.', 'warning'); return; }
+      if (e.billed) { showToast(`${e.id} is already billed.`, 'warning'); return; }
+      if ((currentOrder.items || []).length) {
+        if (!window.confirm(`There are ${currentOrder.items.length} item(s) on this slip. Charge them to ${e.id} first (they get their own OS), then open the event's bill?`)) return;
+        const before = (appState.transactions || []).length;
+        await finalizeOrderSlip();
+        if ((currentOrder.items || []).length || (appState.transactions || []).length === before) return;   // the charge did not go through: stop here
+      }
+      evbPull(e.id);
+    }
     function evtPending(e) { return (appState.parkedTabs || []).filter(t => t.orderType === 'Event Charge' && t.eventId === e.id); }
     function evtSum(items) { return (items || []).reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0); }
     function renderOrderTypeDetail() {
@@ -6313,6 +6327,7 @@ const eynsPush = (() => {
               <label class="block text-[10px] font-bold uppercase text-amber-800 mb-1">Charge to this event's client:</label>
               <select ${loaded ? 'disabled' : ''} onchange="evtPick(this.value)" class="w-full text-xs font-bold text-slate-900 bg-amber-50/60 px-2.5 py-1.5 rounded-lg border border-amber-200 focus:outline-none">${opts}</select>
               ${ev && ac ? `<button type="button" onclick="evqOpen()" class="mt-1.5 w-full py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-extrabold">Add at the quotation price</button>` : ''}
+              ${ev && !loaded ? (ev.billed ? `<p class="mt-1.5 text-[11px] font-bold text-slate-600" data-testid="evt-billed">This event is already billed. New items here go to its A/R as extras.</p>` : `<button type="button" onclick="evtBillOut()" data-testid="evt-billout" class="mt-1.5 w-full py-2 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white text-[12px] font-extrabold"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Bill out this event: quotation + extras</button><p class="text-[10px] mt-1 text-slate-600">Opens the event's bill: the confirmed quotation (it gets its own OS) with this event's extras, paid now or to A/R.</p>`) : ''}
               ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed event is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
             </div>`;
         }
