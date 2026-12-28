@@ -367,6 +367,7 @@
             <button onclick="openRoyalty()" class="more-item" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale."><i class="fa-solid fa-handshake"></i><span>Royalty bill</span></button>
             <button onclick="openDueModal()" class="more-item" title="Equipment out with clients and when it is due back"><i class="fa-solid fa-bell"></i><span>Equipment due back</span></button>
             <div class="more-h">Money &amp; stock</div>
+            <button onclick="openRefunds()" class="more-item" data-testid="more-refunds" title="Find anything that can be given back: deposits, security deposits, key deposits, a royalty client's share, an overpaid invoice, a paid sale"><i class="fa-solid fa-rotate-left"></i><span>Refunds</span></button>
             <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span> <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
             <button onclick="openSuppliersModal()" class="more-item" title="Supplier's List"><i class="fa-solid fa-truck-field"></i><span>Suppliers</span></button>
@@ -1934,7 +1935,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-213</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-214</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2797,6 +2798,25 @@
         </div>
         <button type="button" onclick="folioSiIssue()" class="w-full py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm">Enter invoice number and issue</button>
       </div>
+    </div>
+  </div>
+  <div id="rent-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[72] hidden items-center justify-center p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[94vh] flex flex-col border border-stone-200">
+      <div class="bg-violet-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Rental: deposit, pick-up and return</h3><p id="rent-sub" class="text-[11px] text-violet-200 truncate"></p></div>
+        <button type="button" data-close onclick="closeModal('rent-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-violet-800 hover:bg-violet-700 text-xs font-bold">Close</button>
+      </div>
+      <div id="rent-body" class="p-4 space-y-3 text-xs overflow-y-auto"></div>
+    </div>
+  </div>
+  <div id="refunds-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-3 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[94vh] flex flex-col border border-stone-200">
+      <div class="bg-rose-900 text-white px-5 py-3.5 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Refunds</h3><p class="text-[11px] text-rose-200">Money held for a client, or paid in excess, that can be given back. Each refund gets its own receipt.</p></div>
+        <button type="button" data-close onclick="closeModal('refunds-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-rose-800 hover:bg-rose-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="px-4 pt-3 shrink-0"><input id="rf-q" type="search" oninput="refundsQ=this.value;renderRefunds()" placeholder="Receipt, OS or SI number, quotation, or client name" data-testid="rf-q" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm" /></div>
+      <div id="rf-body" class="m-4 text-xs overflow-y-auto border border-stone-200 rounded-xl"></div>
     </div>
   </div>
   <div id="col-void-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
@@ -3820,7 +3840,9 @@ const eynsPush = (() => {
             notes: String(r.notes || ''), updatedAt: String(r.updated_at || ''),
             tables: (() => { try { const a = JSON.parse(r.tables_json || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })(),
             billedState: String(r.billed || ''), billedMode: String(r.billed_mode || ''), billedDate: String(r.billed_date || '').slice(0, 10),
-            bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })()
+            bill: (() => { try { const b = JSON.parse(r.bill_json || ''); return b && typeof b === 'object' && Array.isArray(b.lines) ? b : null; } catch (e) { return null; } })(),
+            // what it takes from the stock room, and a rental's security deposit and return date (sent by the Events Builder, script v78)
+            eq: (() => { try { const q = JSON.parse(r.eq_json || ''); return q && typeof q === 'object' ? { rental: !!q.rental, deposit: Number(q.deposit) || 0, returnDate: String(q.returnDate || '').slice(0, 10), needs: Array.isArray(q.needs) ? q.needs.map(n => ({ item_id: String(n.item_id || ''), name: String(n.name || ''), qty: Math.max(0, Math.floor(Number(n.qty) || 0)) })).filter(n => n.item_id && n.qty > 0) : [] } : null; } catch (e) { return null; } })()
           }));
         }
         if (payload.osSeries && typeof payload.osSeries === 'object') { appState.osSeries = { digits: Number(payload.osSeries.digits) || 0, from: Number(payload.osSeries.from) || 0, mode: payload.osSeries.mode || '' }; osDropOldSeries(); }
@@ -4323,6 +4345,7 @@ const eynsPush = (() => {
       el.innerHTML = jobs.length ? jobs.map(j => `<div class="rounded-xl border ${j.level === 'overdue' ? 'border-rose-300 bg-rose-50/50' : j.level === 'today' ? 'border-amber-300 bg-amber-50/50' : 'border-stone-200'} p-3">
         <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-extrabold text-sm text-slate-900 break-words">${escHtml(j.client || j.doc_number)}</div><div class="text-[11px] text-slate-500">${escHtml(j.doc_number)}${j.assigned_to ? ' · with ' + escHtml(j.assigned_to) : ''}${j.due ? ' · due back ' + escHtml(prettyDay(j.due)) : ''}</div></div>${tag(j)}</div>
         <div class="mt-1.5 text-slate-700">${(j.items || []).map(i => escHtml(i.name) + ' × ' + Number(i.qty)).join(', ')}</div>
+        ${evbFind(j.doc_number) ? `<button type="button" onclick="closeModal('due-modal');openRent('${rentQ(j.doc_number)}')" data-testid="due-rent" class="mt-1.5 px-2.5 py-1 rounded-lg bg-emerald-900 text-white font-bold text-[11px]">Take back and count</button>` : ''}
         ${(j.level === 'overdue' || j.level === 'today') ? `<div class="mt-2 flex flex-wrap gap-1.5">${j.snoozed ? '<span class="text-[11px] font-bold text-slate-500 self-center">Quiet for now</span>' : `<button type="button" onclick="dueSnooze('${escHtml(j.key).replace(/'/g, "\\'")}',60)" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white font-bold">Remind me in 1 hour</button><button type="button" onclick="dueSnooze('${escHtml(j.key).replace(/'/g, "\\'")}',${tomorrowMins})" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white font-bold">Client was called: tomorrow</button>`}</div>` : ''}
       </div>`).join('') : '<div class="p-4 text-center text-slate-500 font-semibold">No equipment is out with a client right now.</div>';
     }
@@ -6327,7 +6350,7 @@ const eynsPush = (() => {
               <label class="block text-[10px] font-bold uppercase text-amber-800 mb-1">Charge to this event's client:</label>
               <select ${loaded ? 'disabled' : ''} onchange="evtPick(this.value)" class="w-full text-xs font-bold text-slate-900 bg-amber-50/60 px-2.5 py-1.5 rounded-lg border border-amber-200 focus:outline-none">${opts}</select>
               ${ev && ac ? `<button type="button" onclick="evqOpen()" class="mt-1.5 w-full py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-extrabold">Add at the quotation price</button>` : ''}
-              ${ev && !loaded ? (ev.billed ? `<p class="mt-1.5 text-[11px] font-bold text-slate-600" data-testid="evt-billed">This event is already billed. New items here go to its A/R as extras.</p>` : `<button type="button" onclick="evtBillOut()" data-testid="evt-billout" class="mt-1.5 w-full py-2 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white text-[12px] font-extrabold"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Bill out this event: quotation + extras</button><p class="text-[10px] mt-1 text-slate-600">Opens the event's bill: the confirmed quotation (it gets its own OS) with this event's extras, paid now or to A/R.</p>`) : ''}
+              ${ev && !loaded ? (ev.billed ? `<p class="mt-1.5 text-[11px] font-bold text-slate-600" data-testid="evt-billed">This event is already billed. New items here go to its A/R as extras.</p>${rentEq(ev).rental || (rentEq(ev).needs || []).length ? `<button type="button" onclick="openRent('${rentQ(ev.id)}')" data-testid="evt-rent" class="mt-1.5 w-full py-2 rounded-lg border border-violet-300 bg-violet-50 text-violet-900 text-[12px] font-extrabold">Rental: deposit, pick-up and return</button>` : ''}` : `<button type="button" onclick="evtBillOut()" data-testid="evt-billout" class="mt-1.5 w-full py-2 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white text-[12px] font-extrabold"><i class="fa-solid fa-file-invoice-dollar mr-1"></i>Bill out this event: quotation + extras</button><p class="text-[10px] mt-1 text-slate-600">Opens the event's bill: the confirmed quotation (it gets its own OS) with this event's extras, paid now or to A/R.</p>`) : ''}
               ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed event is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
             </div>`;
         }
@@ -14253,6 +14276,7 @@ const eynsPush = (() => {
         </div>
         ${evbCollectionsHtml(e)}
         ${evtExtrasHtml(e, cancelled)}
+        ${rentCardHtml(e, cancelled)}
         ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button></div>`}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
           : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
@@ -14325,7 +14349,7 @@ const eynsPush = (() => {
     // Held money that belongs to this event: tagged with the quotation number (ticked), plus other money held for the same client (not ticked).
     function evbDeposits(e) {
       const acct = evbAccount(e), nm = String((acct && acct.name) || '').toLowerCase().trim();
-      return (appState.collections || []).filter(c => /^held/i.test(String(c.status || '')) && (evbTagged(c, e) || (nm && String(c.clientName || '').toLowerCase().trim() === nm)))
+      return (appState.collections || []).filter(c => /^held/i.test(String(c.status || '')) && c.type !== SD_TYPE && (evbTagged(c, e) || (nm && String(c.clientName || '').toLowerCase().trim() === nm)))
         .map(c => ({ id: String(c.id), amount: Number(c.amount) || 0, date: c.date, basis: c.basis || c.type || 'Payment', method: c.method || '', linked: String(c.notes || '').includes(e.id) }));
     }
     let evbPulling = false;
@@ -14346,7 +14370,7 @@ const eynsPush = (() => {
         if (document.getElementById('evb-bill-modal').classList.contains('hidden')) return;   // closed while loading
       }
       const e = evbFind(id); if (!e) { closeModal('evb-bill-modal'); showToast('This event is no longer on the board. It may have been changed or billed.', 'warning'); return; }
-      evbb.adj = null; evbb.pendOk = false; evbb.id = id; evbb.acct = null; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
+      evbb.adj = null; evbb.pendOk = false; evbb.sd = null; evbb.id = id; evbb.acct = null; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
       evbb.xs = new Set(evbExtras(e).filter(x => x.pre).map(x => x.t.id)); evbb.xsMore = false;
       renderEvbBill(); openModal('evb-bill-modal');
@@ -14472,6 +14496,7 @@ const eynsPush = (() => {
           <div class="flex justify-between pt-1.5 border-t border-stone-100 mt-1 font-bold"><span>Applied to this bill</span><span class="font-mono">${formatPHP(depAmt)}</span></div>
           <div class="flex justify-between font-extrabold text-sm"><span>${evbb.mode === 'fully_paid' ? 'Event: still to collect' : 'Event: left on the client\'s A/R'}</span><span class="font-mono text-emerald-900">${formatPHP(bal)}</span></div>
           ${xsAmt > 0 ? `<div class="flex justify-between font-bold"><span>+ Extra charges ticked</span><span class="font-mono">${formatPHP(xsAmt)}</span></div><div class="flex justify-between font-extrabold text-base border-t border-stone-300 mt-1 pt-1" data-testid="evbb-grand"><span>${evbb.mode === 'fully_paid' ? 'Collect now in all' : 'Owed by the client in all'}</span><span class="font-mono text-emerald-900">${formatPHP(scR2(bal + xsAmt))}</span></div>` : ''}</div>
+        ${evbSdHtml(e)}
         <div class="flex gap-2">${modeBtn('fully_paid', 'Fully paid now')}${modeBtn('charge_ar', 'Charge to A/R')}</div>
         <div class="grid grid-cols-2 gap-2">
           <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" onchange="evbb.date=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" /></label>
@@ -14506,6 +14531,7 @@ const eynsPush = (() => {
         return evbPost();
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(evbb.date)) { showToast('Pick the sale date.', 'warning'); return; }
+      if (!evbSdCheck(e)) return;   // a rental's security deposit taken with the bill needs the ID left with us
       if (!requireTill()) return;   // every event bill takes an OS number, and only the till gives OS numbers
       { const pend = evtPending(e);
         if (pend.length && !evbb.pendOk) { showConfirmDialog('Open extras tabs', `${pend.length} extras tab${pend.length > 1 ? 's' : ''} (${formatPHP(pend.reduce((t, x) => t + evtSum(x.items), 0))}) for this event ${pend.length > 1 ? 'are' : 'is'} still open and not part of this bill. Bill the original now anyway? You can bill the tabs out afterwards.`, () => { evbb.pendOk = true; evbPost(); }); return; } }
@@ -14553,6 +14579,10 @@ const eynsPush = (() => {
           else showToast(out.duplicate ? `${e.id} was already billed.` : `${e.id} billed under ${out.os || payload.os_number}: ${formatPHP(payload.total)} ${mode === 'fully_paid' ? 'fully paid' : 'to A/R'}.`);
           if (!out.duplicate && out.os) { appState.nextOsNumber = Number(appState.nextOsNumber) + 1; appState.osHeld = false; saveAppState(); }   // that number is used now
           e.billed = true; e.billedState = 'yes'; e.billedMode = out.mode || mode; e.billedDate = payload.date;
+          if (!out.duplicate && rentWantsDeposit(e) && evbb.sd && evbb.sd.on) {   // the rental's security deposit, held on its own receipt
+            const c = await sdHoldPost(e, evbb.sd);
+            showToast(c ? `${e.id} billed under ${out.os || payload.os_number}. Security deposit ${c.id} held: ${formatPHP(c.amount)}. Keep the ID safe.` : `${e.id} billed, but the security deposit was NOT saved. Take it in the Rental window (Events board).`, c ? 'success' : 'warning');
+          }
           closeModal('evb-bill-modal');
           try { await syncFromGoogleSheets(false); } catch (x) {}
           try { renderEventsBoard(); } catch (x) {}
@@ -14604,6 +14634,290 @@ const eynsPush = (() => {
       const before = (appState.collections || []).length;
       await submitCollectionEntry({ preventDefault() {} });
       if ((appState.collections || []).length > before) { closeModal('evb-fee-modal'); try { renderEventsBoard(); } catch (x) {} }
+    }
+
+    // ===== Rentals in the POS (script v78): the security deposit held, the equipment released and taken back =====
+    // The Events Builder keeps the quotation. Everything done with the client in person happens here: the deposit is money held (not a sale)
+    // with the ID the client left, the items go out and come back counted, damage is charged on an order slip with its own OS, and the deposit
+    // is given back in full once everything is back and the ID is returned.
+    const SD_TYPE = 'Rental Security Deposit', SD_HELD = 'Held (Security deposit)';
+    const ID_KINDS = ["Driver's license", 'UMID / SSS', 'PhilSys national ID', 'Passport', "Voter's ID", 'PRC ID', 'Company ID', 'School ID', 'Other ID'];
+    const sdList = e => (appState.collections || []).filter(c => c.type === SD_TYPE && String(c.notes || '').indexOf(e.id + ' ') === 0);
+    const sdHeldOf = e => sdList(e).find(c => c.status === SD_HELD) || null;
+    const rentEq = e => (e && e.eq) || { rental: false, deposit: 0, returnDate: '', needs: [] };
+    const rentWantsDeposit = e => { const q = rentEq(e); return !!(q.rental && q.deposit > 0.004 && !sdList(e).length); };
+    const sdIdText = c => { const m = String((c && c.notes) || '').match(/ID left: (.*)$/); return m ? m[1] : ''; };
+    const rentQ = s => escHtml(String(s)).replace(/'/g, "\\'");
+    /** Posts a route that may need the owner's approval: the owner directly, anyone else types the approval password. */
+    async function postWithApproval(route, payload, what) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let approval = null;
+        if (currentRole !== 'owner') {
+          const ap = await askCredentials({ title: 'Owner approval needed', note: `${what}: type the approval password. Don't have it? Ask the owner.`, needName: false, pinLabel: 'Approval password', cancelable: true });
+          if (!ap) return { ok: false, cancelled: true };
+          approval = { code: String(ap.pin || '').trim() };
+        }
+        let out;
+        try { out = await directPost(route, approval ? Object.assign({}, payload, { approval }) : payload); }
+        catch (err) { return { ok: false, offline: true, error: 'No connection. Nothing was changed. Try again when the internet is back.' }; }
+        if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
+        if (out && out.code === 'APPROVAL_FAILED') { showToast((out && out.error) || 'That password did not work.', 'error'); continue; }
+        return out || { ok: false, error: 'No answer from the sheet.' };
+      }
+      return { ok: false, error: 'Too many tries.' };
+    }
+    async function postPlain(route, payload) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let out;
+        try { out = await directPost(route, payload); }
+        catch (err) { return { ok: false, offline: true, error: 'No connection. Nothing was saved. Try again when the internet is back.' }; }
+        if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
+        return out || { ok: false, error: 'No answer from the sheet.' };
+      }
+      return { ok: false, error: 'Sign in and try again.' };
+    }
+    /** Takes the security deposit of a rental (from its bill or on its own). Returns the collection, or null. */
+    async function sdHoldPost(e, sd) {
+      const q = rentEq(e), amount = scR2(q.deposit);
+      const acct = evbAccount(e), who = acct ? acct.name : (e.client || e.org || 'Client');
+      const payload = { doc_number: e.id, client_name: who, amount, method: sd.method, id_type: sd.kind, id_name: String(sd.name || '').trim(), date: getTodayDateStr(), return_date: q.returnDate || e.dateTo || '', cashier: appState.cashier || 'POS' };
+      const out = await postPlain('Deposit_Hold', payload);
+      if (out && out.ok) {
+        if (!(appState.collections || []).some(c => c.id === out.collection_id)) appState.collections.push({ id: out.collection_id, date: out.date || payload.date, time: getCurrentTimeStr(), clientName: who, type: SD_TYPE, basis: 'Security deposit', amount, contractTotal: 0, method: out.method || sd.method, targetDate: payload.return_date, notes: `${e.id} · ID left: ${payload.id_type} (${payload.id_name})`, status: SD_HELD, cashier: payload.cashier });
+        saveAppState(); try { renderCollectionsTable(); } catch (x) {}
+        return (appState.collections || []).find(c => c.id === out.collection_id);
+      }
+      if (out && out.code === 'ALREADY_HELD') { try { await syncFromGoogleSheets(false); } catch (x) {} showToast(out.error, 'warning'); return sdHeldOf(e); }
+      showToast((out && out.error) || 'The deposit was not saved.', 'error'); return null;
+    }
+    // ---- the bill: a rental's deposit is collected together with it (its own receipt, held, never part of the sale) ----
+    function evbSdHtml(e) {
+      const q = rentEq(e); if (!q.rental || !(q.deposit > 0.004)) return '';
+      const held = sdHeldOf(e), any = sdList(e);
+      if (held) return `<div class="rounded-xl border-2 border-violet-300 bg-violet-50/50 p-3" data-testid="evbb-sd-held"><span class="font-extrabold text-violet-950">Security deposit held: ${formatPHP(held.amount)}</span> <span class="font-mono text-violet-800">${escHtml(held.id)}</span><span class="block text-[11px] text-violet-900">ID left: ${escHtml(sdIdText(held))}. Given back at the return, in the Rental window.</span></div>`;
+      if (any.length) return '';
+      const s = evbb.sd || (evbb.sd = { on: true, method: 'Cash', kind: '', name: '' });
+      return `<div class="rounded-xl border-2 border-violet-300 bg-violet-50/50 p-3 space-y-2" data-testid="evbb-sd">
+        <label class="flex items-center gap-2 font-extrabold text-violet-950 cursor-pointer"><input type="checkbox" ${s.on ? 'checked' : ''} onchange="evbb.sd.on=this.checked;renderEvbBill()" class="w-4 h-4 accent-violet-700" /> Take the security deposit too: ${formatPHP(q.deposit)}</label>
+        <p class="text-[11px] text-violet-900">Held, refundable. It is not part of the sale and gets its own receipt (SD-…). It is given back in full when the items are back and the ID is returned. Damage is charged separately.</p>
+        ${s.on ? `<div class="grid grid-cols-2 gap-2">
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">Deposit paid by</span><select onchange="evbb.sd.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash', 'Card'].map(m => `<option ${s.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">ID left with us</span><select onchange="evbb.sd.kind=this.value" data-testid="evbb-sd-kind" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white"><option value="">Choose…</option>${ID_KINDS.map(k => `<option ${s.kind === k ? 'selected' : ''}>${escHtml(k)}</option>`).join('')}</select></label>
+          <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Name on the ID</span><input type="text" value="${escHtml(s.name)}" oninput="evbb.sd.name=this.value" data-testid="evbb-sd-name" maxlength="80" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label></div>` : '<p class="text-[11px] font-bold text-amber-800">Not taken now. Take it in the Rental window before the items go out.</p>'}
+      </div>`;
+    }
+    function evbSdCheck(e) {
+      const q = rentEq(e), s = evbb.sd;
+      if (!q.rental || !(q.deposit > 0.004) || sdList(e).length || !s || !s.on) return true;
+      if (!s.kind || String(s.name || '').trim().length < 2) { showToast('Write down the ID left with us (kind of ID and the name on it), or untick the security deposit.', 'warning'); return false; }
+      return true;
+    }
+    // ---- the Rental window: deposit, release, take back, refund ----
+    const rent = { id: '', eq: null, loading: false, err: '', rel: {}, back: {}, who: '', cond: '', note: '', chg: {}, idBack: false, sd: { method: 'Cash', kind: '', name: '' } };
+    async function rentLoadEq() {
+      rent.loading = true; rent.err = ''; renderRent();
+      try {
+        const r = await fetchT(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=equipment${authTokenParam()}&_t=${Date.now()}`, { method: 'GET', redirect: 'follow' }, 20000);
+        const d = r.json(); if (!d || d.ok === false) throw new Error((d && d.error) || 'not loaded');
+        rent.eq = { items: d.items || [], open: d.open || [], flow: d.flow || [] };
+      } catch (x) { rent.err = 'Could not load the equipment list (no connection, or the POS script is older than v78).'; }
+      rent.loading = false; renderRent();
+    }
+    function openRent(id) {
+      const e = evbFind(id); if (!e) { showToast('This booking is no longer on the board.', 'warning'); return; }
+      Object.assign(rent, { id, eq: null, rel: {}, back: {}, chg: {}, who: '', cond: '', note: '', idBack: false, sd: { method: 'Cash', kind: '', name: '' } });
+      openModal('rent-modal'); rentLoadEq();
+    }
+    function rentFlow(itemId) { return ((rent.eq && rent.eq.flow) || []).find(f => f.doc_number === rent.id && f.item_id === itemId) || { released: 0, good: 0, damaged: 0, lost: 0 }; }
+    function rentOpenRows() { return ((rent.eq && rent.eq.open) || []).filter(o => o.doc_number === rent.id && o.qty > 0); }
+    function rentItem(id) { return ((rent.eq && rent.eq.items) || []).find(i => i.item_id === id) || null; }
+    function rentSet(k, id, f, v) { const n = Math.max(0, Math.floor(Number(v) || 0)); if (k === 'back') { (rent.back[id] = rent.back[id] || { good: 0, damaged: 0, lost: 0 })[f] = n; } else rent.rel[id] = n; renderRent(); }
+    function renderRent() {
+      const e = evbFind(rent.id), box = document.getElementById('rent-body'); if (!e || !box) return;
+      const q = rentEq(e), acct = evbAccount(e), who = acct ? acct.name : (e.client || e.org || 'Client');
+      document.getElementById('rent-sub').textContent = `${who} · ${e.id}${q.returnDate ? ' · due back ' + prettyDay(q.returnDate) : ''}`;
+      const held = sdHeldOf(e), done = sdList(e).filter(c => c.status !== SD_HELD), open = rent.eq ? rentOpenRows() : [], outN = open.reduce((a, o) => a + o.qty, 0);
+      const card = (t, body, tone) => `<div class="rounded-xl border ${tone || 'border-stone-200'} p-3 space-y-2"><div class="font-extrabold text-slate-800">${t}</div>${body}</div>`;
+      // 1. deposit
+      let dep = '';
+      if (!(q.deposit > 0.004) && !held && !done.length) dep = '<p class="text-slate-500">No security deposit on this quotation.</p>';
+      else if (held) dep = `<div class="flex flex-wrap items-center justify-between gap-2"><span><b>${formatPHP(held.amount)}</b> held (${escHtml(held.method || 'Cash')}) <span class="font-mono text-slate-500">${escHtml(held.id)}</span><span class="block text-[11px] text-slate-600">ID left: ${escHtml(sdIdText(held))}</span></span><span class="px-2 py-0.5 rounded-full bg-violet-100 text-violet-900 font-bold text-[10px]">Held</span></div>`;
+      else if (done.length) dep = done.map(c => `<p><b>${escHtml(c.id)}</b> ${formatPHP(c.amount)}: ${escHtml(c.status)}</p>`).join('');
+      else dep = `<p class="text-[11px] text-slate-600">Take it before the items go out. It is money held, not a sale.</p>
+        <div class="grid grid-cols-2 gap-2"><label class="block"><span class="block font-bold text-slate-700 mb-1">Amount</span><input type="text" readonly value="${formatPHP(q.deposit)}" class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-100 font-mono" /></label>
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="rent.sd.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash', 'Card'].map(m => `<option ${rent.sd.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">ID left with us</span><select onchange="rent.sd.kind=this.value" data-testid="rent-sd-kind" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white"><option value="">Choose…</option>${ID_KINDS.map(k => `<option ${rent.sd.kind === k ? 'selected' : ''}>${escHtml(k)}</option>`).join('')}</select></label>
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">Name on the ID</span><input type="text" value="${escHtml(rent.sd.name)}" oninput="rent.sd.name=this.value" data-testid="rent-sd-name" maxlength="80" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label></div>
+        <button type="button" onclick="rentTakeDeposit()" data-testid="rent-sd-take" class="w-full py-2.5 rounded-xl bg-violet-800 hover:bg-violet-700 text-white font-extrabold">Take the deposit: ${formatPHP(q.deposit)}</button>`;
+      // 2. items
+      let items = '';
+      if (rent.loading) items = '<p class="text-slate-500" role="status">Getting the equipment list…</p>';
+      else if (rent.err) items = `<p class="text-rose-700 font-semibold">${escHtml(rent.err)}</p><button type="button" onclick="rentLoadEq()" class="px-3 py-1.5 rounded-lg border border-stone-300 font-bold">Try again</button>`;
+      else if (rent.eq) {
+        const needs = (q.needs || []).map(n => { const f = rentFlow(n.item_id), it = rentItem(n.item_id) || {}; return { n, f, left: Math.max(0, n.qty - f.released), avail: Number(it.available) || 0 }; });
+        const toGo = needs.filter(x => x.left > 0);
+        items = needs.length ? `<table class="w-full text-[11px]"><thead><tr class="text-left text-slate-500"><th class="py-1">Item</th><th class="text-right">Needed</th><th class="text-right">Released</th><th class="text-right">Out now</th><th class="text-right">Back</th></tr></thead><tbody>${needs.map(x => `<tr class="border-t border-stone-100"><td class="py-1">${escHtml(x.n.name)}</td><td class="text-right font-mono">${x.n.qty}</td><td class="text-right font-mono">${x.f.released}</td><td class="text-right font-mono">${Math.max(0, x.f.released - x.f.good - x.f.damaged - x.f.lost)}</td><td class="text-right font-mono">${x.f.good}${x.f.damaged ? ` <span class="text-amber-700">+${x.f.damaged} dmg</span>` : ''}${x.f.lost ? ` <span class="text-rose-700">+${x.f.lost} lost</span>` : ''}</td></tr>`).join('')}</tbody></table>`
+          : '<p class="text-slate-500">No item on this quotation matches the equipment list. Check the item names (or the service link) in the Events Builder.</p>';
+        if (toGo.length) {
+          const blocked = !!(q.rental && q.deposit > 0.004 && !held && !done.length);
+          items += `<div class="rounded-lg bg-stone-50 border border-stone-200 p-2.5 space-y-2" data-testid="rent-release"><div class="font-bold text-slate-800">Release (pick-up)</div>
+            ${toGo.map(x => `<label class="flex items-center justify-between gap-2"><span>${escHtml(x.n.name)} <span class="text-slate-500">(${x.left} to go, ${x.avail} in stock)</span></span><input type="number" min="0" max="${Math.min(x.left, x.avail)}" value="${rent.rel[x.n.item_id] === undefined ? Math.min(x.left, x.avail) : rent.rel[x.n.item_id]}" onchange="rentSet('rel','${rentQ(x.n.item_id)}','',this.value)" data-testid="rent-rel-qty" class="w-20 px-2 py-1 rounded-lg border border-stone-300 font-mono text-right" /></label>`).join('')}
+            <div class="grid grid-cols-2 gap-2"><input type="text" value="${escHtml(rent.who)}" oninput="rent.who=this.value" placeholder="Who takes the items *" data-testid="rent-who" maxlength="60" class="px-3 py-2 rounded-xl border border-stone-300" /><input type="text" value="${escHtml(rent.cond)}" oninput="rent.cond=this.value" placeholder="Condition when released (optional)" maxlength="120" class="px-3 py-2 rounded-xl border border-stone-300" /></div>
+            ${blocked ? '<p class="text-[11px] font-bold text-amber-800">Take the security deposit first.</p>' : ''}
+            <button type="button" onclick="rentRelease()" ${blocked ? 'disabled' : ''} data-testid="rent-release-btn" class="w-full py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-40 text-white font-extrabold">Release the items</button></div>`;
+        }
+        if (open.length) {
+          const chg = open.reduce((a, o) => a + rentChargeOf(o), 0);
+          items += `<div class="rounded-lg bg-emerald-50/50 border border-emerald-200 p-2.5 space-y-2" data-testid="rent-return"><div class="font-bold text-slate-800">Take back and count (${outN} out)</div>
+            ${open.map(o => { const b = rent.back[o.item_id] || { good: o.qty, damaged: 0, lost: 0 }; if (!rent.back[o.item_id]) rent.back[o.item_id] = b; return `<div class="border-t border-emerald-100 pt-1.5"><div class="font-semibold">${escHtml(o.item_name)} <span class="text-slate-500">(${o.qty} out)</span></div>
+              <div class="grid grid-cols-3 gap-1.5 mt-1">${[['good', 'Good'], ['damaged', 'Damaged'], ['lost', 'Lost']].map(([k, t]) => `<label class="block"><span class="block text-[10px] font-bold text-slate-600">${t}</span><input type="number" min="0" max="${o.qty}" value="${b[k]}" onchange="rentSet('back','${rentQ(o.item_id)}','${k}',this.value)" data-testid="rent-back-${k}" class="w-full px-2 py-1 rounded-lg border border-stone-300 font-mono text-right" /></label>`).join('')}</div>
+              ${b.damaged + b.lost > 0 ? `<label class="block mt-1"><span class="block text-[10px] font-bold text-slate-600">Damage / loss charge for this line (₱)</span><input type="number" min="0" step="0.01" value="${rent.chg[o.item_id] === undefined ? '' : rent.chg[o.item_id]}" placeholder="${(Number((rentItem(o.item_id) || {}).unit_value) || 0) > 0 ? 'Replacement value ' + formatPHP((b.damaged + b.lost) * Number(rentItem(o.item_id).unit_value)) : '0 if no charge'}" oninput="rent.chg['${rentQ(o.item_id)}']=this.value" onchange="renderRent()" data-testid="rent-chg" class="w-full px-2 py-1 rounded-lg border border-stone-300 font-mono text-right" /></label>` : ''}</div>`; }).join('')}
+            <input type="text" value="${escHtml(rent.note)}" oninput="rent.note=this.value" placeholder="What happened to the damaged or lost items (needed if any)" data-testid="rent-note" maxlength="160" class="w-full px-3 py-2 rounded-xl border border-stone-300" />
+            ${chg > 0.004 ? `<p class="text-[11px] font-bold text-amber-900">${formatPHP(chg)} damage / loss goes on an order slip for ${escHtml(who)} with its own OS: paid now, or Charge / A/R if the client has an agreement. The deposit is not used for it.</p>` : ''}
+            <button type="button" onclick="rentTakeBack()" data-testid="rent-return-btn" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold">Record the return</button></div>`;
+        }
+      }
+      // 3. refund
+      let ref = '';
+      if (held) {
+        const canItems = rent.eq && !rent.loading && !rent.err && outN === 0;
+        ref = `<label class="flex items-center gap-2 cursor-pointer font-bold"><input type="checkbox" ${rent.idBack ? 'checked' : ''} onchange="rent.idBack=this.checked;renderRent()" data-testid="rent-id-back" class="w-4 h-4 accent-violet-700" /> The ID (${escHtml(sdIdText(held))}) was given back to the client</label>
+          ${!rent.eq ? '' : outN ? `<p class="text-[11px] font-bold text-amber-800">${outN} item(s) are still out. Take them back first.</p>` : ''}
+          <button type="button" onclick="rentRefund()" ${canItems && rent.idBack ? '' : 'disabled'} data-testid="rent-refund-btn" class="w-full py-2.5 rounded-xl bg-violet-800 hover:bg-violet-700 disabled:opacity-40 text-white font-extrabold">Refund the deposit: ${formatPHP(held.amount)} (${escHtml(held.method || 'Cash')})</button>`;
+      }
+      box.innerHTML = card('Security deposit', dep, 'border-violet-200') + card('Items', items) + (ref ? card('Give back the deposit', ref, 'border-violet-200') : '');
+    }
+    function rentChargeOf(o) { const b = rent.back[o.item_id]; if (!b || !(b.damaged + b.lost)) return 0; const v = rent.chg[o.item_id]; return v === undefined || v === '' ? 0 : Math.max(0, scR2(Number(v) || 0)); }
+    async function rentTakeDeposit() {
+      const e = evbFind(rent.id); if (!e) return;
+      if (!rent.sd.kind || String(rent.sd.name || '').trim().length < 2) { showToast('Write down the ID left with us: the kind of ID and the name on it.', 'warning'); return; }
+      if (!requireTill()) return; if (!tapLock('sd-take', 3000)) return;
+      const c = await sdHoldPost(e, rent.sd);
+      if (c) { showToast(`Deposit ${c.id} held: ${formatPHP(c.amount)}. Keep the ID safe.`); try { renderEventsBoard(); } catch (x) {} }
+      renderRent();
+    }
+    async function rentRelease() {
+      const e = evbFind(rent.id); if (!e || !rent.eq) return;
+      const q = rentEq(e);
+      if (q.rental && q.deposit > 0.004 && !sdList(e).length) { showToast('Take the security deposit first.', 'warning'); return; }
+      if (String(rent.who || '').trim().length < 2) { showToast('Type the name of the person taking the items.', 'warning'); return; }
+      const moves = (q.needs || []).map(n => { const left = Math.max(0, n.qty - rentFlow(n.item_id).released), it = rentItem(n.item_id) || {}; const k = rent.rel[n.item_id] === undefined ? Math.min(left, Number(it.available) || 0) : rent.rel[n.item_id]; return { action: 'OUT', item_id: n.item_id, qty: Math.min(k, left), condition: String(rent.cond || '').trim(), note: '', due_date: q.returnDate || e.dateTo || '', assigned_to: String(rent.who).trim(), skipZero: true }; }).filter(m => m.qty > 0);
+      if (!moves.length) { showToast('Nothing to release. Put a number on at least one line.', 'warning'); return; }
+      if (!tapLock('rent-rel', 3000)) return;
+      const acct = evbAccount(e);
+      const out = await postPlain('Equipment_Move', { batch_id: 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), doc_number: e.id, client: acct ? acct.name : (e.client || e.org || ''), assigned_to: String(rent.who).trim(), business_date: getTodayDateStr(), moves });
+      if (out && out.ok) { showToast(`${moves.reduce((a, m) => a + m.qty, 0)} item(s) released to ${String(rent.who).trim()}.`); rent.rel = {}; try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {} await rentLoadEq(); return; }
+      showToast((out && out.error) || 'The release was not saved.', 'error');
+    }
+    async function rentTakeBack() {
+      const e = evbFind(rent.id); if (!e || !rent.eq) return;
+      const open = rentOpenRows(), moves = []; let anyBad = false, chg = 0; const lines = [];
+      for (const o of open) {
+        const b = rent.back[o.item_id] || { good: o.qty, damaged: 0, lost: 0 };
+        if (b.good + b.damaged + b.lost > o.qty) { showToast(`${o.item_name}: you counted ${b.good + b.damaged + b.lost} but only ${o.qty} went out.`, 'warning'); return; }
+        if (b.damaged + b.lost) anyBad = true;
+        const c = rentChargeOf(o); chg += c;
+        if (b.good) moves.push({ action: 'IN', item_id: o.item_id, qty: b.good, condition: 'ok' });
+        if (b.damaged) moves.push({ action: 'DAMAGED', item_id: o.item_id, qty: b.damaged, note: String(rent.note || '').trim(), charge: 0 });
+        if (b.lost) moves.push({ action: 'LOST', item_id: o.item_id, qty: b.lost, note: String(rent.note || '').trim(), charge: 0 });
+        if (c > 0.004) lines.push({ name: `${o.item_name} ${b.lost && !b.damaged ? 'lost' : b.damaged && !b.lost ? 'damaged' : 'damaged / lost'} x${b.damaged + b.lost} (${e.id})`, price: c });
+      }
+      if (anyBad && String(rent.note || '').trim().length < 3) { showToast('Write what happened to the damaged or lost items.', 'warning'); return; }
+      if (!moves.length) { showToast('Count at least one item.', 'warning'); return; }
+      if (!tapLock('rent-back', 3000)) return;
+      const acct = evbAccount(e), who = acct ? acct.name : (e.client || e.org || '');
+      const out = await postPlain('Equipment_Move', { batch_id: 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), doc_number: e.id, client: who, business_date: getTodayDateStr(), moves });
+      if (!(out && out.ok)) { showToast((out && out.error) || 'The return was not saved.', 'error'); return; }
+      rent.back = {}; rent.chg = {}; rent.note = '';
+      try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {}
+      await rentLoadEq();
+      if (lines.length) {   // the damage is its own charge: an order slip with its own OS, paid now or to A/R for an agreed client
+        closeModal('rent-modal'); closeModal('evb-modal'); switchTab('pos');
+        if (currentOrder.activeTabId) detachLoadedTab();
+        setOrderType('Take-Out'); renderOrderTypeDetail(); { const ti = document.getElementById('takeout-customer-name'); if (ti) ti.value = `${who} (rental ${e.id})`.slice(0, 80); }
+        lines.forEach(l => { const it = { id: 'OTH-' + Date.now().toString(36) + (++_ocSeq), name: l.name.slice(0, 80), price: scR2(l.price), qty: 1, note: '', other: true }; logOrderQty(it, 1); currentOrder.items.push(it); });
+        renderCart();
+        showToast(`Return recorded. The damage (${formatPHP(chg)}) is on this order slip: bill it out (cash, or Charge / A/R for an agreed client). Then refund the deposit in the Rental window.`, 'warning');
+        return;
+      }
+      showToast('Return recorded. All items are counted.');
+    }
+    async function rentRefund() {
+      const e = evbFind(rent.id), c = e && sdHeldOf(e); if (!c) return;
+      if (!rent.idBack) { showToast('Tick that the ID was given back first.', 'warning'); return; }
+      if (!requireTill()) return; if (!tapLock('sd-refund', 3000)) return;
+      const out = await postPlain('Deposit_Refund', { collection_id: c.id, id_returned: true, date: getTodayDateStr(), cashier: appState.cashier || 'POS' });
+      if (out && out.ok) {
+        c.status = out.status || 'Refunded (ID returned)';
+        if (out.refund_id && !(appState.collections || []).some(x => x.id === out.refund_id)) appState.collections.push({ id: out.refund_id, date: out.date || getTodayDateStr(), time: getCurrentTimeStr(), clientName: c.clientName, type: SD_TYPE + ' Refund', basis: 'Refund', amount: -Math.abs(Number(c.amount) || 0), contractTotal: 0, method: c.method || 'Cash', targetDate: getTodayDateStr(), notes: `Refund of ${c.id} (${e.id}), ID returned`, status: 'Refunded', cashier: appState.cashier });
+        saveAppState(); try { renderCollectionsTable(); renderEventsBoard(); renderRefunds(); } catch (x) {}
+        showToast(out.duplicate ? `${c.id} was already refunded.` : `Give ${formatPHP(c.amount)} back to ${c.clientName} (${c.method || 'Cash'}). Refund ${out.refund_id}.`, 'warning');
+        renderRent(); return;
+      }
+      showToast((out && out.error) || 'The deposit was not refunded.', 'error');
+    }
+    function rentCardHtml(e, cancelled) {
+      const q = rentEq(e); if (cancelled || (!q.rental && !(q.needs || []).length)) return '';
+      const held = sdHeldOf(e), out = (appState.equipmentOut || []).filter(j => j.doc_number === e.id).reduce((a, j) => a + (j.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0), 0);
+      const bits = [q.rental && q.deposit > 0.004 ? (held ? `Deposit ${formatPHP(held.amount)} held` : sdList(e).length ? 'Deposit refunded' : `Deposit ${formatPHP(q.deposit)} not taken`) : '', out ? `${out} item(s) out` : ''].filter(Boolean);
+      return `<div class="mt-1.5 flex flex-wrap items-center gap-1.5"><button type="button" onclick="openRent('${rentQ(e.id)}')" data-testid="rent-open" class="px-2.5 py-1 rounded-lg border border-violet-300 bg-violet-50 hover:bg-violet-100 text-[10px] font-extrabold text-violet-900">${q.rental ? 'Rental: deposit, pick-up and return' : 'Equipment: release and take back'}</button>${bits.length ? `<span class="text-[10px] font-semibold text-violet-900">${escHtml(bits.join(' · '))}</span>` : ''}</div>`;
+    }
+
+    // ===== Refunds: one place to find anything that can be given back, and clear it =====
+    let refundsQ = '';
+    function openRefunds(q) { try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {} refundsQ = q || ''; const i = document.getElementById('rf-q'); if (i) i.value = refundsQ; openModal('refunds-modal'); renderRefunds(); setTimeout(() => { const x = document.getElementById('rf-q'); if (x) x.focus(); }, 120); }
+    /** Everything refundable right now, newest first. Each row says what it is, how much, and which existing screen does the refund. */
+    function refundables() {
+      const rows = [], cols = appState.collections || [];
+      cols.forEach(c => {
+        const amt = Number(c.amount) || 0; if (!(amt > 0.004)) return;
+        if (c.type === SD_TYPE && c.status === SD_HELD) { const doc = String(c.notes || '').split(' ')[0]; rows.push({ kind: 'Security deposit', ref: c.id, who: c.clientName, amt, date: c.date, more: `${doc} · ID: ${sdIdText(c)}`, find: [doc], act: `openRent('${rentQ(doc)}')`, btn: 'Open the rental' }); return; }
+        if (colVoidable(c)) { rows.push({ kind: 'Deposit / reservation fee held', ref: c.id, who: c.clientName, amt, date: c.date, more: `${c.type}${c.notes ? ' · ' + c.notes : ''}`, act: `colVoid('${rentQ(c.id)}')`, btn: 'Void and refund' }); return; }
+        if (keyReturnable(c)) rows.push({ kind: 'Key deposit', ref: c.id, who: c.clientName, amt, date: c.date, more: 'The guest is no longer in the room', act: `orphanKeyDeposit('${rentQ(c.id)}', true)`, btn: 'Return the key deposit', owner: true });
+      });
+      (appState.transactions || []).filter(t => t.source === 'Royalty' && !t.voided).forEach(t => { const left = scR2((Number(t.passThrough) || 0) - royaltyPaidOut(t)); if (left > 0.004) rows.push({ kind: "Royalty bill: client's share", ref: t.id, who: t.detail || '', amt: left, date: t.date, more: t.poRef ? 'PO ' + t.poRef : 'Still to pay back', act: `closeModal('refunds-modal');openRoyalty()`, btn: 'Open royalty bills' }); });
+      siReg().filter(x => siIsLive(x)).forEach(x => { let S = null; try { S = siSummary(x); } catch (e) {} if (S && S.refundable > 0.004) rows.push({ kind: 'Service Invoice overpaid', ref: x.id, who: x.client, amt: S.refundable, date: x.date, more: 'Paid more than the invoice', act: `siRefund('${rentQ(x.id)}')`, btn: 'Refund the excess' }); });
+      return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    }
+    /** A paid sale found by its OS (or SI): money can be given back, all or part. */
+    function saleRefundable(t) {
+      if (!t || t.voided || t.source === 'A/R Collection' || t.source === 'Royalty') return 0;
+      const pm = String(t.paymentMethod || '');
+      if (!/^(Cash|GCash|Card|Split|Mixed)/i.test(pm)) return 0;
+      const done = (appState.cashOuts || []).filter(c => c.category === 'Sale Refund' && c.ref === t.id && !c.voided).reduce((a, c) => a + (Number(c.amount) || 0), 0);
+      return Math.max(0, scR2((Number(t.netAmount) || 0) - done));
+    }
+    function renderRefunds() {
+      const box = document.getElementById('rf-body'); if (!box) return;
+      const q = String(refundsQ || '').trim().toLowerCase(), all = refundables();
+      const hit = r => !q || [r.ref, r.who, r.kind, r.more].concat(r.find || []).join(' ').toLowerCase().includes(q);
+      const rows = all.filter(hit);
+      const sales = q.length >= 3 ? (appState.transactions || []).filter(t => saleRefundable(t) > 0.004 && [t.id, t.siNumber, t.osNumber, t.detail].join(' ').toLowerCase().includes(q)).slice(0, 12) : [];
+      const row = r => `<div class="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5 border-b border-stone-100" data-testid="rf-row"><div class="min-w-0"><div class="font-extrabold text-slate-900">${escHtml(r.kind)} <span class="font-mono font-bold text-slate-500">${escHtml(r.ref)}</span></div><div class="text-[11px] text-slate-600 break-words">${escHtml(r.who || '')}${r.date ? ' · ' + escHtml(prettyDay(r.date)) : ''}${r.more ? ' · ' + escHtml(r.more) : ''}</div></div>
+        <div class="text-right shrink-0"><div class="font-mono font-extrabold">${formatPHP(r.amt)}</div>${r.owner && !isOwnerRole() ? '<div class="text-[10px] text-slate-500">Owner or manager</div>' : `<button type="button" onclick="${r.act}" class="mt-1 px-2.5 py-1 rounded-lg bg-rose-800 hover:bg-rose-700 text-white font-bold text-[11px]">${escHtml(r.btn)}</button>`}</div></div>`;
+      const srow = t => `<div class="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5 border-b border-stone-100" data-testid="rf-sale"><div class="min-w-0"><div class="font-extrabold text-slate-900">Paid sale <span class="font-mono font-bold text-slate-500">${escHtml(t.id)}</span></div><div class="text-[11px] text-slate-600">${escHtml(t.detail || t.orderType || '')} · ${escHtml(prettyDay(t.date))} · ${escHtml(t.paymentMethod || '')} · paid ${formatPHP(t.netAmount)}</div></div>
+        <div class="text-right shrink-0"><div class="font-mono font-extrabold">up to ${formatPHP(saleRefundable(t))}</div><button type="button" onclick="saleRefund('${rentQ(t.id)}')" class="mt-1 px-2.5 py-1 rounded-lg bg-rose-800 hover:bg-rose-700 text-white font-bold text-[11px]">Refund all or part</button></div></div>`;
+      box.innerHTML = (rows.length ? rows.map(row).join('') : `<p class="p-4 text-center text-slate-500">${all.length ? 'Nothing held matches.' : 'No deposits or excess payments are waiting to be given back.'}</p>`)
+        + (q.length >= 3 ? `<div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600 border-y border-stone-200">Paid sales matching "${escHtml(refundsQ)}"</div>${sales.length ? sales.map(srow).join('') : '<p class="p-3 text-slate-500">No paid sale matches. Type the OS number, the SI number or the customer.</p>'}` : '<p class="px-3 py-2 text-[11px] text-slate-500">To refund a paid sale, type its OS number, SI number or the customer above.</p>');
+    }
+    async function saleRefund(id) {
+      const t = findTx(id), max = saleRefundable(t); if (!(max > 0.004)) { showToast('Nothing left to refund on this sale.', 'warning'); return; }
+      { const bm = siBlockMsg([t.id]); if (bm) { showToast(bm, 'warning'); return; } }
+      if (!requireTill()) return;
+      const raw = window.prompt(`Refund on ${t.id} (paid ${formatPHP(t.netAmount)} by ${t.paymentMethod}).\n\nHow much goes back? Up to ${formatPHP(max)}.`, String(max)); if (raw === null) return;
+      const amount = scR2(raw); if (!(amount > 0 && amount <= max + 0.004)) { showToast(`Enter an amount up to ${formatPHP(max)}.`, 'warning'); return; }
+      const reason = (window.prompt('Why is the money given back? (required)', '') || '').trim(); if (reason.length < 4) { showToast('A reason is required.', 'warning'); return; }
+      const pm = String(t.paymentMethod || 'Cash'), method = /^GCash/i.test(pm) ? 'GCash' : /^Card/i.test(pm) ? 'Card' : 'Cash';
+      if (!tapLock('sale-refund', 3000)) return;
+      const out = await postWithApproval('Sale_Refund', { txn_id: t.id, amount, reason, method, date: getTodayDateStr(), client_name: t.detail || '', cashier: appState.cashier || 'POS' }, `Refund ${formatPHP(amount)} on ${t.id}`);
+      if (out && out.cancelled) { showToast('Cancelled. Nothing was refunded.', 'warning'); return; }
+      if (out && out.ok) {
+        if (!(appState.cashOuts || []).some(c => c.id === out.refund_id)) appState.cashOuts.push({ id: out.refund_id, date: out.date || getTodayDateStr(), time: getCurrentTimeStr(), category: 'Sale Refund', supplierId: '', billId: '', voided: false, voidReason: '', payee: t.detail || '', ref: t.id, amount, source: method === 'Cash' ? 'Cash Drawer' : 'Other', notes: `Refund on ${t.id}: ${reason}` });
+        saveAppState(); try { renderSalesSummary(); renderCashOutTable(); } catch (x) {} renderRefunds();
+        showToast(out.duplicate ? 'This refund was already recorded.' : `Give ${formatPHP(amount)} back (${method}). Refund ${out.refund_id} is recorded on ${t.id}.`, 'warning');
+        return;
+      }
+      showToast((out && out.error) || 'The refund was not saved.', 'error');
     }
 
     // ---- Void a held reservation fee / downpayment (event or function hall) and give the money back ----
@@ -15747,6 +16061,8 @@ const eynsPush = (() => {
       if (!tx) return;
       { const bm = siBlockMsg([tx.id]); if (bm) { showToast(bm, 'warning'); return; }
         if (tx.source === 'A/R Collection' && siReg().some(x => siIsLive(x) && x.id === tx.siNumber)) { showToast(`${tx.id} is a payment on Service Invoice ${tx.siNumber}. Reverse it from the invoice.`, 'warning'); return; } }
+      { const rf = (appState.cashOuts || []).filter(c => c.category === 'Sale Refund' && c.ref === tx.id && !c.voided).reduce((t, c) => t + (Number(c.amount) || 0), 0);
+        if (rf > 0.004) { showToast(`${formatPHP(rf)} was already refunded on ${tx.id} (Refunds). Voiding it too would take that money out twice. Refund the rest in Refunds instead.`, 'warning'); return; } }
 
       showConfirmDialog(
         `Void Transaction ${tx.id}?`,

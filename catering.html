@@ -1377,6 +1377,10 @@
         venue: q.eventVenue || '', venueKey: evVenueKey(q.eventVenue), dateFrom: sp.from, dateTo: sp.to, timeText: q.eventTime || '', startMin: t.start, endMin: t.end,
         pax: Number(q.paxCount) || 0, total: Math.round((Number(q.grandTotal) || 0) * 100) / 100, balance: Math.round((Number(q.balanceDue) || 0) * 100) / 100,
         accountId: q.posAccountId || '', closed: Boolean(q.eventClose), billed: Boolean(q.eventPosting), bill: q.postBill || undefined,
+        // What the booking takes from the stock room, and a rental's refundable security deposit and return date. The POS releases the items,
+        // takes them back, and holds and refunds the deposit; the POS script matches the lines to the equipment list.
+        eq: { rental: q.bookingCategory === 'rental', deposit: q.bookingCategory === 'rental' && (q.securityDepositMode || 'refund') === 'refund' ? Math.max(0, Number(q.securityDeposit) || 0) : 0,
+          returnDate: q.bookingCategory === 'rental' ? sp.to : '', lines: (q.selectedServiceLines || []).map(l => ({ sid: String(l.id || ''), name: String(l.name || ''), qty: eqLineQty(l, q) })).filter(l => l.qty > 0) },
         // The tables planned in the BEO, so the POS can take reserved seating against them (names stay in the POS)
         tables: Array.isArray(q.stylingSpecs && q.stylingSpecs.tablePlan) ? q.stylingSpecs.tablePlan.map(t => ({ id: t.id, name: t.name, kind: t.kind, shape: t.shape, seats: Number(t.seats) || 0 })) : undefined
       };
@@ -1867,8 +1871,8 @@
               <div><h2 className="font-serif text-lg font-bold text-espresso-950">Equipment release and return</h2>
                 <div className="text-[11px] text-espresso-800/75">{docNo} · {eqDocName(q)}{(() => { const sp = evSpan(q); return sp ? ` · ${sp.from}${sp.to !== sp.from ? ' to ' + sp.to : ''}` : ''; })()}</div></div>
               <div className="flex flex-wrap gap-2">
-                {canMove && toGo > 0 && <button type="button" onClick={() => onMove('out')} data-testid="eq-tab-release" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Release equipment</button>}
-                {canMove && openRows.length > 0 && <button type="button" onClick={() => onMove('in')} data-testid="eq-tab-return" className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">Take back and check</button>}
+                <span className="text-[11px] font-semibold text-espresso-800/75" data-testid="eq-in-pos">Release, take back and the deposit are done in the POS: Events board, this booking, Rental.</span>
+
                 <button type="button" onClick={onPrint} data-testid="eq-tab-print" className="px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-espresso-950 text-xs font-extrabold">Print release / return form</button>
               </div>
             </div>
@@ -1893,7 +1897,7 @@
               {pend.map(p => (
                 <div key={p.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2" data-testid="eq-tab-pending">
                   <span><strong>{eqMoney(p.total)}</strong> not yet billed in the POS ({p.lines.join(', ')})</span>
-                  {canMove && <button type="button" onClick={() => onBillPending(p)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Bill it in the POS</button>}
+                  <span className="text-[11px] text-espresso-800/75">Charge it in the POS on an order slip (own OS).</span>
                 </div>))}
               {charged > 0 && pend.length === 0 && <div className="text-[11px] text-emerald-800 font-bold">All charges are billed in the POS.</div>}
             </section>
@@ -1932,12 +1936,12 @@
           {eq.pending.filter(p => p.doc_number === docNo).map(p => (
             <div key={p.batch_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs" data-testid="eq-pending-doc">
               <span><strong>{eqMoney(p.total)}</strong> damage / loss not yet billed ({p.lines.join(', ')})</span>
-              {canMove && <button type="button" onClick={() => onBillPending(p)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 font-extrabold">Bill it in the POS</button>}
+              <span className="text-[11px] text-espresso-800/75">Charge it in the POS on an order slip (own OS).</span>
             </div>))}
           {canMove ? (
             <div className="flex flex-wrap gap-2">
-              {toGo > 0 && <button type="button" onClick={() => onMove('out')} data-testid="eq-release-btn" className="px-3.5 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold">Release equipment</button>}
-              {openRows.length > 0 && <button type="button" onClick={() => onMove('in')} data-testid="eq-return-btn" className="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">Take back and check</button>}
+              <span className="text-[11px] font-semibold text-espresso-800/75" data-testid="eq-in-pos">Release, take back and the deposit are done in the POS: Events board, this booking, Rental.</span>
+
             </div>
           ) : <div className="text-[11px] text-espresso-800/70">Sign in to release or take back equipment.</div>}
         </section>
@@ -2317,7 +2321,7 @@
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs"><strong className="text-espresso-950">{g.client}</strong> <span className="font-mono text-espresso-800">{g.docNumber}</span> <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cream-100 text-[9px] font-bold">{kindOf(g.docNumber)}</span> · with {g.who || '?'}</div>
                         <div className="flex items-center gap-2"><span className={`text-[11px] font-extrabold ${late ? 'text-red-700' : dueToday ? 'text-amber-800' : 'text-espresso-800'}`}>{late ? `OVERDUE ${late} day${late === 1 ? '' : 's'}` : dueToday ? 'Due back today' : g.due ? `Due back ${g.due}` : 'No due date'}</span>
-                          {canMove && <button type="button" onClick={() => onMove(g.docNumber, 'in')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-[11px] font-extrabold">Take back and check</button>}</div>
+                          <span className="text-[10px] text-espresso-800/70">Take back in the POS</span></div>
                       </div>
                       <div className="text-[11px] text-espresso-800">{g.rows.map(r => `${r.qty} × ${r.item_name}`).join(' · ')}</div>
                     </div>); })}
@@ -2340,7 +2344,7 @@
                   {eq.pending.map(p => (
                     <div key={p.batch_id} className="flex flex-wrap items-center justify-between gap-2 text-xs border-t border-cream-100 pt-1.5" data-testid={'eq-pend-' + p.batch_id}>
                       <span><strong>{p.client}</strong> <span className="font-mono">{p.doc_number}</span> · {p.lines.join(', ')} · <strong className="font-mono">{eqMoney(p.total)}</strong></span>
-                      {canMove && <button type="button" onClick={() => onBillPending(p)} className="px-3 py-1.5 rounded-lg bg-espresso-950 text-gold-300 text-[11px] font-extrabold">Bill it in the POS</button>}
+                      <span className="text-[10px] text-espresso-800/70">Charge it in the POS</span>
                     </div>))}
                 </section>
                 <section className="bg-white rounded-2xl border border-cream-200 p-4 space-y-2" data-testid="eq-repair">
