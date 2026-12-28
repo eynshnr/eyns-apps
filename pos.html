@@ -1928,7 +1928,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-210</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-211</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -11957,19 +11957,20 @@ const eynsPush = (() => {
     }
 
     // Guest leaves earlier than booked: owner only. The room sale is reduced; paid nights are refunded (or kept as credit).
-    async function shortenRoomStay() {
-      if (!isOwnerRole()) { showToast('Only the owner or manager can shorten a stay.', 'warning'); return; }
-      if (!(await ownerCodeGate('Shorten the stay'))) return;
+    async function shortenRoomStay(opt) {
+      opt = opt || {};   // opt.preset: nights the guest actually stayed (from the check-out question); then the cashier may do it with the approval password
+      if (!opt.preset && !isOwnerRole()) { showToast('Only the owner or manager can shorten a stay.', 'warning'); return; }
+      if (!(await ownerCodeGate('Shorten the stay', !!opt.preset))) return;
       if (!requireTill()) return;
       const room = appState.rooms.find(r => r.number === document.getElementById('folio-room-number').value);
       if (!room || !room.guest) return;
       const g = room.guest; const cur = g.nights;
       if (cur <= 1) { showToast('A 1-night stay cannot be shortened. Check the guest out instead.', 'warning'); return; }
-      const nRaw = window.prompt(`${g.name} booked ${cur} night(s). New total number of nights (1 to ${cur - 1}):`, String(cur - 1));
+      const nRaw = opt.preset ? String(opt.preset) : window.prompt(`${g.name} booked ${cur} night(s). New total number of nights (1 to ${cur - 1}):`, String(cur - 1));
       if (nRaw === null) return;
       const newN = parseInt(nRaw, 10);
       if (!(newN >= 1 && newN < cur)) { showToast(`Enter a number from 1 to ${cur - 1}.`, 'warning'); return; }
-      const reason = (window.prompt('Reason for the early departure (required):', '') || '').trim();
+      const reason = (window.prompt('Reason for the early departure (required):', opt.preset ? 'Guest checked out early' : '') || '').trim();
       if (reason.length < 3) { showToast('A reason is required.', 'warning'); return; }
       if (!tapLock('shorten', 3000)) return;
       const perNight = room.rate + (g.extraBeds || 0) * 400;
@@ -12019,6 +12020,12 @@ const eynsPush = (() => {
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       openFolioModal(room); renderRoomRack(); renderSalesSummary();
       showToast(`Stay shortened to ${newN} night(s). Room sale reduced by ${formatPHP(reduced)}.`);
+      return true;
+    }
+    /** Nights the guest has actually stayed by today (at least 1). */
+    function nightsStayed(g) {
+      const a = Date.parse(String(g.checkInDate || '') + 'T00:00:00'), b = Date.parse(getTodayDateStr() + 'T00:00:00');
+      return (isFinite(a) && isFinite(b)) ? Math.max(1, Math.round((b - a) / 864e5)) : (Number(g.nights) || 1);
     }
 
     function quickPostRoomFood() {
@@ -12060,6 +12067,17 @@ const eynsPush = (() => {
         const kb = document.getElementById('folio-key-box'); if (kb) { kb.scrollIntoView({ block: 'center', behavior: 'smooth' }); kb.classList.add('ring-4', 'ring-amber-400'); setTimeout(() => kb.classList.remove('ring-4', 'ring-amber-400'), 1800); }
         return;
       }
+      // Leaving before the last booked night: the unused nights must not stay in sales by accident (Room 7, Dec 23).
+      { const stayed = nightsStayed(g);
+        if ((Number(g.nights) || 1) > stayed && g.earlyOutKept !== getTodayDateStr()) {
+          if (window.confirm(`${g.name} booked ${g.nights} night(s) but is leaving after ${stayed}.\n\nOK = shorten the stay to ${stayed} night(s) first (approval password; paid nights are refunded).\nCancel = keep all ${g.nights} nights.`)) {
+            const done = await shortenRoomStay({ preset: stayed });
+            if (done) showToast(`Stay shortened to ${stayed} night(s). Check the bill, then press Check out again.`, 'warning');
+            return;
+          }
+          if (!window.confirm(`Charge ${g.name} for all ${g.nights} booked nights, even though they are leaving after ${stayed}?`)) return;
+          g.earlyOutKept = getTodayDateStr(); saveAppState();
+        } }
       const keyReturned = _folioKeyChoice === true;
       let wantSi = !!folioIssueSI; let typedSi = '';
       const roomRevenueFull = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
@@ -14411,10 +14429,18 @@ const eynsPush = (() => {
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
     async function evbPost() {
       const e = evbFind(evbb.id); if (!e) return;
-      const mode = evbb.mode, total = evbTotalOf(e), acct = evbAccount(e);
+      let mode = evbb.mode; const total = evbTotalOf(e), acct = evbAccount(e);
       if (evbb.adj && String(evbb.adj.reason || '').trim().length < 4) { showToast('Type why the price changed first.', 'warning'); return; }
       if (evbb.adj && evbb.adj.lines.some(l => !String(l.name || '').trim())) { showToast('Every line needs a name.', 'warning'); return; }
-      if (!(total > 0)) { showToast('The bill total is zero. Nothing to post.', 'warning'); return; }
+      // A free event or rental (₱0) is still posted, so it takes an OS number and leaves "still to bill"; it needs a reason and the owner's approval.
+      evbb.free = '';
+      if (!(total > 0.004)) {
+        const b0 = e.bill || {}, why = String(b0.specialReason || '').trim();
+        const r0 = window.prompt(`This bill is ₱0 (free of charge). It will still get an OS number.\n\nWhy is it free?`, why || 'Free of charge: ');
+        if (r0 === null) return;
+        if (String(r0).trim().length < 4) { showToast('Type why it is free (at least a few words).', 'warning'); return; }
+        evbb.free = String(r0).trim().slice(0, 200); evbb.mode = mode = 'fully_paid';
+      }
       const deps = evbDeposits(e).filter(d => evbb.dep.has(d.id)), depAmt = scR2(deps.reduce((t, d) => t + d.amount, 0));
       if (depAmt > total + 0.004) { showToast('The deposits ticked are more than the bill. Untick one.', 'warning'); return; }
       if (mode === 'charge_ar' && !acct) {   // the client on the quotation is not a POS account yet: create it, then post
@@ -14432,7 +14458,7 @@ const eynsPush = (() => {
       const xs = mode === 'fully_paid' ? evbXsTicked(e).map(x => x.t) : [], xsAmt = scR2(xs.reduce((t, x) => t + arRemaining(x), 0));
       const go = async () => {
         let si = '';
-        if (mode === 'fully_paid') { const r = await askSiNumber({ title: `Service Invoice for ${who} (optional)`, amount: scR2(total + xsAmt), canSkip: true }); if (!r) return; si = r.skip ? '' : (r.si || ''); }
+        if (mode === 'fully_paid' && !evbb.free) { const r = await askSiNumber({ title: `Service Invoice for ${who} (optional)`, amount: scR2(total + xsAmt), canSkip: true }); if (!r) return; si = r.skip ? '' : (r.si || ''); }
         showConfirmDialog(mode === 'fully_paid' ? 'Post as fully paid sale?' : 'Post as charge to A/R?',
           `${who}\n${e.occasion || 'Event'} (${e.id})\nSale date: ${prettyDay(evbb.date)}\nBill: ${formatPHP(total)}${evbb.adj ? ` (quotation ${formatPHP(scR2(e.total))}, special price: ${evbb.adj.reason.trim()})` : ''}\nDeposits applied: ${formatPHP(depAmt)}\n${xsAmt > 0 ? `Extra charges paid too: ${formatPHP(xsAmt)} (${xs.length} slip${xs.length > 1 ? 's' : ''})\n` : ''}${mode === 'fully_paid' ? `Collect now: ${formatPHP(scR2(total - depAmt + xsAmt))} by ${evbb.method}\nService Invoice: ${si || 'none yet (issue it later)'}` : `Left on A/R: ${formatPHP(scR2(total - depAmt))}`}`,
           () => evbSend(e, mode, who, si, deps, acct, xs));
@@ -14447,7 +14473,8 @@ const eynsPush = (() => {
         room_amount: evbb.adj ? scR2((Number(b.roomAmount) || 0) * Math.min(1, evbTotalOf(e) / Math.max(1, Number(e.total) || 1))) : (Number(b.roomAmount) || 0),
         quote_total: scR2(!evbb.adj && b.specialReason && Number(b.listTotal) > 0 ? Number(b.listTotal) : e.total),
         adjust_reason: evbb.adj ? evbb.adj.reason.trim() : (b.specialReason ? 'Special price from the Events Builder: ' + String(b.specialReason).trim() : ''),
-        mode, payment_method: mode === 'fully_paid' ? evbb.method : '', cr_number: evbb.or.trim(), si_number: si, deposit_collection_ids: deps.map(d => d.id), cashier: appState.cashier || 'POS'
+        mode, payment_method: evbb.free ? 'No charge' : (mode === 'fully_paid' ? evbb.method : ''), cr_number: evbb.or.trim(), si_number: si, deposit_collection_ids: deps.map(d => d.id), cashier: appState.cashier || 'POS',
+        free_reason: evbb.free || ''
       };
       // Every charge carries an OS number: the event bill takes the next one in the till's series (the quote number stays as its reference).
       if (!(await ensureNumbers({ os: true }))) { showToast('Could not get an OS number. Nothing was posted.', 'error'); return; }
