@@ -27,10 +27,10 @@ main{max-width:1240px;margin:auto;padding:24px}
 .c i{font-style:normal;background:#fff;border-radius:50%;width:50px;height:50px;display:grid;place-items:center}
 .c:not(:disabled):hover{transform:translateY(-5px) rotate(-2deg)}
 .c.used{background:none;box-shadow:inset 0 0 0 2px var(--line);color:var(--soft);font:600 14px Figtree,sans-serif}.c.won{color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold);font:400 20px var(--show)}
-.wins{list-style:none;margin:28px 0;padding:0;max-width:520px}.wins li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.wins b{color:var(--gold)}
+.wins{list-style:none;margin:28px 0;padding:0;max-width:520px}.wins li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.wins b{color:var(--gold)}.wins .how{color:var(--soft);margin-left:auto}
 summary{cursor:pointer;color:var(--soft);font-weight:600;padding:8px 0}details{max-width:420px}
 .bill{display:block}.bill svg{display:block;width:100%}.zero{display:grid;place-items:center;height:46px;border-radius:4px;border:2px dashed var(--line);color:var(--soft)}
-#cash label{display:grid;grid-template-columns:100px 1fr 90px;gap:16px;align-items:center;margin:12px 0}#cash input{background:var(--deep);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;width:100%}
+#cash label{display:grid;grid-template-columns:100px 1fr 90px;gap:16px;align-items:center;margin:12px 0}#cash .least{grid-template-columns:1fr 90px}#cash input{background:var(--deep);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;width:100%}
 dialog{border:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:var(--deep);color:var(--text);padding:20px;overflow:auto;text-align:center}
 dialog[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px}
 .sc{position:relative;width:min(330px,80vw,56dvh);aspect-ratio:3/4;flex:none;border-radius:22px;overflow:hidden;background:#fffaf0;color:var(--ink)}
@@ -68,22 +68,25 @@ function mix(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j]
 
 const color=i=>COL[(i*2+Math.floor(i/6))%5];
 // deck card: {p: pesos, by: player index once picked, open: scratched}; the last entry in years is the current player
-const deal=n=>{const d=[];Object.entries(n).forEach(([v,k])=>{for(let i=0;i<k;i++)d.push({p:+v})});return{n,deck:mix(d),years:[0]}};
+const deal=(n,min=1000)=>{const d=[];Object.entries(n).forEach(([v,k])=>{for(let i=0;i<k;i++)d.push({p:+v})});return{n,min,deck:mix(d),years:[0]}};
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 S=S||deal({1000:1,500:3,100:10,0:42});
 const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const me=()=>S.years.length-1,mine=p=>S.deck.filter(d=>d.by===p),won=p=>sum(mine(p).filter(d=>d.open).map(d=>d.p)),left=()=>S.years[me()]-mine(me()).length;
+// guaranteed minimum: once a player has opened all their cards, a bonus lifts them to S.min
+const minimum=()=>S.min??1000,bonus=p=>S.years[p]>0&&mine(p).filter(d=>d.open).length>=S.years[p]?Math.max(0,minimum()-won(p)):0,total=p=>won(p)+bonus(p);
 
 function draw(){
   const y=S.years[me()],k=left(),any=mine(me()).length;
   if(document.activeElement!==$('yrs')||+$('yrs').value!==y)$('yrs').value=y;
-  $('t1').textContent=!y?'How many years?':k?`Pick ${pl(k,'card')}!`:won(me())?`Won ${peso(won(me()))}!`:'All bokya!';
-  $('t2').textContent=`Player ${me()+1}`+(any&&k?`, ${peso(won(me()))} so far`:'');
+  $('t1').textContent=!y?'How many years?':k?`Pick ${pl(k,'card')}!`:total(me())?`Takes home ${peso(total(me()))}!`:'All bokya!';
+  $('t2').textContent=`Player ${me()+1}`+(any&&k?`, ${peso(won(me()))} so far`:bonus(me())?`: ${peso(won(me()))} from cards + ${peso(bonus(me()))} thank-you bonus`:'');
   $('minus').disabled=y<=any;$('rest').hidden=k<2||!any;$('next').hidden=!y||k>0;
   const B=$('board');B.replaceChildren(...S.deck.map((d,i)=>{const b=el('button',null,'c');b.style.setProperty('--c',color(i));
     if(d.by!=null){b.className='c used'+(d.open&&d.p?' won':'');b.textContent=d.open?(d.p?peso(d.p):'Bokya'):'';b.disabled=true}
     else{b.append(el('i',i+1));b.setAttribute('aria-label','Card '+(i+1));b.disabled=!k;b.onclick=()=>{d.by=me();store();scratch(i)}}return b}));
-  $('wins').replaceChildren(...S.years.map((v,p)=>{if(!mine(p).length)return'';const l=el('li');l.append(el('span',`Player ${p+1}, ${pl(v,'year')}`),el('b',peso(won(p))));return l}));
+  $('wins').replaceChildren(...S.years.map((v,p)=>{if(!mine(p).length)return'';const l=el('li');l.append(el('span',`Player ${p+1}, ${pl(v,'year')}`),el('span',bonus(p)?`${peso(won(p))} + ${peso(bonus(p))} bonus`:'','how'),el('b',peso(total(p))));return l}));
+  if(S.deck.some(d=>d.open)){const l=el('li');l.append(el('span','Total cash given'),el('b',peso(sum(S.years.map((_,p)=>total(p))))));$('wins').append(l)}
 }
 function setYears(v){const o=S.years[me()];v=Math.max(mine(me()).length,Math.min(60,Math.floor(v)||0));S.years[me()]=v;
   const short=left()-S.deck.filter(d=>d.by==null).length; // not enough cards: add bokya and reshuffle the untouched ones
@@ -92,7 +95,7 @@ function setYears(v){const o=S.years[me()];v=Math.max(mine(me()).length,Math.min
 $('plus').onclick=()=>setYears(S.years[me()]+1);$('minus').onclick=()=>setYears(S.years[me()]-1);
 $('yrs').onfocus=e=>e.target.select();$('yrs').onchange=e=>{setYears(+e.target.value);e.target.value=S.years[me()]};$('yrs').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('next').onclick=()=>{S.years.push(0);store();draw();scrollTo(0,0)};
-$('rest').onclick=()=>{const f=mix(S.deck.filter(d=>d.by==null)).slice(0,left());f.forEach(d=>{d.by=me();d.open=true});store();draw();const m=Math.max(...f.map(d=>d.p));m?cheer(m===TOP,$('fw2')):sad()};
+$('rest').onclick=()=>{const f=mix(S.deck.filter(d=>d.by==null)).slice(0,left());f.forEach(d=>{d.by=me();d.open=true});store();draw();const m=Math.max(bonus(me()),...f.map(d=>d.p));m?cheer(m===TOP,$('fw2')):sad()};
 
 /* one card at a time */
 let now=null,x,down=false,last,m=0;const cv=$('cv');
@@ -109,16 +112,18 @@ const check=()=>{if(now.open)return;const a=x.getImageData(0,0,cv.width,cv.heigh
 cv.onpointerdown=e=>{down=true;last=null;try{cv.setPointerCapture(e.pointerId)}catch(_){}rub(e)};cv.onpointermove=e=>{if(down&&!now.open)rub(e)};cv.onpointerup=cv.onpointercancel=()=>{if(down){down=false;check()}};
 function reveal(){if(now.open)return;now.open=true;down=false;store();draw();cv.className='off';$('under').removeAttribute('aria-hidden');$('open').hidden=true;$('done').hidden=false;$('done').textContent=left()?`Pick the next card (${left()} left)`:'Done';$('done').focus();now.p?cheer(now.p===TOP,$('fw')):sad()}
 $('open').onclick=reveal;$('done').onclick=()=>$('dlg').close();
-$('dlg').addEventListener('cancel',e=>{if(!now.open)e.preventDefault()});$('dlg').addEventListener('close',()=>{if(!now.open)reveal();if(!left())scrollTo(0,0)});
+$('dlg').addEventListener('cancel',e=>{if(!now.open)e.preventDefault()});$('dlg').addEventListener('close',()=>{if(!now.open)reveal();if(!left()){scrollTo(0,0);if(bonus(me()))cheer(false,$('fw2'))}});
 
 /* start over */
 [...BILLS,0].forEach(v=>{const l=el('label'),q=el('input');q.id='n'+v;q.type='number';q.min=0;q.max=300;q.value=S.n[v];l.append(v?bill(v):el('span','₱0','bill zero'),el('span',v?peso(v):'Bokya'),q);$('cash').append(l)});
+{const l=el('label'),q=el('input');q.id='min';q.type='number';q.min=0;q.step=100;q.value=minimum();l.className='least';l.append(el('span','Minimum pesos for each player'),q);$('cash').append(l)}
+const least=()=>Math.max(0,Math.floor(+$('min').value)||0);
 let sure=false,st;const counts=()=>Object.fromEntries([...BILLS,0].map(v=>[v,Math.max(0,Math.min(300,Math.floor(+$('n'+v).value)||0))]));
-const info=()=>{const n=counts();$('info').textContent=`${pl(sum(Object.values(n)),'card')}. Cash to prepare: ${peso(sum(BILLS.map(v=>v*n[v])))}.`};
+const info=()=>{const n=counts();$('info').textContent=`${pl(sum(Object.values(n)),'card')}. Cash to prepare: ${peso(sum(BILLS.map(v=>v*n[v])))}${least()?`, plus a bonus for anyone who finishes below ${peso(least())}`:''}.`};
 const calm=()=>{sure=false;clearTimeout(st);$('start').className='btn';$('start').textContent='Start over'};$('cash').oninput=()=>{info();calm()};info();
 $('start').onclick=()=>{const n=counts();if(!sum(Object.values(n))){$('info').textContent='Add at least one card.';return}
   if(S.deck.some(d=>d.by!=null)&&!sure){sure=true;$('start').className='btn sure';$('start').textContent='Tap again to erase this game';st=setTimeout(calm,5000);return}
-  S=deal(n);store();calm();$('set').open=false;draw();scrollTo(0,0)};
+  S=deal(n,least());store();calm();$('set').open=false;draw();scrollTo(0,0)};
 
 /* sound and fireworks */
 let A;function note(f,t=0,l=.25){try{A=A||new(window.AudioContext||webkitAudioContext)();const o=A.createOscillator(),g=A.createGain(),s=A.currentTime+t;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.16,s);g.gain.exponentialRampToValueAtTime(.001,s+l);o.connect(g).connect(A.destination);o.start(s);o.stop(s+l)}catch(e){}}
