@@ -16061,6 +16061,8 @@ const eynsPush = (() => {
       if (!tx) return;
       { const bm = siBlockMsg([tx.id]); if (bm) { showToast(bm, 'warning'); return; }
         if (tx.source === 'A/R Collection' && siReg().some(x => siIsLive(x) && x.id === tx.siNumber)) { showToast(`${tx.id} is a payment on Service Invoice ${tx.siNumber}. Reverse it from the invoice.`, 'warning'); return; } }
+      { const rf = (appState.cashOuts || []).filter(c => c.category === 'Sale Refund' && c.ref === tx.id && !c.voided).reduce((t, c) => t + (Number(c.amount) || 0), 0);
+        if (rf > 0.004) { showToast(`${formatPHP(rf)} was already refunded on ${tx.id} (Refunds). Voiding it too would take that money out twice. Refund the rest in Refunds instead.`, 'warning'); return; } }
 
       showConfirmDialog(
         `Void Transaction ${tx.id}?`,
