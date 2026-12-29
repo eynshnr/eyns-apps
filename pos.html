@@ -1935,7 +1935,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-215</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-216</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -12062,7 +12062,7 @@ const eynsPush = (() => {
             tx.voided = true; tx.arStatus = 'Voided';
             pushToGoogleSheets('Transaction_Update', { txn_id: tx.id, action: 'VOID', items: tx.items, grossAmount: 0, vatLess: 0, scDiscount: 0, netAmount: 0, status: 'Voided', reason: tx.voidReason });
           } else {
-            pushToGoogleSheets('Transaction_Update', { txn_id: tx.id, action: 'ADJUST', items: tx.items, grossAmount: tx.grossAmount, vatLess: 0, scDiscount: 0, netAmount: tx.netAmount, status: tx.arStatus || 'Paid', reason: tx.voidReason });
+            pushToGoogleSheets('Transaction_Update', { txn_id: tx.id, action: 'ADJUST', items: tx.items, grossAmount: tx.grossAmount, vatLess: 0, scDiscount: Number(tx.scDiscount) || 0, netAmount: tx.netAmount, status: tx.arStatus || 'Paid', reason: tx.voidReason });   // keeps the Senior / PWD share in the sheet
           }
         }
         g.billedRoom = Math.max(0, (g.billedRoom || 0) - cutAmt); reduced += cutAmt;
@@ -14370,7 +14370,9 @@ const eynsPush = (() => {
         if (document.getElementById('evb-bill-modal').classList.contains('hidden')) return;   // closed while loading
       }
       const e = evbFind(id); if (!e) { closeModal('evb-bill-modal'); showToast('This event is no longer on the board. It may have been changed or billed.', 'warning'); return; }
-      evbb.adj = null; evbb.pendOk = false; evbb.sd = null; evbb.id = id; evbb.acct = null; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
+      if (e.billed) { closeModal('evb-bill-modal'); showToast(`${e.id} is already billed${e.billedDate ? ' (' + prettyDay(e.billedDate) + ')' : ''}. Anything new goes on an order slip as an extra, with its own OS.`, 'warning'); return; }
+      // The sale date is the day the OS is issued, which is today: money received now is counted in today's cash box, whatever the event date.
+      evbb.adj = null; evbb.pendOk = false; evbb.sd = null; evbb.id = id; evbb.acct = null; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
       evbb.xs = new Set(evbExtras(e).filter(x => x.pre).map(x => x.t.id)); evbb.xsMore = false;
       renderEvbBill(); openModal('evb-bill-modal');
@@ -14499,7 +14501,7 @@ const eynsPush = (() => {
         ${evbSdHtml(e)}
         <div class="flex gap-2">${modeBtn('fully_paid', 'Fully paid now')}${modeBtn('charge_ar', 'Charge to A/R')}</div>
         <div class="grid grid-cols-2 gap-2">
-          <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" onchange="evbb.date=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" /></label>
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" max="${getTodayDateStr()}" onchange="evbb.date=this.value;renderEvbBill()" data-testid="evbb-date" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />${evbb.mode === 'fully_paid' && evbb.date !== getTodayDateStr() ? `<span class="block mt-1 text-[11px] font-bold text-amber-800" data-testid="evbb-date-warn">The cash box of ${escHtml(prettyDay(evbb.date))} will count this money, not today's.</span>` : ''}</label>
           ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
           <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
           : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? `${escHtml(acct.name)}${acct.picked && evbSquash(acct.name) !== evbSquash(e.client) && e.client ? `<span class="block text-[11px] text-slate-500">Chosen in the Events Builder (client on the quotation: ${escHtml(e.client)})</span>` : ''}` : evbNoAcctHtml(e)}</div>`}
@@ -14511,6 +14513,9 @@ const eynsPush = (() => {
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
     async function evbPost() {
       const e = evbFind(evbb.id); if (!e) return;
+      if (e.billed) { showToast(`${e.id} is already billed.`, 'warning'); closeModal('evb-bill-modal'); return; }
+      if (evbb.date > getTodayDateStr()) { showToast('The sale date cannot be after today.', 'warning'); return; }
+      if (evbb.mode === 'fully_paid' && evbb.date !== getTodayDateStr() && !window.confirm(`Sale date ${prettyDay(evbb.date)} is not today.\n\nMoney received now would be counted in that day's cash box, not today's. Keep ${prettyDay(evbb.date)}?`)) return;
       let mode = evbb.mode; const total = evbTotalOf(e), acct = evbAccount(e);
       if (evbb.adj && String(evbb.adj.reason || '').trim().length < 4) { showToast('Type why the price changed first.', 'warning'); return; }
       if (evbb.adj && evbb.adj.lines.some(l => !String(l.name || '').trim())) { showToast('Every line needs a name.', 'warning'); return; }
