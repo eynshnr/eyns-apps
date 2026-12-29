@@ -1935,7 +1935,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-216</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-217</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3272,6 +3272,7 @@
         <button type="button" onclick="voidEntireTransaction()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5">
           <i class="fa-solid fa-ban"></i> Void Entire Transaction
         </button>
+        <button type="button" id="edit-tx-pm-btn" onclick="changePayMethod(document.getElementById('edit-tx-id').value)" data-testid="edit-tx-pm" class="hidden px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-slate-800 font-bold text-xs shadow-xs">Change payment method</button>
         <button type="button" id="edit-tx-si-btn" onclick="issueSiLater(document.getElementById('edit-tx-id').value)" class="hidden px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold text-xs shadow-xs flex items-center gap-1.5">
           <i class="fa-solid fa-file-invoice"></i> Issue Service Invoice (document only)
         </button>
@@ -14872,6 +14873,30 @@ const eynsPush = (() => {
       return `<div class="mt-1.5 flex flex-wrap items-center gap-1.5"><button type="button" onclick="openRent('${rentQ(e.id)}')" data-testid="rent-open" class="px-2.5 py-1 rounded-lg border border-violet-300 bg-violet-50 hover:bg-violet-100 text-[10px] font-extrabold text-violet-900">${q.rental ? 'Rental: deposit, pick-up and return' : 'Equipment: release and take back'}</button>${bits.length ? `<span class="text-[10px] font-semibold text-violet-900">${escHtml(bits.join(' · '))}</span>` : ''}</div>`;
     }
 
+    // ===== Change only the payment method of a paid slip (Cash, Bank Payment, Card): the amount and the OS stay; the cash box moves =====
+    const PAYFIX_METHODS = ['Cash', 'GCash', 'Card'];
+    function payFixable(tx) { return !!(tx && !tx.voided && PAYFIX_METHODS.includes(String(tx.paymentMethod || '')) && (Number(tx.netAmount) > 0 || Number(tx.foodSettled) > 0 || /^PAY-R/.test(String(tx.id)))); }
+    async function changePayMethod(id) {
+      const tx = findTx(id); if (!payFixable(tx)) { showToast('Only a slip paid in cash, Bank Payment or card can have its payment method changed.', 'warning'); return; }
+      const pick = askPayMethod(`${tx.id} was recorded as ${payName(tx.paymentMethod)}. How was it really paid?`, tx.paymentMethod === 'Cash' ? 'GCash' : 'Cash', true);
+      if (!pick) return;
+      if (pick.method === tx.paymentMethod && !pick.ref) { showToast(`It is already ${payName(tx.paymentMethod)}. Nothing changed.`, 'warning'); return; }
+      const reason = (window.prompt('Why is the payment method changed? (required)', `Entered as ${payName(tx.paymentMethod)} by mistake`) || '').trim();
+      if (reason.length < 4) { showToast('A reason is required. Nothing changed.', 'warning'); return; }
+      if (!tapLock('pay-fix', 3000)) return;
+      const out = await postWithApproval('Pay_Method_Fix', { txn_id: tx.id, from: tx.paymentMethod, method: pick.method, ref: pick.ref, reason, cashier: appState.cashier || 'POS' }, `Change ${tx.id} to ${payName(pick.method)}`);
+      if (out && out.cancelled) { showToast('Cancelled. Nothing changed.', 'warning'); return; }
+      if (out && out.ok) {
+        const was = tx.paymentMethod; tx.paymentMethod = pick.method; if (pick.ref) tx.refNumber = pick.ref;
+        tx.voidReason = [tx.voidReason, `Paid by ${payName(pick.method)}, not ${payName(was)} (${getCurrentTimeStr()}): ${reason}`].filter(Boolean).join(' | ');
+        saveAppState(); try { renderSalesSummary(); } catch (x) {} try { closeModal('edit-tx-modal'); } catch (x) {}
+        const day = tx.date && tx.date !== getTodayDateStr() ? ` The cash box of ${prettyDay(tx.date)} changes, not today's.` : '';
+        showToast(`${tx.id} is now ${payName(pick.method)}. Amount and OS unchanged.${day}`, 'success');
+        return;
+      }
+      showToast((out && out.error) || 'The change was not saved.', 'error');
+    }
+
     // ===== Refunds: one place to find anything that can be given back, and clear it =====
     let refundsQ = '';
     function openRefunds(q) { try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {} refundsQ = q || ''; const i = document.getElementById('rf-q'); if (i) i.value = refundsQ; openModal('refunds-modal'); renderRefunds(); setTimeout(() => { const x = document.getElementById('rf-q'); if (x) x.focus(); }, 120); }
@@ -15759,7 +15784,9 @@ const eynsPush = (() => {
       // A room check-out or room payment only COLLECTS slips that were already sold (room nights, food charged to the room).
       // Editing its lines would count those sales a second time. Fix the original slip instead, or void this check-out and redo it.
       if (tx.source === 'Hotel' && (/A\/R settlement/.test(String(tx.subType || '')) || /^PAY-R/.test(String(tx.id || '')) || (Number(tx.foodSettled) || 0) > 0)) {
-        alert(`${roomOsOf(tx) || tx.id} cannot be edited here.\n\nThis is a room check-out or room payment: it only collects slips that were already sold (${roomOsOf(tx) || 'the room and food slips'}). Changing its lines would count those sales twice.\n\nTo change an amount, edit the original slip. To bill it to someone else, void this check-out and check the room out again.`);
+        const msg = `${roomOsOf(tx) || tx.id} cannot be edited here.\n\nThis is a room check-out or room payment: it only collects slips that were already sold (${roomOsOf(tx) || 'the room and food slips'}). Changing its lines would count those sales twice.\n\nTo change an amount, edit the original slip. To bill it to someone else, void this check-out and check the room out again.`;
+        if (payFixable(tx)) { if (window.confirm(msg + `\n\nWas it paid another way than ${payName(tx.paymentMethod)}? Press OK to change only the payment method.`)) changePayMethod(tx.id); }
+        else alert(msg);
         return;
       }
 
@@ -15779,6 +15806,7 @@ const eynsPush = (() => {
       document.getElementById('edit-tx-reason').value = tx.voidReason || '';
 
       { const b = document.getElementById('edit-tx-si-btn'); if (b) b.classList.toggle('hidden', !canIssueSiLater(tx)); }
+      { const b = document.getElementById('edit-tx-pm-btn'); if (b) b.classList.toggle('hidden', !payFixable(tx)); }
       renderEditTxItems();
       openModal('edit-tx-modal');
     }
