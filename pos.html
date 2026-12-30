@@ -110,7 +110,8 @@
       .od-card { animation: odRing 1.2s steps(1) infinite; }
       .od-strip { background: repeating-linear-gradient(135deg, #facc15 0 18px, #fde047 18px 36px); color: #111827; border-top: 3px solid #111827; border-bottom: 3px solid #111827; }
       @media (prefers-reduced-motion: reduce) { .od-card { animation: none; box-shadow: 0 0 0 3px #facc15, 0 0 0 6px #111827; } }
-  </style>
+  .ref-bad{border-color:#e11d48!important;background:#fff1f2!important}
+</style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
   <div id="offline-bar" class="hidden sticky top-0 z-[260] no-print px-3 py-2 text-[12px] font-bold text-white flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1935,7 +1936,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-218</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-219</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -14504,7 +14505,7 @@ const eynsPush = (() => {
         <div class="grid grid-cols-2 gap-2">
           <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" max="${getTodayDateStr()}" onchange="evbb.date=this.value;renderEvbBill()" data-testid="evbb-date" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />${evbb.mode === 'fully_paid' && evbb.date !== getTodayDateStr() ? `<span class="block mt-1 text-[11px] font-bold text-amber-800" data-testid="evbb-date-warn">The cash box of ${escHtml(prettyDay(evbb.date))} will count this money, not today's.</span>` : ''}</label>
           ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-          <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
+          <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" id="evbb-or" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
           : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? `${escHtml(acct.name)}${acct.picked && evbSquash(acct.name) !== evbSquash(e.client) && e.client ? `<span class="block text-[11px] text-slate-500">Chosen in the Events Builder (client on the quotation: ${escHtml(e.client)})</span>` : ''}` : evbNoAcctHtml(e)}</div>`}
         </div>
         <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'Next you can type the Service Invoice number, or press Skip and issue it later. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
@@ -14642,6 +14643,31 @@ const eynsPush = (() => {
       await submitCollectionEntry({ preventDefault() {} });
       if ((appState.collections || []).length > before) { closeModal('evb-fee-modal'); try { renderEventsBoard(); } catch (x) {} }
     }
+
+
+    // ===== Number boxes take numbers, not sentences =====
+    // Reference, receipt, OR, PO and 2307 boxes: staff sometimes typed the reason for the bill into them. When the box is left, a value that
+    // is not a reference (no digit, or more than 4 words, or longer than 30 characters) is cleared and the box says what it is for.
+    const REF_BOXES = ['payment-ref-input', 'pm-ref', 'sp-ref', 'co-ref', 'bp-ref', 'bm-po', 'roy-po', 'rc-ref', 'co-ty-ref', 'sip-2307', 'sip-ref', 'pp-ref', 'pa-np-ref', 'evbb-or'];
+    function refBad(v) {
+      const t = String(v || '').trim(); if (!t) return '';
+      if (t.length > 30) return 'too long';
+      if (!/\d/.test(t)) return 'no number';
+      if (t.split(/\s+/).length > 4) return 'too many words';
+      if (/[^A-Za-z0-9#\-\/.\s:]/.test(t)) return 'odd characters';
+      return '';
+    }
+    function refBoxCheck(el) {
+      const bad = refBad(el.value); let tip = el.parentNode && el.parentNode.querySelector(':scope > .ref-tip');
+      if (!bad) { el.classList.remove('ref-bad'); el.removeAttribute('aria-invalid'); if (tip) tip.remove(); return true; }
+      const typed = el.value.trim(); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.classList.add('ref-bad'); el.setAttribute('aria-invalid', 'true');
+      if (!tip) { tip = document.createElement('p'); tip.className = 'ref-tip text-[11px] font-bold text-rose-700 mt-1'; tip.setAttribute('role', 'alert'); el.insertAdjacentElement('afterend', tip); }
+      tip.textContent = `Only the number goes here (like OR 1234, BPI 123456 or 2307-0012). "${typed.slice(0, 40)}${typed.length > 40 ? '…' : ''}" was removed. Write reasons in the reason box.`;
+      return false;
+    }
+    document.addEventListener('change', e => { const el = e.target; if (el && el.id && REF_BOXES.includes(el.id)) refBoxCheck(el); }, true);
+    document.addEventListener('input', e => { const el = e.target; if (el && el.id && REF_BOXES.includes(el.id)) { if (el.value.length > 30) el.value = el.value.slice(0, 30); if (el.classList.contains('ref-bad') && el.value) { el.classList.remove('ref-bad'); const t = el.parentNode && el.parentNode.querySelector(':scope > .ref-tip'); if (t) t.remove(); } } }, true);
 
     // ===== Rentals in the POS (script v78): the security deposit held, the equipment released and taken back =====
     // The Events Builder keeps the quotation. Everything done with the client in person happens here: the deposit is money held (not a sale)
