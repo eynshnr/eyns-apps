@@ -1386,7 +1386,11 @@
       };
     }
     const evSig = p => JSON.stringify(p);
-    const evNeedsPush = q => (EV_ACTIVE.indexOf(q.quoteStatus) !== -1 || q.quoteStatus === 'Cancelled') && Boolean(evSpan(q)) && (EV_ROOMS.loaded || !Object.keys(q.roomBookingsMap || {}).length) && q._bkSig !== evSig(evPayload(q));
+    // "Already sent to the Events board" is remembered per data epoch: after a reset (new epoch) every booking is sent again,
+    // even when an older copy of the quotation (from another device or the shared sheet) still says it was sent.
+    let EV_EPOCH = (() => { try { return localStorage.getItem('eyns_builder_epoch') || ''; } catch (e) { return ''; } })();
+    const bkSig = p => evSig(p) + '|' + EV_EPOCH;
+    const evNeedsPush = q => (EV_ACTIVE.indexOf(q.quoteStatus) !== -1 || q.quoteStatus === 'Cancelled') && Boolean(evSpan(q)) && (EV_ROOMS.loaded || !Object.keys(q.roomBookingsMap || {}).length) && q._bkSig !== bkSig(evPayload(q));
 
     async function postPosAction(baseUrl, apiKey, sheet, data) {
       const clean = String(baseUrl || '').trim();
@@ -4597,7 +4601,7 @@
             for (const q of todo) {
               const payload = evPayload(q);
               const out = await postPosAction(posUrl, posKey, 'Event_Booking', payload);
-              setSavedQuotes(prev => prev.map(x => (x.docNumber === q.docNumber ? { ...x, _bkSig: evSig(payload) } : x)));
+              setSavedQuotes(prev => prev.map(x => (x.docNumber === q.docNumber ? { ...x, _bkSig: bkSig(payload) } : x)));
               if (out && out.clashes && out.clashes.length && EV_ACTIVE.indexOf(q.quoteStatus) !== -1) clashed.push(`${q.docNumber}: ${out.clashes[0]}`);
               const rr = out && out.rooms;
               if (rr && rr.conflicts && rr.conflicts.length) roomMsgs.push(`${q.docNumber}: could not reserve ${rr.conflicts.map(c => c.label || 'Room ' + c.room).join(', ')}. ${rr.conflicts[0].reason}`);
@@ -4878,9 +4882,11 @@
           if (d.control && d.control.epoch) {
             try {
               const EK = 'eyns_builder_epoch'; const local = localStorage.getItem(EK);
-              if (!local) localStorage.setItem(EK, d.control.epoch);
+              if (!local) { localStorage.setItem(EK, d.control.epoch); EV_EPOCH = d.control.epoch; setSavedQuotes(prev => prev.slice()); }
               else if (local !== d.control.epoch) {
-                localStorage.setItem(EK, d.control.epoch);
+                localStorage.setItem(EK, d.control.epoch); EV_EPOCH = d.control.epoch;
+                // After a reset the POS Events board is empty, but the quotations stay here: send every booking again.
+                setSavedQuotes(prev => prev.some(x => x._bkSig) ? prev.map(x => (x._bkSig ? { ...x, _bkSig: '' } : x)) : prev);
                 // Quotations live in the shared Quotes_Log, which "Start fresh" leaves alone unless the owner ticked "clear quotes".
                 // Only then does this device drop its own copies; otherwise they stay (they are real quotations).
                 if (d.control.quotesResetEpoch && d.control.quotesResetEpoch === d.control.epoch) {

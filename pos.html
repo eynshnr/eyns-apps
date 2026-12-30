@@ -1935,7 +1935,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-214</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-217</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3272,6 +3272,7 @@
         <button type="button" onclick="voidEntireTransaction()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5">
           <i class="fa-solid fa-ban"></i> Void Entire Transaction
         </button>
+        <button type="button" id="edit-tx-pm-btn" onclick="changePayMethod(document.getElementById('edit-tx-id').value)" data-testid="edit-tx-pm" class="hidden px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-slate-800 font-bold text-xs shadow-xs">Change payment method</button>
         <button type="button" id="edit-tx-si-btn" onclick="issueSiLater(document.getElementById('edit-tx-id').value)" class="hidden px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold text-xs shadow-xs flex items-center gap-1.5">
           <i class="fa-solid fa-file-invoice"></i> Issue Service Invoice (document only)
         </button>
@@ -12062,7 +12063,7 @@ const eynsPush = (() => {
             tx.voided = true; tx.arStatus = 'Voided';
             pushToGoogleSheets('Transaction_Update', { txn_id: tx.id, action: 'VOID', items: tx.items, grossAmount: 0, vatLess: 0, scDiscount: 0, netAmount: 0, status: 'Voided', reason: tx.voidReason });
           } else {
-            pushToGoogleSheets('Transaction_Update', { txn_id: tx.id, action: 'ADJUST', items: tx.items, grossAmount: tx.grossAmount, vatLess: 0, scDiscount: 0, netAmount: tx.netAmount, status: tx.arStatus || 'Paid', reason: tx.voidReason });
+            pushToGoogleSheets('Transaction_Update', { txn_id: tx.id, action: 'ADJUST', items: tx.items, grossAmount: tx.grossAmount, vatLess: 0, scDiscount: Number(tx.scDiscount) || 0, netAmount: tx.netAmount, status: tx.arStatus || 'Paid', reason: tx.voidReason });   // keeps the Senior / PWD share in the sheet
           }
         }
         g.billedRoom = Math.max(0, (g.billedRoom || 0) - cutAmt); reduced += cutAmt;
@@ -14370,7 +14371,9 @@ const eynsPush = (() => {
         if (document.getElementById('evb-bill-modal').classList.contains('hidden')) return;   // closed while loading
       }
       const e = evbFind(id); if (!e) { closeModal('evb-bill-modal'); showToast('This event is no longer on the board. It may have been changed or billed.', 'warning'); return; }
-      evbb.adj = null; evbb.pendOk = false; evbb.sd = null; evbb.id = id; evbb.acct = null; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = e.dateFrom || getTodayDateStr(); evbb.or = '';
+      if (e.billed) { closeModal('evb-bill-modal'); showToast(`${e.id} is already billed${e.billedDate ? ' (' + prettyDay(e.billedDate) + ')' : ''}. Anything new goes on an order slip as an extra, with its own OS.`, 'warning'); return; }
+      // The sale date is the day the OS is issued, which is today: money received now is counted in today's cash box, whatever the event date.
+      evbb.adj = null; evbb.pendOk = false; evbb.sd = null; evbb.id = id; evbb.acct = null; evbb.mode = 'fully_paid'; evbb.method = 'Cash'; evbb.date = getTodayDateStr(); evbb.or = '';
       evbb.dep = new Set(evbDeposits(e).filter(d => d.linked).map(d => d.id));
       evbb.xs = new Set(evbExtras(e).filter(x => x.pre).map(x => x.t.id)); evbb.xsMore = false;
       renderEvbBill(); openModal('evb-bill-modal');
@@ -14499,7 +14502,7 @@ const eynsPush = (() => {
         ${evbSdHtml(e)}
         <div class="flex gap-2">${modeBtn('fully_paid', 'Fully paid now')}${modeBtn('charge_ar', 'Charge to A/R')}</div>
         <div class="grid grid-cols-2 gap-2">
-          <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" onchange="evbb.date=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" /></label>
+          <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" max="${getTodayDateStr()}" onchange="evbb.date=this.value;renderEvbBill()" data-testid="evbb-date" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />${evbb.mode === 'fully_paid' && evbb.date !== getTodayDateStr() ? `<span class="block mt-1 text-[11px] font-bold text-amber-800" data-testid="evbb-date-warn">The cash box of ${escHtml(prettyDay(evbb.date))} will count this money, not today's.</span>` : ''}</label>
           ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
           <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
           : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? `${escHtml(acct.name)}${acct.picked && evbSquash(acct.name) !== evbSquash(e.client) && e.client ? `<span class="block text-[11px] text-slate-500">Chosen in the Events Builder (client on the quotation: ${escHtml(e.client)})</span>` : ''}` : evbNoAcctHtml(e)}</div>`}
@@ -14511,6 +14514,9 @@ const eynsPush = (() => {
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
     async function evbPost() {
       const e = evbFind(evbb.id); if (!e) return;
+      if (e.billed) { showToast(`${e.id} is already billed.`, 'warning'); closeModal('evb-bill-modal'); return; }
+      if (evbb.date > getTodayDateStr()) { showToast('The sale date cannot be after today.', 'warning'); return; }
+      if (evbb.mode === 'fully_paid' && evbb.date !== getTodayDateStr() && !window.confirm(`Sale date ${prettyDay(evbb.date)} is not today.\n\nMoney received now would be counted in that day's cash box, not today's. Keep ${prettyDay(evbb.date)}?`)) return;
       let mode = evbb.mode; const total = evbTotalOf(e), acct = evbAccount(e);
       if (evbb.adj && String(evbb.adj.reason || '').trim().length < 4) { showToast('Type why the price changed first.', 'warning'); return; }
       if (evbb.adj && evbb.adj.lines.some(l => !String(l.name || '').trim())) { showToast('Every line needs a name.', 'warning'); return; }
@@ -14659,7 +14665,7 @@ const eynsPush = (() => {
         }
         let out;
         try { out = await directPost(route, approval ? Object.assign({}, payload, { approval }) : payload); }
-        catch (err) { return { ok: false, offline: true, error: 'No connection. Nothing was changed. Try again when the internet is back.' }; }
+        catch (err) { return { ok: false, offline: true, error: 'No answer from the sheet. It may or may not have saved. Wait a moment, press Sync, check, and only then try again.' }; }
         if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
         if (out && out.code === 'APPROVAL_FAILED') { showToast((out && out.error) || 'That password did not work.', 'error'); continue; }
         return out || { ok: false, error: 'No answer from the sheet.' };
@@ -14670,7 +14676,7 @@ const eynsPush = (() => {
       for (let attempt = 0; attempt < 2; attempt++) {
         let out;
         try { out = await directPost(route, payload); }
-        catch (err) { return { ok: false, offline: true, error: 'No connection. Nothing was saved. Try again when the internet is back.' }; }
+        catch (err) { return { ok: false, offline: true, error: 'No answer from the sheet. It may or may not have saved. Wait a moment, press Sync, check, and only then try again.' }; }
         if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); await requireSignIn(); continue; }
         return out || { ok: false, error: 'No answer from the sheet.' };
       }
@@ -14725,7 +14731,7 @@ const eynsPush = (() => {
     }
     function openRent(id) {
       const e = evbFind(id); if (!e) { showToast('This booking is no longer on the board.', 'warning'); return; }
-      Object.assign(rent, { id, eq: null, rel: {}, back: {}, chg: {}, who: '', cond: '', note: '', idBack: false, sd: { method: 'Cash', kind: '', name: '' } });
+      Object.assign(rent, { id, eq: null, rel: {}, back: {}, chg: {}, who: '', cond: '', note: '', idBack: false, sd: { method: 'Cash', kind: '', name: '' }, batch: rentBatchId() });
       openModal('rent-modal'); rentLoadEq();
     }
     function rentFlow(itemId) { return ((rent.eq && rent.eq.flow) || []).find(f => f.doc_number === rent.id && f.item_id === itemId) || { released: 0, good: 0, damaged: 0, lost: 0 }; }
@@ -14787,6 +14793,8 @@ const eynsPush = (() => {
       }
       box.innerHTML = card('Security deposit', dep, 'border-violet-200') + card('Items', items) + (ref ? card('Give back the deposit', ref, 'border-violet-200') : '');
     }
+    // One id per release or return. It is kept until the sheet confirms, so pressing again after a lost answer is recognised as the same move.
+    function rentBatchId() { return 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
     function rentChargeOf(o) { const b = rent.back[o.item_id]; if (!b || !(b.damaged + b.lost)) return 0; const v = rent.chg[o.item_id]; return v === undefined || v === '' ? 0 : Math.max(0, scR2(Number(v) || 0)); }
     async function rentTakeDeposit() {
       const e = evbFind(rent.id); if (!e) return;
@@ -14805,8 +14813,8 @@ const eynsPush = (() => {
       if (!moves.length) { showToast('Nothing to release. Put a number on at least one line.', 'warning'); return; }
       if (!tapLock('rent-rel', 3000)) return;
       const acct = evbAccount(e);
-      const out = await postPlain('Equipment_Move', { batch_id: 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), doc_number: e.id, client: acct ? acct.name : (e.client || e.org || ''), assigned_to: String(rent.who).trim(), business_date: getTodayDateStr(), moves });
-      if (out && out.ok) { showToast(`${moves.reduce((a, m) => a + m.qty, 0)} item(s) released to ${String(rent.who).trim()}.`); rent.rel = {}; try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {} await rentLoadEq(); return; }
+      const out = await postPlain('Equipment_Move', { batch_id: rent.batch || (rent.batch = rentBatchId()), doc_number: e.id, client: acct ? acct.name : (e.client || e.org || ''), assigned_to: String(rent.who).trim(), business_date: getTodayDateStr(), moves });
+      if (out && out.ok) { rent.batch = rentBatchId(); showToast(out.duplicate ? 'That release was already saved. The list below shows what is out.' : `${moves.reduce((a, m) => a + m.qty, 0)} item(s) released to ${String(rent.who).trim()}.`); rent.rel = {}; try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {} await rentLoadEq(); return; }
       showToast((out && out.error) || 'The release was not saved.', 'error');
     }
     async function rentTakeBack() {
@@ -14826,8 +14834,10 @@ const eynsPush = (() => {
       if (!moves.length) { showToast('Count at least one item.', 'warning'); return; }
       if (!tapLock('rent-back', 3000)) return;
       const acct = evbAccount(e), who = acct ? acct.name : (e.client || e.org || '');
-      const out = await postPlain('Equipment_Move', { batch_id: 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), doc_number: e.id, client: who, business_date: getTodayDateStr(), moves });
+      const out = await postPlain('Equipment_Move', { batch_id: rent.batch || (rent.batch = rentBatchId()), doc_number: e.id, client: who, business_date: getTodayDateStr(), moves });
       if (!(out && out.ok)) { showToast((out && out.error) || 'The return was not saved.', 'error'); return; }
+      rent.batch = rentBatchId();
+      if (out.duplicate) { showToast('That return was already saved. Check the list, and the damage slip if any.', 'warning'); rent.back = {}; rent.chg = {}; await rentLoadEq(); return; }
       rent.back = {}; rent.chg = {}; rent.note = '';
       try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {}
       await rentLoadEq();
@@ -14861,6 +14871,30 @@ const eynsPush = (() => {
       const held = sdHeldOf(e), out = (appState.equipmentOut || []).filter(j => j.doc_number === e.id).reduce((a, j) => a + (j.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0), 0);
       const bits = [q.rental && q.deposit > 0.004 ? (held ? `Deposit ${formatPHP(held.amount)} held` : sdList(e).length ? 'Deposit refunded' : `Deposit ${formatPHP(q.deposit)} not taken`) : '', out ? `${out} item(s) out` : ''].filter(Boolean);
       return `<div class="mt-1.5 flex flex-wrap items-center gap-1.5"><button type="button" onclick="openRent('${rentQ(e.id)}')" data-testid="rent-open" class="px-2.5 py-1 rounded-lg border border-violet-300 bg-violet-50 hover:bg-violet-100 text-[10px] font-extrabold text-violet-900">${q.rental ? 'Rental: deposit, pick-up and return' : 'Equipment: release and take back'}</button>${bits.length ? `<span class="text-[10px] font-semibold text-violet-900">${escHtml(bits.join(' · '))}</span>` : ''}</div>`;
+    }
+
+    // ===== Change only the payment method of a paid slip (Cash, Bank Payment, Card): the amount and the OS stay; the cash box moves =====
+    const PAYFIX_METHODS = ['Cash', 'GCash', 'Card'];
+    function payFixable(tx) { return !!(tx && !tx.voided && PAYFIX_METHODS.includes(String(tx.paymentMethod || '')) && (Number(tx.netAmount) > 0 || Number(tx.foodSettled) > 0 || /^PAY-R/.test(String(tx.id)))); }
+    async function changePayMethod(id) {
+      const tx = findTx(id); if (!payFixable(tx)) { showToast('Only a slip paid in cash, Bank Payment or card can have its payment method changed.', 'warning'); return; }
+      const pick = askPayMethod(`${tx.id} was recorded as ${payName(tx.paymentMethod)}. How was it really paid?`, tx.paymentMethod === 'Cash' ? 'GCash' : 'Cash', true);
+      if (!pick) return;
+      if (pick.method === tx.paymentMethod && !pick.ref) { showToast(`It is already ${payName(tx.paymentMethod)}. Nothing changed.`, 'warning'); return; }
+      const reason = (window.prompt('Why is the payment method changed? (required)', `Entered as ${payName(tx.paymentMethod)} by mistake`) || '').trim();
+      if (reason.length < 4) { showToast('A reason is required. Nothing changed.', 'warning'); return; }
+      if (!tapLock('pay-fix', 3000)) return;
+      const out = await postWithApproval('Pay_Method_Fix', { txn_id: tx.id, from: tx.paymentMethod, method: pick.method, ref: pick.ref, reason, cashier: appState.cashier || 'POS' }, `Change ${tx.id} to ${payName(pick.method)}`);
+      if (out && out.cancelled) { showToast('Cancelled. Nothing changed.', 'warning'); return; }
+      if (out && out.ok) {
+        const was = tx.paymentMethod; tx.paymentMethod = pick.method; if (pick.ref) tx.refNumber = pick.ref;
+        tx.voidReason = [tx.voidReason, `Paid by ${payName(pick.method)}, not ${payName(was)} (${getCurrentTimeStr()}): ${reason}`].filter(Boolean).join(' | ');
+        saveAppState(); try { renderSalesSummary(); } catch (x) {} try { closeModal('edit-tx-modal'); } catch (x) {}
+        const day = tx.date && tx.date !== getTodayDateStr() ? ` The cash box of ${prettyDay(tx.date)} changes, not today's.` : '';
+        showToast(`${tx.id} is now ${payName(pick.method)}. Amount and OS unchanged.${day}`, 'success');
+        return;
+      }
+      showToast((out && out.error) || 'The change was not saved.', 'error');
     }
 
     // ===== Refunds: one place to find anything that can be given back, and clear it =====
@@ -14909,7 +14943,8 @@ const eynsPush = (() => {
       const reason = (window.prompt('Why is the money given back? (required)', '') || '').trim(); if (reason.length < 4) { showToast('A reason is required.', 'warning'); return; }
       const pm = String(t.paymentMethod || 'Cash'), method = /^GCash/i.test(pm) ? 'GCash' : /^Card/i.test(pm) ? 'Card' : 'Cash';
       if (!tapLock('sale-refund', 3000)) return;
-      const out = await postWithApproval('Sale_Refund', { txn_id: t.id, amount, reason, method, date: getTodayDateStr(), client_name: t.detail || '', cashier: appState.cashier || 'POS' }, `Refund ${formatPHP(amount)} on ${t.id}`);
+      const before = scR2((appState.cashOuts || []).filter(c => c.category === 'Sale Refund' && c.ref === t.id && !c.voided).reduce((a, c) => a + (Number(c.amount) || 0), 0));
+      const out = await postWithApproval('Sale_Refund', { txn_id: t.id, refunded_before: before, amount, reason, method, date: getTodayDateStr(), client_name: t.detail || '', cashier: appState.cashier || 'POS' }, `Refund ${formatPHP(amount)} on ${t.id}`);
       if (out && out.cancelled) { showToast('Cancelled. Nothing was refunded.', 'warning'); return; }
       if (out && out.ok) {
         if (!(appState.cashOuts || []).some(c => c.id === out.refund_id)) appState.cashOuts.push({ id: out.refund_id, date: out.date || getTodayDateStr(), time: getCurrentTimeStr(), category: 'Sale Refund', supplierId: '', billId: '', voided: false, voidReason: '', payee: t.detail || '', ref: t.id, amount, source: method === 'Cash' ? 'Cash Drawer' : 'Other', notes: `Refund on ${t.id}: ${reason}` });
@@ -14917,6 +14952,7 @@ const eynsPush = (() => {
         showToast(out.duplicate ? 'This refund was already recorded.' : `Give ${formatPHP(amount)} back (${method}). Refund ${out.refund_id} is recorded on ${t.id}.`, 'warning');
         return;
       }
+      if (out && out.code === 'STALE') { try { await syncFromGoogleSheets(false); } catch (x) {} renderRefunds(); }
       showToast((out && out.error) || 'The refund was not saved.', 'error');
     }
 
@@ -15748,7 +15784,9 @@ const eynsPush = (() => {
       // A room check-out or room payment only COLLECTS slips that were already sold (room nights, food charged to the room).
       // Editing its lines would count those sales a second time. Fix the original slip instead, or void this check-out and redo it.
       if (tx.source === 'Hotel' && (/A\/R settlement/.test(String(tx.subType || '')) || /^PAY-R/.test(String(tx.id || '')) || (Number(tx.foodSettled) || 0) > 0)) {
-        alert(`${roomOsOf(tx) || tx.id} cannot be edited here.\n\nThis is a room check-out or room payment: it only collects slips that were already sold (${roomOsOf(tx) || 'the room and food slips'}). Changing its lines would count those sales twice.\n\nTo change an amount, edit the original slip. To bill it to someone else, void this check-out and check the room out again.`);
+        const msg = `${roomOsOf(tx) || tx.id} cannot be edited here.\n\nThis is a room check-out or room payment: it only collects slips that were already sold (${roomOsOf(tx) || 'the room and food slips'}). Changing its lines would count those sales twice.\n\nTo change an amount, edit the original slip. To bill it to someone else, void this check-out and check the room out again.`;
+        if (payFixable(tx)) { if (window.confirm(msg + `\n\nWas it paid another way than ${payName(tx.paymentMethod)}? Press OK to change only the payment method.`)) changePayMethod(tx.id); }
+        else alert(msg);
         return;
       }
 
@@ -15768,6 +15806,7 @@ const eynsPush = (() => {
       document.getElementById('edit-tx-reason').value = tx.voidReason || '';
 
       { const b = document.getElementById('edit-tx-si-btn'); if (b) b.classList.toggle('hidden', !canIssueSiLater(tx)); }
+      { const b = document.getElementById('edit-tx-pm-btn'); if (b) b.classList.toggle('hidden', !payFixable(tx)); }
       renderEditTxItems();
       openModal('edit-tx-modal');
     }
