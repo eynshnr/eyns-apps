@@ -1946,7 +1946,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-221</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-222</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -4030,7 +4030,8 @@ const eynsPush = (() => {
           }));
         }
         try { restoreUnmappedFields(_before); } catch (e) { console.error(e); }
-        reapplyUnsaved(syncStartedAt); roomsBaseSet(_roomsKeepBase); _roomsKeepBase = null;
+        _sheetPayIds = Array.isArray(payload.arPayments) ? new Set(payload.arPayments.map(p => String(p.payment_id))) : null;   // payments the sheet already has
+        try { reapplyUnsaved(syncStartedAt); } finally { _sheetPayIds = null; } roomsBaseSet(_roomsKeepBase); _roomsKeepBase = null;
         ensureClientAccountsFromTransactions();
         isSheetConnected = true; markOnline();
         if (!readOutbox().length) markSaved();
@@ -4917,7 +4918,7 @@ const eynsPush = (() => {
 
     // A sync replaces this till's lists with the sheet's. Anything still waiting in the outbox (or sent while the sync was
     // in flight) is not on the sheet copy yet, so put it back — otherwise an unsaved sale would vanish from the totals.
-    let _recentSent = [];
+    let _recentSent = [], _sheetPayIds = null;
     function reapplyUnsaved(sinceMs, listsOnly) {
       const lists = { POS_Transactions: 'transactions', Cash_Out_Log: 'cashOuts', Collections_Log: 'collections', Staff_Deductions: 'staffDeductions', Cash_Box_Inflows: 'cashBoxInflows', Mgmt_Cash_Out: 'mgmtCashOuts', Supplier_Bills: 'supplierBills', Stock_Movements: 'stockMoves' };
       const items = readOutbox().concat(_recentSent.filter(x => x.at >= sinceMs));
@@ -4942,7 +4943,18 @@ const eynsPush = (() => {
         else if (it.sheet === 'Table_Res_Save' && d.id) { appState.tableRes = appState.tableRes || []; const ti = appState.tableRes.findIndex(x => x.id === d.id); if (ti >= 0) appState.tableRes[ti] = d; else appState.tableRes.push(d); }
         else if (it.sheet === 'AR_Backentry' && d.txn_id) { if (!backList().some(x => x.id === d.txn_id)) backList().push(makeBackRec(d, (d.payments || []).map(pp => ({ id: pp.payment_id, date: pp.date, amount: Number(pp.amount) || 0, method: pp.method, ref: pp.ref })))); }
         else if (it.sheet === 'AR_Backentry_Edit' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) applyBackEdit(bk, d); }
-        else if (it.sheet === 'AR_Payment' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk && !(bk.backPays || []).some(x => x.id === d.payment_id)) backNotePay(bk, d.payment_id, d.date, Number(d.amount) || 0, d.method, d.cr_number); }
+        else if (it.sheet === 'AR_Payment' && d.txn_id) {
+          const bk = backList().find(x => x.id === d.txn_id);
+          if (bk) { if (!(bk.backPays || []).some(x => x.id === d.payment_id)) backNotePay(bk, d.payment_id, d.date, Number(d.amount) || 0, d.method, d.cr_number); }
+          // A payment on a slip that has not reached the sheet yet: the sheet's copy of the slip does not count it, so count it again here.
+          // Without this, a sync during weak Wi-Fi showed a just-paid slip as unpaid, and it could be collected twice (stress test, pr-221).
+          else if (!listsOnly && _sheetPayIds && !_sheetPayIds.has(String(d.payment_id))) { const tx = (appState.transactions || []).find(t => t.id === d.txn_id); if (tx && !tx.voided) { tx.arPaid = Math.round(((Number(tx.arPaid) || 0) + (Number(d.amount) || 0)) * 100) / 100; if (arRemainingAfter(tx) <= 0.004) tx.arStatus = arCredit(tx) > 0.004 ? 'Overpaid' : 'Paid'; } }
+        }
+        else if (it.sheet === 'Credit_Apply' && d.apply_id && !listsOnly && _sheetPayIds && !_sheetPayIds.has(String(d.apply_id) + '-IN')) {
+          const a = Number(d.amount) || 0, fr = arPool().find(t => t.id === d.from_txn), to = arPool().find(t => t.id === d.to_txn);
+          if (fr) { fr.arPaid = Math.round(((Number(fr.arPaid) || 0) - a) * 100) / 100; if (fr.arStatus === 'Overpaid' && arCredit(fr) <= 0.004) fr.arStatus = 'Paid'; }
+          if (to) { to.arPaid = Math.round(((Number(to.arPaid) || 0) + a) * 100) / 100; if (arRemainingAfter(to) <= 0.004) to.arStatus = 'Paid'; }
+        }
         else if (it.sheet === 'Void_Charge' && d.txn_id) { const bk = backList().find(x => x.id === d.txn_id); if (bk) { bk.voided = true; bk.arStatus = 'Voided'; } }
         else if (it.sheet === 'Charge_Move' && Array.isArray(d.txn_ids)) mvApplyLocal(d);
         else if (it.sheet === 'Client_Merge' && d.from_name) { arPool().forEach(t => { if (String(t.arAccount || '') === d.from_name) t.arAccount = d.to_name; if (t.paymentMethod === 'Charge / A/R' && String(t.detail || '') === d.from_name) t.detail = d.to_name; }); siReg().forEach(x => { if (x.client === d.from_name) x.client = d.to_name; }); appState.clientAccounts = (appState.clientAccounts || []).filter(c => !(c.unlisted && c.name === d.from_name)); }
@@ -9805,11 +9817,14 @@ const eynsPush = (() => {
         showToast(`${formatPHP(v.amt)} received from ${client}${v.wht > 0 ? ` + ${formatPHP(v.wht)} tax withheld${v.ref2307 ? '' : ' (Form 2307 to follow)'}` : ''}${v.cr > 0 ? ` + ${formatPHP(v.cr)} from their credit` : ''}.${note}`);
         // 4) give the extra back now: only after the payment is safely recorded, with the owner's approval. If not approved it stays as credit.
         if (over === 'refund' && extra > 0.004 && holder) {
-          await flushOutbox(false);
+          for (let i = 0; i < 6 && readOutbox().length; i++) { await flushOutbox(false); if (readOutbox().length) await new Promise(r => setTimeout(r, 400)); }
+          if (readOutbox().length) { showToast(`Not given back yet: the payment is still on its way to the sheet. The ${formatPHP(extra)} stays as ${client}'s credit. Give it back from Refunds once it is synced.`, 'warning'); return; }
           const reason = `Overpayment on ${crId} returned to the client`;
           const out = await postWithApproval('AR_Refund', { refund_id: `RF-${stamp}`, txn_id: holder.id, amount: extra, reason, date: today, method: 'Cash' }, `Give back ${formatPHP(extra)} to ${client}`);
           if (out && out.ok) { holder.arPaid = r2((Number(holder.arPaid) || 0) - extra); if (arCredit(holder) <= 0.004) holder.arStatus = 'Paid'; saveAppState(); showToast(`${formatPHP(extra)} given back to ${client}. It is in Cash Out.`); try { await syncFromGoogleSheets(false); } catch (e) {} }
-          else showToast(`Not given back${out && out.error ? ': ' + out.error : ''}. The ${formatPHP(extra)} stays as ${client}'s credit. Give it back later from Refunds.`, 'warning');
+          else if (out && out.offline) await creditRefundCheck(holder.id, extra, client);
+          else if (!(out && out.cancelled)) showToast(`Not given back${out && out.error ? ': ' + out.error : ''}. The ${formatPHP(extra)} stays as ${client}'s credit. Give it back later from Refunds.`, 'warning');
+          else showToast(`Not given back. The ${formatPHP(extra)} stays as ${client}'s credit. Give it back later from Refunds.`, 'warning');
         }
       } finally { if (TP) { TP.busy = false; const b = document.getElementById('tp-save'); if (b) b.disabled = false; } }
     }
@@ -9823,7 +9838,17 @@ const eynsPush = (() => {
       if (!tapLock('crrefund', 3000)) return;
       const out = await postWithApproval('AR_Refund', { refund_id: localId('RF'), txn_id: t.id, amount: a, reason, date: getTodayDateStr(), method: 'Cash' }, `Give back ${formatPHP(a)} to ${client}`);
       if (out && out.ok) { t.arPaid = r2((Number(t.arPaid) || 0) - a); if (arCredit(t) <= 0.004) t.arStatus = 'Paid'; saveAppState(); showToast(`${formatPHP(a)} given back to ${client}. It is in Cash Out.`); try { await syncFromGoogleSheets(false); } catch (e) {} try { openRefunds(); } catch (e) {} }
+      else if (out && out.offline) { await creditRefundCheck(t.id, a, client); try { openRefunds(); } catch (e) {} }
       else if (out && !out.cancelled) showToast((out && out.error) || 'Not given back.', 'error');
+    }
+    // No answer to "give back": it may have been done. Read the sheet again and say what really happened, so nobody pays it out twice.
+    async function creditRefundCheck(id, amt, client) {
+      const before = (() => { const t = arPool().find(x => x.id === id); return t ? arCredit(t) : 0; })(), t0 = Date.now();
+      try { await syncFromGoogleSheets(true); } catch (e) {}
+      const fresh = window.__syncOkAt >= t0, t = arPool().find(x => x.id === id), now = t ? arCredit(t) : before;
+      if (fresh && now <= before - amt + 0.004) showToast(`${formatPHP(amt)} was given back to ${client} (the sheet has it). It is in Cash Out.`);
+      else if (fresh) showToast(`Not given back (the sheet does not have it). The ${formatPHP(amt)} stays as ${client}'s credit. Try again from Refunds.`, 'warning');
+      else showToast(`No answer from the sheet. Do NOT pay out yet: press Sync, look at ${client}'s credit in Refunds, and only give it back if it is still there.`, 'warning');
     }
     // ===== Form 2307 to collect: tax withheld recorded without its form number =====
     const w2307Open = () => (appState.transactions || []).filter(t => !t.voided && t.source === 'A/R Collection' && t.paymentMethod === 'Tax Withheld' && !String(t.refNumber || '').trim())
@@ -16493,7 +16518,8 @@ const eynsPush = (() => {
       const tx = appState.transactions.find(t => t.id === editingTxDraft.id);
       if (!tx) return;
       { const bm = siBlockMsg([tx.id]); if (bm) { showToast(bm, 'warning'); return; }
-        if (tx.source === 'A/R Collection' && siReg().some(x => siIsLive(x) && x.id === tx.siNumber)) { showToast(`${tx.id} is a payment on Service Invoice ${tx.siNumber}. Reverse it from the invoice.`, 'warning'); return; } }
+        if (tx.source === 'A/R Collection' && siReg().some(x => siIsLive(x) && x.id === tx.siNumber)) { showToast(`${tx.id} is a payment on Service Invoice ${tx.siNumber}. Reverse it from the invoice.`, 'warning'); return; }
+        if (tx.source === 'A/R Collection' && /^REV-/.test(String(tx.id))) { showToast(`${tx.id} is the minus line of a reversed payment. It cannot be voided.`, 'warning'); return; } }
       { const rf = (appState.cashOuts || []).filter(c => c.category === 'Sale Refund' && c.ref === tx.id && !c.voided).reduce((t, c) => t + (Number(c.amount) || 0), 0);
         if (rf > 0.004) { showToast(`${formatPHP(rf)} was already refunded on ${tx.id} (Refunds). Voiding it too would take that money out twice. Refund the rest in Refunds instead.`, 'warning'); return; } }
 
@@ -16525,6 +16551,7 @@ const eynsPush = (() => {
             status: 'Voided',
             reason: tx.voidReason
           });
+          if (tx.source === 'A/R Collection') flushOutbox(false).then(() => syncFromGoogleSheets(false)).catch(() => {});   // the sheet puts the slips this receipt paid back to owed (script v82)
 
           closeModal('edit-tx-modal');
           renderSalesSummary();
@@ -17228,7 +17255,7 @@ const eynsPush = (() => {
       // 7. A/R
       const arCharges = live.filter(t => t.paymentMethod === 'Charge / A/R');
       const arRows = arCharges.map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.arAccount || t.detail)}</td><td class="${tdr}">${P(t.netAmount)}</td></tr>`)
-        .concat(live.filter(t => t.source === 'A/R Collection').map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.detail)} (payment received)</td><td class="${tdr}">-${P(t.netAmount)}</td></tr>`));
+        .concat(live.filter(t => t.source === 'A/R Collection').map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.detail)} ${Number(t.netAmount) < 0 ? '(payment reversed)' : '(payment received)'}</td><td class="${tdr}">${Number(t.netAmount) < 0 ? '+' + P(-t.netAmount) : '-' + P(t.netAmount)}</td></tr>`));
       const arHtml = sect('10. Charged to A/R and A/R Payments Received', table(['No.', 'Account', 'Amount'], arRows, 'None.'));
 
       // 8. Cash going out
