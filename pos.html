@@ -1902,6 +1902,15 @@
         <button type="button" data-copy="both" onclick="slipCopy('both')" class="px-3 py-1.5 rounded-lg font-bold">Both</button>
         <span id="slip-copy-hint" class="text-[11px] text-slate-500"></span>
       </div>
+      <div id="conf-bar" class="hidden no-print px-4 py-3 bg-sky-50 border-b border-sky-200 flex flex-col gap-1.5 text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          <label for="conf-email" class="font-bold text-sky-950">Send to the guest:</label>
+          <input id="conf-email" type="email" inputmode="email" autocomplete="off" maxlength="100" placeholder="guest@gmail.com" onkeydown="if(event.key==='Enter'){event.preventDefault();confSendEmail();}" class="flex-1 min-w-[12rem] px-3 py-2 rounded-lg border border-sky-300 bg-white text-sm" />
+          <button type="button" id="conf-send" onclick="confSendEmail()" class="px-3 py-2 rounded-lg bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white font-bold"><i class="fa-solid fa-envelope mr-1"></i>Email it</button>
+          <button type="button" onclick="confCopyPicture()" class="px-3 py-2 rounded-lg bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 font-bold" title="Copies the slip as a picture. Paste it in Messenger or Viber with Ctrl+V."><i class="fa-solid fa-copy mr-1"></i>Copy picture</button>
+        </div>
+        <p id="conf-msg" class="text-[11px] font-semibold text-slate-500"></p>
+      </div>
       <div class="p-6 bg-stone-200/80 overflow-y-auto flex-1 flex justify-center items-start">
         <div id="receipt-preview-paper" class="bg-white shadow-lg border border-stone-300 p-6 text-slate-900 w-full max-w-[380px] shrink-0"></div>
       </div>
@@ -1936,7 +1945,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-219</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-220</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -10476,6 +10485,7 @@ const eynsPush = (() => {
           <td class="py-2 text-right whitespace-nowrap space-x-1">
             ${r.status === 'Tentative' ? `<button onclick="confirmReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">Confirm</button>` : ''}
             <button onclick="checkInReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold">Check in</button>
+            <button onclick="openConfSlip('room','${id}')" data-testid="rsv-conf" class="px-2.5 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-bold" title="Send the guest a confirmation slip: email or picture">Confirmation</button>
             ${evrDoc(r) ? `<span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold text-[10px]" title="Change the dates or room in the Events Builder">In event ${escHtml(evrDoc(r))}</span>` : `<button onclick="editReservation('${id}')" class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold">Edit</button>
             <button onclick="addReservationDeposit('${id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold">+ Deposit</button>`}
             ${d < 0 ? `<button onclick="cancelReservation('${id}','No-show')" class="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold">No-show</button>` : ''}
@@ -10932,6 +10942,7 @@ const eynsPush = (() => {
         closeModal('checkin-modal');
         renderRoomRack(); renderCollectionsTable();
         showToast(`Room ${room.number} reserved for ${guestName}, ${prettyDay(arrival)} to ${prettyDay(addDaysStr(arrival, nights))}.`);
+        if (!evrDoc(r2)) setTimeout(() => openConfSlip('room', r2.id), 150);   // the guest's confirmation: email it or send the picture
         return;
       }
 
@@ -12419,6 +12430,7 @@ const eynsPush = (() => {
       onCollectionTypeChange();
       renderRoomRack(); renderCollectionsTable();
       showToast(`Room ${room.number} reserved for ${clientName}, arriving ${prettyDay(targetDate)}${amount > 0 ? `. ${formatPHP(amount)} held.` : '. No money taken.'}`);
+      setTimeout(() => openConfSlip('room', rec.id), 150);
     }
 
     function recomputeHalfDownpayment() {
@@ -13830,7 +13842,7 @@ const eynsPush = (() => {
           btn('aoRelease', r.fulfil === 'delivery' ? 'Send out and bill' : 'Release and bill', 'bg-emerald-900 hover:bg-emerald-800 text-white', 'ao-release')
           + (r.status === 'Tentative' ? btn('tresConfirm', 'Confirm', 'bg-amber-100 hover:bg-amber-200 text-amber-900') : '')
           + btn('aoDeposit', '+ Downpayment', 'bg-sky-100 hover:bg-sky-200 text-sky-900') + btn('aoEdit', 'Edit', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
-          + btn('aoSlip', 'Print order slip', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
+          + btn('aoSlip', 'Confirmation', 'bg-sky-700 hover:bg-sky-800 text-white', 'ao-conf')
           + `<button type="button" onclick="tresEnd('${sid}','Cancelled')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">Cancel order</button>${late ? `<button type="button" onclick="tresEnd('${sid}','No-show')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">Not picked up</button>` : ''}`;
         const b = badge[r.status] || ['bg-stone-100', r.status];
         return head + `<div class="px-3 py-2.5" data-testid="ao-row"><div class="flex items-start gap-3">
@@ -13921,9 +13933,9 @@ const eynsPush = (() => {
         try { renderCollectionsTable(); } catch (e) {}
         rec._printSlip = entry;
       }
-      const slipFor = rec._printSlip; delete rec._printSlip;
+      const slipFor = rec._printSlip || !aof.id; delete rec._printSlip;
       tresSave(rec); closeModal('ao-form-modal'); renderAo();
-      if (slipFor) { try { aoPrintReceipt(rec, slipFor); } catch (e) {} }   // the customer's copy: what they ordered, the downpayment and the balance
+      if (slipFor) setTimeout(() => openConfSlip('order', rec.id), 150);   // the customer's copy: what they ordered, the downpayment and the balance. Print, email or send the picture
       showToast(`Order for ${rec.name} saved: ${prettyDay(rec.date)} ${tresClock(rec.time)}, ${formatPHP(total)}${dep > 0 ? `. Downpayment ${formatPHP(dep)} recorded.` : '.'}`);
     }
     // On the day: the order goes onto the POS screen as a Take-Out, with the delivery fee as a line. The downpayment comes off at Bill Out (same as a table deposit).
@@ -13957,16 +13969,158 @@ const eynsPush = (() => {
       w.document.close();
     }
     // A slip the customer keeps: what they ordered, when, total, downpayment and balance.
-    function aoSlip(id) { const r = tresFind(id); if (r) aoPrintReceipt(r, null); }
-    function aoPrintReceipt(r, entry) {
-      const E = escHtml, total = aoTotal(r), held = tresDepositLeft(r);
-      const w = window.open('', '_blank', 'width=420,height=640'); if (!w) return;
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Advance order ${E(r.id)}</title></head><body style="font-family:Arial,sans-serif;font-size:12px;width:72mm;margin:4mm"><div style="text-align:center"><b>EYNS' HOTEL &amp; RESTAURANT</b><br>Catanauan, Quezon<br><b>ADVANCE ORDER</b><br>${E(r.id)}</div><hr>
-        <b>${E(r.name)}</b>${r.contact ? ' · ' + E(r.contact) : ''}<br>${r.fulfil === 'delivery' ? 'Delivery to: ' + E(r.address || '') : 'Pick-up'}<br>Ready: <b>${E(prettyDay(r.date))} ${tresClock(r.time)}</b><hr>
-        ${(r.preorder || []).map(i => `<div style="display:flex;justify-content:space-between"><span>${Number(i.qty)}x ${E(i.name)}</span><span>${formatPHP(i.price * i.qty)}</span></div>`).join('')}${Number(r.deliveryFee) > 0 ? `<div style="display:flex;justify-content:space-between"><span>Delivery fee</span><span>${formatPHP(r.deliveryFee)}</span></div>` : ''}<hr>
-        <div style="display:flex;justify-content:space-between"><b>Total</b><b>${formatPHP(total)}</b></div><div style="display:flex;justify-content:space-between"><span>Downpayment${entry ? ' today' : ''}</span><span>${formatPHP(held)}</span></div><div style="display:flex;justify-content:space-between"><b>Balance on ${r.fulfil === 'delivery' ? 'delivery' : 'pick-up'}</b><b>${formatPHP(Math.max(0, total - held))}</b></div>
-        ${r.notes ? `<hr>Note: ${E(r.notes)}` : ''}<hr><div style="text-align:center;font-size:10px">This is not an official receipt. Please bring this slip on ${r.fulfil === 'delivery' ? 'delivery' : 'pick-up'}.</div><script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
-      w.document.close();
+    function aoSlip(id) { openConfSlip('order', id); }
+
+    // ===== CONF-SHARED START: booking confirmation slip. The same block is in pos.html and in the POS script, so the picture, the print and the email match. Keep both copies identical. =====
+    const CONF_HOUSE_ = { name: "EYNS' Hotel & Restaurant", address: '5 Don Pedro Abella St., Brgy. 2, Catanauan, Quezon', phones: '0917 841 7553 / 0917 523 7555', email: 'eyns.hnr@gmail.com', fb: 'EYNS since 88 on Facebook' };
+    const CONF_KIND_ = { room: 'Hotel room', table: 'Table reservation', order: 'Advance order', event: 'Event' };
+    const CONF_RULES_ = {
+      room: [
+        'Check-in is from 1:00 PM. Check-out is by 12:00 noon. Staying past 12 noon costs ₱200 for every hour or part of an hour.',
+        'Please bring a valid ID. A key deposit is asked at check-in and given back when the key is returned.',
+        'We keep the room until 6:00 PM on your arrival day. If you will arrive later, call or message us, or the room may be given to another guest.',
+        'The deposit is not refundable. To move your dates, tell us at least 3 days before arrival. We will move the deposit to the new dates if a room is free.',
+        'A booking without a deposit is not confirmed and may be given to another guest.',
+        'The balance is paid at the front desk.'
+      ],
+      table: [
+        'We keep the table for 15 minutes after the booked time. After that it may be given to other guests.',
+        'Pre-ordered dishes are cooked for your booked time. Tell us about changes to the dishes or the number of guests at least 1 day before.',
+        'The deposit is not refundable. It is taken off your bill on the day.',
+        'A booking without a deposit is not confirmed and may be given to other guests.'
+      ],
+      order: [
+        'Your order is cooked for the date and time above. Please pick it up on time, or be at the address when it is delivered.',
+        'Tell us about changes or a cancellation at least 1 day before. Food already cooked for your order cannot be returned.',
+        'The downpayment is not refundable. The balance is paid on pick-up or delivery.',
+        'Please check the order when you receive it and tell us about any problem right away.',
+        'Food is best eaten within 2 hours. Keep leftovers in the refrigerator.'
+      ],
+      event: [
+        'The reservation fee or downpayment holds your date and venue. It is not refundable.',
+        'The balance is due at least 3 days before the event, unless your approved account or purchase order says otherwise.',
+        'Please confirm the final number of guests at least 5 days before the event.',
+        'Orders added on the day are billed separately, each with its own order slip.',
+        'Damage to the venue or to items we lend you is charged separately.'
+      ]
+    };
+    function confPeso_(n) { const v = Math.round((Number(n) || 0) * 100) / 100, neg = v < 0, a = Math.abs(v).toFixed(2).split('.'); return (neg ? '-' : '') + '₱' + a[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + a[1]; }
+    function confDay_(ymd) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || '')); if (!m) return String(ymd || '');
+      const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+      return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] + ', ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1] + ' ' + (+m[3]) + ', ' + m[1];
+    }
+    function confClock_(t) { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); if (!m) return String(t || ''); let h = +m[1]; const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return h + ':' + m[2] + ' ' + ap; }
+    /** c = { kind, id, confirmed, guest, contact, rows: [[label, text]], items: [[qty, name, amount]], money: [[label, amount, strong]], issued, by } */
+    function confSlipHtml_(c) {
+      const E = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const H = CONF_HOUSE_, F = 'font-family:Arial,Helvetica,sans-serif;color:#111827;';
+      const td = 'padding:5px 0;vertical-align:top;font-size:13px;', lab = td + 'color:#4b5563;width:38%;padding-right:10px;';
+      const rows = (c.rows || []).map(r => '<tr><td style="' + lab + '">' + E(r[0]) + '</td><td style="' + td + 'font-weight:bold">' + E(r[1]) + '</td></tr>').join('');
+      const items = (c.items || []).length ? '<table style="width:100%;border-collapse:collapse;margin-top:10px">' + c.items.map(i => '<tr><td style="' + td + 'width:34px">' + E(i[0]) + 'x</td><td style="' + td + '">' + E(i[1]) + '</td><td style="' + td + 'text-align:right;white-space:nowrap">' + E(confPeso_(i[2])) + '</td></tr>').join('') + '</table>' : '';
+      const money = (c.money || []).map(m => '<tr><td style="' + td + (m[2] ? 'font-weight:bold;font-size:15px;' : 'color:#374151;') + '">' + E(m[0]) + '</td><td style="' + td + 'text-align:right;white-space:nowrap;' + (m[2] ? 'font-weight:bold;font-size:15px;' : '') + '">' + E(confPeso_(m[1])) + '</td></tr>').join('');
+      const rules = (CONF_RULES_[c.kind] || []).map(t => '<li style="margin:0 0 5px">' + E(t) + '</li>').join('');
+      return '<div style="' + F + 'max-width:380px;margin:0 auto;background:#ffffff;line-height:1.35">'
+        + '<div style="text-align:center;padding-bottom:10px;border-bottom:2px solid #14532d"><div style="font-size:17px;font-weight:bold;color:#14532d">' + E(H.name) + '</div>'
+        + '<div style="font-size:11px;color:#4b5563">' + E(H.address) + '</div><div style="font-size:11px;color:#4b5563">' + E(H.phones) + '</div></div>'
+        + '<div style="margin:12px 0 10px;padding:10px 12px;border-radius:8px;background:' + (c.confirmed ? '#ecfdf3;border:1px solid #86efac' : '#fff7e6;border:1px solid #f5c26b') + '">'
+        + '<div style="font-size:16px;font-weight:bold;color:' + (c.confirmed ? '#14532d' : '#92400e') + '">' + (c.confirmed ? 'Booking confirmed' : 'Booking on hold, not yet confirmed') + '</div>'
+        + '<div style="font-size:12px;color:#374151;margin-top:2px">' + E(CONF_KIND_[c.kind] || '') + ' &middot; Booking no. <b>' + E(c.id) + '</b></div>'
+        + (c.confirmed ? '' : '<div style="font-size:12px;color:#92400e;margin-top:4px">Pay the deposit to confirm. Until then the booking may be given to someone else.</div>') + '</div>'
+        + '<div style="font-size:15px;font-weight:bold">' + E(c.guest) + '</div>' + (c.contact ? '<div style="font-size:12px;color:#4b5563">' + E(c.contact) + '</div>' : '')
+        + '<table style="width:100%;border-collapse:collapse;margin-top:8px">' + rows + '</table>' + items
+        + (money ? '<table style="width:100%;border-collapse:collapse;margin-top:10px;border-top:1px solid #d1d5db">' + money + '</table>' : '')
+        + '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #d1d5db"><div style="font-size:12px;font-weight:bold;margin-bottom:5px">Please note</div><ol style="margin:0;padding-left:18px;list-style:decimal;font-size:11.5px;color:#374151">' + rules + '</ol></div>'
+        + '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #d1d5db;font-size:11px;color:#4b5563;text-align:center">Questions or changes: call or text ' + E(H.phones) + ', email ' + E(H.email) + ', or message ' + E(H.fb) + '.'
+        + '<div style="margin-top:6px">This is a booking confirmation, not an official receipt. Each payment has its own receipt.</div>'
+        + '<div style="margin-top:6px;color:#6b7280">Issued ' + E(c.issued || '') + (c.by ? ' by ' + E(c.by) : '') + '</div></div></div>';
+    }
+    // ===== CONF-SHARED END =====
+
+    // Booking confirmation slip, from the booking on this device. The email is built by the script from the sheet's copy (same layout).
+    function confFromApp(kind, id) {
+      const N = v => Number(v) || 0, R = v => Math.round(N(v) * 100) / 100;
+      const base = (st, guest, contact) => ({ kind, id, confirmed: st === 'Confirmed', guest: guest || '', contact: contact || '', issued: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }), by: appState.cashier || '' });
+      if (kind === 'room') {
+        const r = rsvFind(id); if (!r) return { error: 'NOT_FOUND' };
+        if (!RSV_ACTIVE.includes(r.status)) return { error: 'CLOSED', status: r.status };
+        const nights = Math.max(1, N(r.nights)), cin = String(r.checkInDate || '').slice(0, 10), cout = String(r.checkOutDate || '').slice(0, 10) || addDaysStr(cin, nights);
+        const total = R(r.roomTotal), dep = Math.max(0, R(N(r.depositTotal) - N(r.refunded))), eb = N(r.extraBeds);
+        return Object.assign(base(r.status, r.name, r.contact), {
+          rows: [['Room', 'Room ' + r.roomNumber + (r.roomType ? ', ' + r.roomType : '')], ['Check-in', confDay_(cin) + ', from 1:00 PM'], ['Check-out', confDay_(cout) + ', by 12:00 noon'],
+            ['Nights', String(nights)], ['Guests', N(r.pax) + (eb ? ' (' + eb + ' extra bed' + (eb > 1 ? 's' : '') + ')' : '')]],
+          items: [], money: [['Room, ' + nights + ' night' + (nights > 1 ? 's' : ''), total, false], ['Deposit paid', dep, false], ['Balance to pay at the hotel', Math.max(0, R(total - dep)), true]] });
+      }
+      if (kind === 'table' || kind === 'order') {
+        const r = tresFind(id); if (!r || (r.kind === 'order') !== (kind === 'order')) return { error: 'NOT_FOUND' };
+        if (r.status !== 'Tentative' && r.status !== 'Confirmed') return { error: 'CLOSED', status: r.status === 'Arrived' ? (kind === 'order' ? 'released' : 'seated') : r.status };
+        const items = (r.preorder || []).map(i => [N(i.qty), String(i.name || ''), R(N(i.price) * N(i.qty))]), left = tresDepositLeft(r);
+        if (kind === 'table') {
+          const mins = N(r.minutes) || 120, h = /^(\d{2}):(\d{2})$/.exec(String(r.time || '')), endM = h ? (+h[1] * 60 + +h[2] + mins) % 1440 : -1;
+          const end = endM >= 0 ? String(Math.floor(endM / 60)).padStart(2, '0') + ':' + String(endM % 60).padStart(2, '0') : '';
+          const sub = R(items.reduce((x, i) => x + i[2], 0));
+          return Object.assign(base(r.status, r.name, r.contact), { rows: [['Date', confDay_(r.date)], ['Time', confClock_(r.time) + (end ? ' to ' + confClock_(end) : '')], ['Table', String(r.table || '')], ['Guests', String(N(r.pax) || 1)]],
+            items, money: sub > 0 ? [['Pre-ordered dishes', sub, false], ['Deposit paid', left, false], ['Balance on the day', Math.max(0, R(sub - left)), true]] : [['Deposit paid', left, true]] });
+        }
+        const del = r.fulfil === 'delivery', fee = R(r.deliveryFee);
+        if (fee > 0) items.push([1, 'Delivery fee', fee]);
+        const total = R(items.reduce((x, i) => x + i[2], 0));
+        return Object.assign(base(r.status, r.name, r.contact), { rows: [[del ? 'Delivery' : 'Pick-up', confDay_(r.date) + ', ' + confClock_(r.time)]].concat(del ? [['Deliver to', String(r.address || '')]] : []),
+          items, money: [['Order total', total, false], ['Downpayment paid', left, false], ['Balance on ' + (del ? 'delivery' : 'pick-up'), Math.max(0, R(total - left)), true]] });
+      }
+      if (kind === 'event') {
+        const e = evbFind(id); if (!e) return { error: 'NOT_FOUND' };
+        if (!EVB_ACTIVE.includes(e.status)) return { error: 'CLOSED', status: e.status };
+        const paid = R((appState.collections || []).filter(c => evbTagged(c, e) && !/void|refund/i.test(String(c.status || '')) && !/^Collection Refund$/i.test(String(c.type || '')) && c.type !== SD_TYPE && N(c.amount) > 0).reduce((x, c) => x + N(c.amount), 0));
+        const from = String(e.dateFrom || '').slice(0, 10), to = String(e.dateTo || '').slice(0, 10) || from, total = R(e.total);
+        return Object.assign(base('Confirmed', e.org || e.client, [e.org && e.client ? e.client : '', e.contact || ''].filter(Boolean).join(', ')), {
+          rows: [['Event', e.occasion || 'Event'], ['Date', from === to ? confDay_(from) : confDay_(from) + ' to ' + confDay_(to)]].concat(e.timeText ? [['Time', e.timeText]] : [])
+            .concat([['Venue', e.venue || '']]).concat(N(e.pax) ? [['Guests', N(e.pax) + ' pax']] : []),
+          items: [], money: [['Event total', total, false], ['Paid so far', paid, false], ['Balance', Math.max(0, R(total - paid)), true]] });
+      }
+      return { error: 'BAD_KIND' };
+    }
+    let CONF = null, CONF_OPENING = false;
+    function openConfSlip(kind, id) {
+      const c = confFromApp(kind, id);
+      if (c.error === 'CLOSED') { showToast(`This booking is ${String(c.status || 'closed').toLowerCase()}, so there is no confirmation slip.`, 'warning'); return; }
+      if (c.error) { showToast('Booking not found on this device. Press Sync and try again.', 'warning'); return; }
+      CONF = { kind, id, contact: c.contact };
+      CONF_OPENING = true;
+      try { showPrintPreviewModal(`Confirmation slip: ${id}`, confSlipHtml_(c), 'max-w-[400px]'); } finally { CONF_OPENING = false; }
+      const bar = document.getElementById('conf-bar'); if (bar) bar.classList.remove('hidden');
+      const em = document.getElementById('conf-email'); if (em) { em.value = /@/.test(c.contact || '') ? (String(c.contact).match(/[^\s,;]+@[^\s,;]+/) || [''])[0] : ''; em.classList.remove('ref-bad'); }
+      const msg = document.getElementById('conf-msg'); if (msg) { msg.textContent = c.confirmed ? '' : 'Not confirmed yet: the slip tells the guest to pay the deposit.'; msg.className = 'text-[11px] font-semibold ' + (c.confirmed ? 'text-slate-500' : 'text-amber-700'); }
+    }
+    const confEmailOk = v => v.length <= 100 && /^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(v);
+    let confSending = false;
+    async function confSendEmail() {
+      if (!CONF || confSending) return;
+      const em = document.getElementById('conf-email'), msg = document.getElementById('conf-msg'), btn = document.getElementById('conf-send');
+      const to = String(em.value || '').trim();
+      const say = (t, tone) => { msg.textContent = t; msg.className = 'text-[11px] font-semibold ' + (tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-rose-700' : 'text-slate-600'); };
+      if (!confEmailOk(to)) { em.classList.add('ref-bad'); say('Type the guest\'s email address, like name@gmail.com.', 'bad'); em.focus(); return; }
+      em.classList.remove('ref-bad');
+      if (readOutbox().some(x => x && (x.sheet === 'Reservation_Save' || x.sheet === 'Table_Res_Save') && x.data && x.data.id === CONF.id)) { say('This booking is still waiting to reach the sheet. Wait for Sync, then send.', 'bad'); return; }
+      confSending = true; btn.disabled = true; say('Sending…');
+      let out;
+      try { out = await directPost('Confirmation_Email', { kind: CONF.kind, id: CONF.id, to }); }
+      catch (e) { out = { ok: false, lost: true }; }
+      finally { confSending = false; btn.disabled = false; }
+      if (out && out.code === 'LOGIN_REQUIRED') { authSession.clear(); say('Sign in again, then press Email it.', 'bad'); try { await requireSignIn(); } catch (e) {} return; }
+      if (out && out.ok) { say(`Sent to ${out.to || to}. Ask the guest to check their inbox and spam folder.`, 'ok'); showToast(`Confirmation emailed to ${out.to || to}.`); return; }
+      if (out && out.lost) { say('No answer from the sheet. It may have been sent. Ask the guest before sending again, or send the picture.', 'bad'); return; }
+      say((out && out.error) || 'Not sent. Send the picture instead.', 'bad');
+    }
+    // On a PC: copy the slip as a picture, then paste it into Messenger or Viber with Ctrl+V.
+    async function confCopyPicture() {
+      const msg = document.getElementById('conf-msg');
+      try {
+        if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) throw new Error('no clipboard');
+        const blob = await receiptPictureBlob('image/png');
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        msg.textContent = 'Picture copied. Open the guest\'s chat in Messenger or Viber and press Ctrl+V.'; msg.className = 'text-[11px] font-semibold text-emerald-700';
+      } catch (e) { msg.textContent = 'This browser cannot copy pictures. Use Share as JPEG below, then attach the saved picture.'; msg.className = 'text-[11px] font-semibold text-rose-700'; }
     }
 
     // =========================================================================
@@ -14279,7 +14433,7 @@ const eynsPush = (() => {
         ${evbCollectionsHtml(e)}
         ${evtExtrasHtml(e, cancelled)}
         ${rentCardHtml(e, cancelled)}
-        ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button></div>`}
+        ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="openConfSlip('event','${String(e.id).replace(/'/g, "\\'")}')" data-testid="evb-conf" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-[10px] font-bold text-white">Confirmation slip</button> <button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button></div>`}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
           : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
         </div>`;
@@ -14641,7 +14795,7 @@ const eynsPush = (() => {
       set('col-amount', amt); set('col-method', document.getElementById('evbf-method').value);
       const before = (appState.collections || []).length;
       await submitCollectionEntry({ preventDefault() {} });
-      if ((appState.collections || []).length > before) { closeModal('evb-fee-modal'); try { renderEventsBoard(); } catch (x) {} }
+      if ((appState.collections || []).length > before) { closeModal('evb-fee-modal'); try { renderEventsBoard(); } catch (x) {} if (EVB_ACTIVE.includes(e.status)) setTimeout(() => openConfSlip('event', e.id), 150); }
     }
 
 
@@ -15062,7 +15216,7 @@ const eynsPush = (() => {
         const btn = (fn, label, cls) => `<button type="button" onclick="${fn}('${sid}')" class="px-2.5 py-1.5 rounded-lg font-bold ${cls}">${label}</button>`;
         const acts = !open ? '' : r.status === 'Arrived' ? btn('tresDone', 'Mark done', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
           : btn('tresSeat', 'Seat guests', 'bg-emerald-900 hover:bg-emerald-800 text-white') + (r.status === 'Tentative' ? btn('tresConfirm', 'Confirm', 'bg-amber-100 hover:bg-amber-200 text-amber-900') : '')
-            + btn('tresDeposit', '+ Deposit', 'bg-sky-100 hover:bg-sky-200 text-sky-900') + btn('tresEdit', 'Edit', 'bg-stone-100 hover:bg-stone-200 text-slate-700')
+            + btn('tresDeposit', '+ Deposit', 'bg-sky-100 hover:bg-sky-200 text-sky-900') + btn('tresEdit', 'Edit', 'bg-stone-100 hover:bg-stone-200 text-slate-700') + btn('tresConf', 'Confirmation', 'bg-sky-700 hover:bg-sky-800 text-white')
             + `<button type="button" onclick="tresEnd('${sid}','Cancelled')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">Cancel</button><button type="button" onclick="tresEnd('${sid}','No-show')" class="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 hover:bg-rose-100 text-rose-700">No-show</button>`;
         return head + `<div class="px-3 py-2.5"><div class="flex items-start gap-3">
           <div class="w-[4.5rem] shrink-0 text-center"><div class="font-extrabold text-sm text-slate-900">${tresClock(r.time)}</div><div class="text-[10px] text-slate-500">to ${tresEndClock(r.time, r.minutes)}</div></div>
@@ -15294,9 +15448,12 @@ const eynsPush = (() => {
         tresNote(rec, `Deposit ${formatPHP(dep)} held (${method}), ${entry.id}`);
         try { renderCollectionsTable(); } catch (e) {}
       }
+      const isNew = !tf.id;
       tresSave(rec); closeModal('tres-form-modal'); renderTableRes();
       showToast(`${rec.table} booked for ${rec.name}, ${prettyDay(rec.date)} ${tresClock(rec.time)}${dep > 0 ? `. ${formatPHP(dep)} deposit recorded.` : '.'}`);
+      if ((isNew || dep > 0) && !rec.eventId) setTimeout(() => openConfSlip('table', rec.id), 150);
     }
+    function tresConf(id) { openConfSlip('table', id); }
     function tresConfirm(id) { const r = tresFind(id); if (!r || r.status !== 'Tentative') return; r.status = 'Confirmed'; tresNote(r, 'Confirmed without a deposit'); tresSave(r); renderTableRes(); showToast('Booking confirmed.'); }
     function tresDone(id) { const r = tresFind(id); if (!r || r.status !== 'Arrived') return; r.status = 'Completed'; tresNote(r, 'Marked done'); tresSave(r); renderTableRes(); }
     // Guests arrive: the table and the pre-ordered dishes go into the order, and the deposit can be used at Bill Out.
@@ -17047,6 +17204,7 @@ const eynsPush = (() => {
       paper.innerHTML = innerHtml;
       document.getElementById('print-area').innerHTML = innerHtml;
       { const bar = document.getElementById('slip-copy-bar'); if (bar && !SLIP_OPENING) { bar.classList.add('hidden'); SLIP.tx = null; } }
+      if (!CONF_OPENING) { const cb = document.getElementById('conf-bar'); if (cb) cb.classList.add('hidden'); CONF = null; }
       openModal('receipt-modal');
       syncSlipUi();
       if (_lastPrintKind === 'receipt' && slipDest() !== 'window' && slipAuto()) setTimeout(rawbtPrintSlip, 200);   // the slip prints by itself when it opens
