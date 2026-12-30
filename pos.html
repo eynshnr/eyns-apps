@@ -111,6 +111,15 @@
       .od-strip { background: repeating-linear-gradient(135deg, #facc15 0 18px, #fde047 18px 36px); color: #111827; border-top: 3px solid #111827; border-bottom: 3px solid #111827; }
       @media (prefers-reduced-motion: reduce) { .od-card { animation: none; box-shadow: 0 0 0 3px #facc15, 0 0 0 6px #111827; } }
   .ref-bad{border-color:#e11d48!important;background:#fff1f2!important}
+.kbd{display:inline-flex;align-items:center;justify-content:center;min-width:1.4rem;height:1.4rem;padding:0 .35rem;border-radius:.35rem;border:1px solid #b9c7bf;border-bottom-width:3px;background:#fff;color:#24382d;font:800 11px/1 Inter,system-ui,sans-serif}
+.kbd-dark{background:#1d5a3b;border-color:#3f7a5a;color:#fff;margin-left:.35rem}
+.menu-tile.menu-pick{outline:3px solid #d4a537;outline-offset:1px;background:#fffbeb}
+.bo-slot>div{border:0!important;padding:0!important;background:transparent!important}
+.bo-slot input,.bo-slot select{font-size:1.05rem!important;padding:.65rem .85rem!important}
+.bo-slot #cash-tendered{font-size:1.9rem!important}
+.bo-slot #cash-change{font-size:2rem!important}
+.bo-slot label,.bo-slot p{font-size:.8rem!important}
+.bo-slot button{font-size:.85rem!important;padding-top:.55rem!important;padding-bottom:.55rem!important}
 </style>
 </head>
 <body class="bg-stone-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-200 selection:text-emerald-950">
@@ -421,11 +430,12 @@
             </div>
             <div class="relative w-full sm:w-64">
               <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-              <input type="text" id="menu-search" oninput="renderMenuGrid()" placeholder="Search dish, code, or drink..." class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-stone-100 border border-stone-200 focus:bg-white focus:border-emerald-700 focus:outline-none transition" />
+              <input type="text" id="menu-search" oninput="menuPick=0;renderMenuGrid()" onkeydown="menuSearchKey(event)" autocomplete="off" placeholder="Find a dish or service (F2)" class="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-stone-100 border border-stone-200 focus:bg-white focus:border-emerald-700 focus:outline-none transition" />
             </div>
           </div>
 
           <div id="category-pills" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+          <p class="pc-only hidden lg:flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500"><span><kbd class="kbd">F2</kbd> find a dish</span><span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> choose</span><span><kbd class="kbd">Enter</kbd> add</span><span>"2 sisig" adds two</span><span><kbd class="kbd">F8</kbd> park / add to tab</span><span><kbd class="kbd">F9</kbd> bill out</span></p>
         </div>
 
         <div id="menu-grid" class="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2"></div>
@@ -700,11 +710,11 @@
           <div class="grid grid-cols-12 gap-2">
             <button type="button" id="park-order-btn" onclick="parkCurrentOrderToTab()" class="col-span-5 py-3 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-1.5">
               <i class="fa-solid fa-pause-circle"></i>
-              <span id="park-btn-text">Park / Add to Tab</span>
+              <span id="park-btn-text">Park / Add to Tab</span><kbd class="kbd hidden lg:inline-flex">F8</kbd>
             </button>
-            <button type="button" onclick="finalizeOrderSlip()" class="col-span-7 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-900 to-emerald-800 hover:from-emerald-800 hover:to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+            <button type="button" onclick="billOutButton()" data-testid="billout-btn" class="col-span-7 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-900 to-emerald-800 hover:from-emerald-800 hover:to-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
               <i class="fa-solid fa-file-invoice-dollar"></i>
-              <span id="finalize-btn-text">Bill Out & Settle</span>
+              <span id="finalize-btn-text">Bill Out & Settle</span><kbd class="kbd kbd-dark hidden lg:inline-flex">F9</kbd>
             </button>
           </div>
         </div>
@@ -1946,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-222</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-223</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -6165,7 +6175,7 @@ const eynsPush = (() => {
     }
 
     function renderMenuGrid() {
-      const query = (document.getElementById('menu-search').value || '').toLowerCase().trim();
+      const query = String(menuQtyQuery().q || '').toLowerCase().trim();
       const grid = document.getElementById('menu-grid');
       const dishCols = 'grid grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2';
       // Step 1: category tiles
@@ -6192,6 +6202,10 @@ const eynsPush = (() => {
         return matchCat && matchSearch;
       });
 
+      if (query) {   // best match first: the name starts with it, then a word in the name does, then anywhere in the name, then the note or code
+        const rank = it => { const n = it.name.toLowerCase(); return n.startsWith(query) ? 0 : new RegExp('\\b' + query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(n) ? 1 : n.includes(query) ? 2 : 3; };
+        filtered.sort((a, b) => rank(a) - rank(b));
+      }
       grid.className = dishCols;
       if (filtered.length === 0) {
         grid.innerHTML = `
@@ -6204,11 +6218,12 @@ const eynsPush = (() => {
       }
 
       grid.innerHTML = (query && activeCategory === 'All' ? `<p class="col-span-full text-[11px] text-slate-500 -mb-1">Search results from all categories</p>` : '') + filtered.map(item => `
-        <button onclick="addItemToCart('${item.id}')" title="${(item.desc || '').replace(/"/g, '&quot;')}" class="menu-tile group text-left bg-white hover:bg-emerald-50/40 px-2.5 py-2 rounded-xl border border-stone-200 hover:border-emerald-700 shadow-xs transition flex flex-col justify-between gap-1 min-h-[3.75rem] active:scale-[0.97]">
+        <button onclick="addItemToCart('${item.id}')" data-id="${escHtml(item.id)}" title="${(item.desc || '').replace(/"/g, '&quot;')}" class="menu-tile group text-left bg-white hover:bg-emerald-50/40 px-2.5 py-2 rounded-xl border border-stone-200 hover:border-emerald-700 shadow-xs transition flex flex-col justify-between gap-1 min-h-[3.75rem] active:scale-[0.97]">
           <h3 class="font-bold text-slate-900 text-xs leading-tight line-clamp-2 group-hover:text-emerald-950">${item.name}</h3>
           <span class="font-mono font-extrabold text-xs text-emerald-900">${formatPHP(item.price)}${item.unit ? `<span class="font-sans font-semibold text-[10px] text-amber-700"> / ${unitLabel(item.unit)}</span>` : ''}</span>
         </button>
       `).join('');
+      try { menuMark(); } catch (e) {}
     }
 
     // Order Slip is always made at the time of the sale. A Service Invoice goes with it only when it is paid right now.
@@ -6485,6 +6500,199 @@ const eynsPush = (() => {
         currentOrder.items.push(it);
       }
       renderCart();
+    }
+
+
+    // ===== PC Bill Out pop-up and keyboard ordering (pr-223) =====
+    // The pop-up asks one thing at a time: how it is paid, the details for that way, then a check and one button. It does not
+    // have its own money logic: it moves the same boxes the old pane used (cash, bank reference, room, client, staff) into the
+    // pop-up and calls the same finalizeOrderSlip(), so OS numbers, A/R, the cash box and the sync stay exactly as before.
+    // Keys: F9 Bill Out, F8 Park / Add to tab, F2 or / find a dish. In the pop-up: 1-5 choose, Enter next, Esc back.
+    const BO_METHODS = [['Cash', 'Cash', 'Count the change'], ['GCash', 'Bank Payment', 'GCash, Maya, bank'], ['Room Charge', 'Charge to room', 'Guest staying in a room'], ['Charge / A/R', 'Charge to client', 'Clients with an A/R agreement'], ['Employee Charge', 'Staff charge', 'Taken from the salary']];
+    const BO_BOX = { 'Cash': 'cash-tender-box', 'GCash': 'ref-number-box', 'Room Charge': 'billout-room-box', 'Charge / A/R': 'ar-account-box', 'Employee Charge': 'emp-charge-box' };
+    let BO = null;
+    function boOpenNow() { return !!(BO && document.getElementById('bo-pop')); }
+    function boTotals() { const t = getCartTotals(); return { total: t.totalDue, due: t.payDue !== undefined ? t.payDue : t.totalDue, credit: t.depositCredit || 0 }; }
+    function openBillOut() {
+      if (boOpenNow()) return;
+      if (!currentOrder.items.length) { showToast('Add at least one item first.', 'warning'); return; }
+      if (noPayStep()) { finalizeOrderSlip(); return; }   // a room or event order posts straight to its folio, as before
+      if (!requireTill()) return;
+      BO = { step: 1, method: '', home: null, last: '', done: null, busy: false };
+      const m = document.createElement('div'); m.id = 'bo-pop'; m.className = 'fixed inset-0 z-[85] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 no-print';
+      m.innerHTML = `<div id="bo-card" role="dialog" aria-modal="true" aria-labelledby="bo-h" tabindex="-1" class="bg-white rounded-2xl shadow-2xl w-full max-w-[640px] flex flex-col overflow-hidden outline-none" style="max-height:calc(100dvh - 2rem)">
+        <div class="bg-emerald-950 text-white px-6 pt-4 pb-3"><div class="flex items-baseline justify-between gap-3"><span id="bo-sub" class="text-sm font-semibold text-emerald-200 truncate"></span><span id="bo-total" class="text-3xl font-extrabold font-mono shrink-0"></span></div>
+          <div class="flex gap-1.5 mt-2.5" aria-hidden="true"><span class="bo-dot flex-1 h-1.5 rounded"></span><span class="bo-dot flex-1 h-1.5 rounded"></span><span class="bo-dot flex-1 h-1.5 rounded"></span></div>
+          <div class="flex justify-between gap-3 mt-1.5 text-xs"><span id="bo-steptxt" class="text-emerald-300"></span><span id="bo-sofar" class="font-bold text-right truncate"></span></div></div>
+        <div id="bo-body" class="flex-1 overflow-y-auto px-6 py-5 space-y-4 text-sm"></div>
+        <div id="bo-msg" role="alert" class="hidden mx-6 mb-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold"></div>
+        <div class="px-6 py-3.5 border-t border-stone-200 flex gap-2.5"><button type="button" id="bo-back" onclick="boBack()" class="px-4 py-3 rounded-xl border border-stone-300 font-bold text-slate-700 flex items-center gap-2"><kbd class="kbd">Esc</kbd><span id="bo-backtxt">Cancel</span></button>
+          <button type="button" id="bo-next" onclick="boNext()" data-testid="bo-next" class="flex-1 py-3 rounded-xl font-extrabold text-base flex items-center justify-center gap-2.5"><span id="bo-nexttxt">Next</span><kbd class="kbd">Enter</kbd></button></div></div>`;
+      document.body.appendChild(m);
+      m.addEventListener('mousedown', e => { if (e.target === m) e.preventDefault(); });   // a click outside never closes it: nothing typed is lost
+      boRender();
+    }
+    function boHomeBack() {   // put the moved box back where the order pane keeps it
+      if (!BO || !BO.home) return; const h = BO.home; BO.home = null;
+      try { if (h.next && h.next.parentNode === h.parent) h.parent.insertBefore(h.el, h.next); else h.parent.appendChild(h.el); } catch (e) {}
+    }
+    function boClose(keepBilling) {
+      boHomeBack(); const m = document.getElementById('bo-pop'); if (m) m.remove(); BO = null;
+      if (!keepBilling) { try { setBillingStep(false); } catch (e) {} }
+    }
+    function boMethodName(m) { const x = BO_METHODS.find(z => z[0] === m); return x ? x[1] : m; }
+    function boDetail() {
+      const g = id => document.getElementById(id), m = BO.method, P = formatPHP;
+      if (m === 'Cash') { const c = Number(g('cash-tendered').value) || 0; return c ? 'received ' + P(c) : ''; }
+      if (m === 'GCash') { const r = (g('payment-ref-input').value || '').trim(); return r ? (g('payment-bank').value + ' ' + r) : ''; }
+      if (m === 'Room Charge') { const s = g('billout-room-select'); return s && s.value ? (s.options[s.selectedIndex] || {}).text || s.value : ''; }
+      if (m === 'Charge / A/R') { const s = g('ar-account-select'); return s && s.value ? s.value : ''; }
+      if (m === 'Employee Charge') { const s = g('emp-charge-sel'), n = g('emp-charge-name'); return (s && !s.classList.contains('hidden') && s.value) || (n && n.value.trim()) || ''; }
+      return '';
+    }
+    function boReady() {   // can the cashier go on from step 2?
+      const g = id => document.getElementById(id), m = BO.method, T = boTotals();
+      if (m === 'Cash') return (Number(g('cash-tendered').value) || 0) >= T.due - 0.004;
+      if (m === 'GCash') { const r = (g('payment-ref-input').value || '').trim(); return r.length >= 4 && !refBad(r); }
+      return !!boDetail();
+    }
+    function boRender() {
+      if (!boOpenNow()) return;
+      const g = id => document.getElementById(id), T = boTotals(), st = BO.step, P = formatPHP;
+      const tab = currentOrder.activeTabId ? (appState.parkedTabs || []).find(t => t.id === currentOrder.activeTabId) : null;
+      g('bo-sub').textContent = `Bill out · ${tab ? (tab.targetLabel || 'tab') : (currentOrder.orderType === 'Dine-In' ? (currentOrder.tableNumber || 'Dine-in') : currentOrder.orderType)} · ${currentOrder.items.reduce((a, i) => a + (Number(i.qty) || 0), 0)} item(s)`;
+      g('bo-total').textContent = P(T.due);
+      document.querySelectorAll('#bo-pop .bo-dot').forEach((d, i) => { d.style.background = (i + 1 < st || BO.done) ? '#d4a537' : i + 1 === st ? '#ffffff' : '#2f5c44'; });
+      g('bo-steptxt').textContent = BO.done ? 'Done' : ['Step 1 of 3 · How is it paid', 'Step 2 of 3 · ' + boMethodName(BO.method), 'Step 3 of 3 · Check and bill out'][st - 1];
+      g('bo-sofar').textContent = BO.method ? [boMethodName(BO.method), boDetail()].filter(Boolean).join(' · ') : '';
+      const body = g('bo-body'), msg = g('bo-msg');
+      msg.classList.toggle('hidden', !BO.last); msg.textContent = BO.last || '';
+      if (st !== 2) boHomeBack();
+      if (BO.done) {
+        body.innerHTML = `<div class="text-center py-8 space-y-2"><div class="text-5xl text-emerald-700"><i class="fa-solid fa-circle-check"></i></div><h2 id="bo-h" class="text-2xl font-extrabold text-slate-900">Billed under ${escHtml(BO.done.id)}</h2>
+          ${BO.done.change > 0.004 ? `<p class="text-xl font-extrabold text-emerald-800">Give back ${P(BO.done.change)}</p>` : ''}<p class="text-slate-500">${escHtml(BO.done.how)}</p></div>`;
+        g('bo-nexttxt').textContent = 'Close'; g('bo-back').classList.add('hidden'); boBtn(true); boFocus(); return;
+      }
+      g('bo-back').classList.remove('hidden'); g('bo-backtxt').textContent = st === 1 ? 'Cancel' : 'Back';
+      if (st === 1) {
+        body.innerHTML = `<h2 id="bo-h" class="text-2xl font-extrabold text-slate-900">How is it paid?</h2>
+          ${T.credit > 0.004 ? `<p class="text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2">${P(T.credit)} reservation deposit comes off. The guest pays ${P(T.due)}.</p>` : ''}
+          <div class="grid grid-cols-2 gap-2.5">${BO_METHODS.map((x, i) => `<button type="button" onclick="boPick('${x[0]}')" data-testid="bo-m-${i + 1}" class="text-left min-h-[76px] rounded-xl border-2 ${BO.method === x[0] ? 'border-emerald-800 bg-emerald-50' : 'border-stone-200 hover:border-emerald-700'} px-3.5 py-2.5 flex items-center gap-3">
+            <kbd class="kbd text-sm">${i + 1}</kbd><span><span class="block text-lg font-extrabold text-slate-900">${x[1]}</span><span class="block text-xs text-slate-500">${x[2]}</span></span></button>`).join('')}</div>
+          <button type="button" onclick="boMore()" class="flex items-center gap-2 text-sm font-bold text-emerald-800 hover:underline"><kbd class="kbd">0</kbd> More: two payments, owner or representation, Senior / PWD</button>`;
+        boBtn(!!BO.method); boFocus(); return;
+      }
+      if (st === 2) {
+        const head = { 'Cash': 'Cash received', 'GCash': 'Bank Payment', 'Room Charge': 'Which room?', 'Charge / A/R': 'Which client?', 'Employee Charge': 'Which staff member?' }[BO.method];
+        const hint = { 'Cash': 'Type the amount the guest handed over. The change shows below.', 'GCash': 'Pick the bank, then type the reference number on the receipt.', 'Room Charge': 'Only occupied rooms are listed. It goes on the guest\'s folio and is paid at check-out.', 'Charge / A/R': 'Type the first letters of the client to jump to it. Then pick who approved it, if asked.', 'Employee Charge': 'It is deducted from the salary in the next payroll.' }[BO.method];
+        if (!body.querySelector('#bo-slot') || body.dataset.m !== BO.method) {
+          body.dataset.m = BO.method;
+          body.innerHTML = `<h2 id="bo-h" class="text-2xl font-extrabold text-slate-900">${head}</h2><p class="text-xs text-slate-500 -mt-2">${hint}</p><div id="bo-slot" class="bo-slot"></div>`;
+          const el = document.getElementById(BO_BOX[BO.method]);
+          if (el) { if (!BO.home) BO.home = { el, parent: el.parentNode, next: el.nextSibling }; g('bo-slot').appendChild(el); el.classList.remove('hidden'); }
+          setTimeout(boFocusField, 30);
+        }
+        boBtn(boReady()); return;
+      }
+      if (st === 3) {
+        delete body.dataset.m;
+        const totals = getCartTotals(), osNext = tab && (tab.osNumbers || []).length ? tab.osNumbers.join('+') : osFmt(appState.nextOsNumber);
+        const cash = BO.method === 'Cash' ? Number(g('cash-tendered').value) || 0 : 0;
+        const rows = [['Total', P(totals.totalDue)]].concat(T.credit > 0.004 ? [['Less reservation deposit', '-' + P(T.credit)], ['To pay', P(T.due)]] : [])
+          .concat(currentOrder.isScPwd ? [['Senior / PWD discount', 'included']] : [])
+          .concat([['Paid by', boMethodName(BO.method)], ['Details', boDetail() || '—']]).concat(cash ? [['Change', P(Math.max(0, cash - T.due))]] : [])
+          .concat([['Order Slip', osNext], ['Service Invoice', isChargedMethod() || !issueSI ? 'Not now (given when it is paid)' : 'Asked next']]);
+        body.innerHTML = `<h2 id="bo-h" class="text-2xl font-extrabold text-slate-900">Check and bill out</h2><div class="border border-stone-200 rounded-xl divide-y divide-stone-100">${rows.map(r => `<div class="flex justify-between gap-4 px-4 py-2.5"><span class="text-slate-500">${r[0]}</span><span class="font-bold text-right">${escHtml(r[1])}</span></div>`).join('')}</div>
+          <details class="text-xs"><summary class="cursor-pointer font-bold text-slate-600">What is on the bill (${currentOrder.items.length} line${currentOrder.items.length === 1 ? '' : 's'})</summary><div class="mt-1.5 divide-y divide-stone-100">${currentOrder.items.map(i => `<div class="flex justify-between py-1"><span>${escHtml(qtyTxt(i))} ${escHtml(i.name)}</span><span class="font-mono">${P((Number(i.price) || 0) * (Number(i.qty) || 0))}</span></div>`).join('')}</div></details>`;
+        g('bo-nexttxt').textContent = 'Bill out ' + P(T.due); boBtn(true, true); boFocus();
+      }
+    }
+    function boBtn(on, green) { const b = document.getElementById('bo-next'); if (!b) return; b.disabled = !on || (BO && BO.busy); b.className = 'flex-1 py-3 rounded-xl font-extrabold text-base flex items-center justify-center gap-2.5 ' + (b.disabled ? 'bg-stone-200 text-slate-600 cursor-not-allowed' : green ? 'bg-emerald-700 hover:bg-emerald-600 text-white' : 'bg-emerald-950 hover:bg-emerald-900 text-white'); if (BO && BO.step !== 3 && !BO.done) document.getElementById('bo-nexttxt').textContent = 'Next'; }
+    function boFocus() { const c = document.getElementById('bo-card'); if (c && !c.contains(document.activeElement)) c.focus(); }
+    function boFocusField() {
+      const id = { 'Cash': 'cash-tendered', 'GCash': 'payment-ref-input', 'Room Charge': 'billout-room-select', 'Charge / A/R': 'ar-account-select', 'Employee Charge': 'emp-charge-name' }[BO && BO.method];
+      let el = id && document.getElementById(id);
+      if (BO && BO.method === 'Employee Charge') { const s = document.getElementById('emp-charge-sel'); if (s && !s.classList.contains('hidden')) el = s; }
+      if (el) { el.focus(); try { if (el.select) el.select(); } catch (e) {} }
+    }
+    function boPick(m) {
+      if (!BO || BO.busy) return; BO.last = '';
+      if (!billingStep) { billingStep = true; }   // the order pane's payment boxes are used, so the pane is in its bill-out step
+      setPaymentMethod(m); { const sec = document.getElementById('payment-section'); if (sec) sec.style.display = 'none'; }
+      BO.method = m; BO.step = 2; boRender();
+    }
+    function boMore() { const keep = BO && BO.method; boClose(true); setBillingStep(true); if (keep) setPaymentMethod(keep); showToast('The full bill-out pane is open on the right: two payments, owner or representation, Senior / PWD.'); try { document.getElementById('payment-section').scrollIntoView({ block: 'center' }); } catch (e) {} }
+    function boBack() {
+      if (!BO || BO.busy) return;
+      if (BO.done) { boClose(false); return; }
+      BO.last = '';
+      if (BO.step === 1) { boClose(false); return; }
+      BO.step -= 1; boRender();
+    }
+    async function boNext() {
+      if (!BO || BO.busy) return;
+      if (BO.done) { if (Date.now() - (BO.doneAt || 0) < 900) return; boClose(false); return; }   // a second Enter right after billing does not hide the change to give back
+      if (BO.step === 1) { if (BO.method) boPick(BO.method); return; }
+      if (BO.step === 2) { if (!boReady()) { boFocusField(); return; } BO.step = 3; BO.last = ''; boRender(); return; }
+      // Step 3: the same bill out as always. Messages it shows are kept here, so nothing is missed behind the pop-up.
+      BO.busy = true; boBtn(false); billingStep = true;
+      const n0 = appState.transactions.length, items0 = currentOrder.items.length, method = BO.method, T = boTotals(), cash = method === 'Cash' ? Number(document.getElementById('cash-tendered').value) || 0 : 0;
+      const realToast = window.showToast; let lastMsg = '';
+      window.showToast = (m, k) => { lastMsg = String(m || ''); return realToast(m, k); };
+      try { await finalizeOrderSlip(); } catch (e) { lastMsg = 'Something went wrong: ' + (e && e.message || e); }
+      finally { window.showToast = realToast; if (BO) BO.busy = false; }
+      if (!BO) return;
+      const made = appState.transactions.slice(n0).filter(t => t.source !== 'A/R Collection');
+      if (made.length || (items0 && !currentOrder.items.length)) {
+        const tx = made[made.length - 1] || {};
+        boHomeBack();
+        BO.done = { id: tx.siNumber || tx.osNumber || tx.id || 'the slip', change: cash ? Math.max(0, cash - T.due) : 0, how: boMethodName(method) + (tx.siNumber && tx.osNumber ? ' · ' + tx.osNumber : '') };
+        BO.step = 3; BO.last = ''; BO.doneAt = Date.now(); boRender();
+      } else { BO.last = lastMsg || 'Not billed yet. Check the details and try again.'; boRender(); }
+    }
+    // keyboard: the pop-up first, then the POS screen
+    document.addEventListener('keydown', e => {
+      const k = e.key, inField = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+      const above = [...document.querySelectorAll('#si-modal,#pm-modal,#confirm-modal,#cred-overlay,#weight-modal')].some(x => !x.classList.contains('hidden'));
+      if (boOpenNow()) {
+        if (above) return;
+        if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); boBack(); return; }
+        if (k === 'Enter' && !(e.target && e.target.tagName === 'TEXTAREA') && !(e.target && e.target.tagName === 'BUTTON' && !/^bo-(next|back)$/.test(e.target.id) && e.target.closest('#bo-body'))) { e.preventDefault(); boNext(); return; }
+        if (BO.step === 1 && !inField && /^[0-5]$/.test(k)) { e.preventDefault(); if (k === '0') boMore(); else boPick(BO_METHODS[+k - 1][0]); return; }
+        return;
+      }
+      const posOn = (() => { const v = document.getElementById('view-pos'); return v && !v.classList.contains('hidden') && v.offsetParent !== null; })();
+      const anyModal = [...document.querySelectorAll('[id$="-modal"],#pp-pick-modal,#tp-modal')].some(x => !x.classList.contains('hidden') && x.offsetParent !== null);
+      if (!posOn || anyModal || above) return;
+      if (k === 'F9') { e.preventDefault(); openBillOut(); return; }
+      if (k === 'F8') { e.preventDefault(); if (currentOrder.items.length) parkCurrentOrderToTab(); return; }
+      if (k === 'F2' || (k === '/' && !inField)) { e.preventDefault(); const s = document.getElementById('menu-search'); if (s) { s.focus(); s.select(); } return; }
+    }, true);
+    // keep the step-2 button and the running line in step with what is typed in the moved boxes
+    document.addEventListener('input', e => { if (boOpenNow() && BO.step === 2 && e.target.closest && e.target.closest('#bo-slot')) { boBtn(boReady()); document.getElementById('bo-sofar').textContent = [boMethodName(BO.method), boDetail()].filter(Boolean).join(' · '); } }, true);
+    document.addEventListener('change', e => { if (boOpenNow() && BO.step === 2 && e.target.closest && e.target.closest('#bo-slot')) setTimeout(() => { if (boOpenNow()) { boBtn(boReady()); document.getElementById('bo-sofar').textContent = [boMethodName(BO.method), boDetail()].filter(Boolean).join(' · '); } }, 0); }, true);
+    document.addEventListener('click', e => { if (boOpenNow() && BO.step === 2 && e.target.closest && e.target.closest('#bo-slot')) setTimeout(() => { if (boOpenNow()) boBtn(boReady()); }, 0); }, true);
+
+    // ---- find a dish by keyboard: type, arrows to choose, Enter adds it. "2 sisig" adds two. ----
+    let menuPick = 0;
+    function menuKeyResults() { return [...document.querySelectorAll('#menu-grid .menu-tile')]; }
+    function menuMark() { const L = menuKeyResults(); if (menuPick >= L.length) menuPick = Math.max(0, L.length - 1); L.forEach((b, i) => b.classList.toggle('menu-pick', i === menuPick && !!(document.getElementById('menu-search').value || '').trim())); const b = L[menuPick]; if (b && b.classList.contains('menu-pick')) b.scrollIntoView({ block: 'nearest' }); }
+    function menuQtyQuery() { const v = String(document.getElementById('menu-search').value || ''); const m = /^\s*(\d{1,3})\s*[x×*]?\s+(.+)$/i.exec(v); return m ? { qty: Math.min(99, parseInt(m[1], 10) || 1), q: m[2] } : { qty: 1, q: v }; }
+    function menuSearchKey(e) {
+      const k = e.key, L = menuKeyResults(), cols = (() => { if (L.length < 2) return 1; const y = L[0].offsetTop; let c = 0; for (const b of L) { if (b.offsetTop !== y) break; c++; } return Math.max(1, c); })();
+      if (k === 'ArrowDown') { e.preventDefault(); menuPick = Math.min(L.length - 1, menuPick + cols); menuMark(); return; }
+      if (k === 'ArrowUp') { e.preventDefault(); menuPick = Math.max(0, menuPick - cols); menuMark(); return; }
+      if (k === 'ArrowRight' && e.target.selectionStart === e.target.value.length) { e.preventDefault(); menuPick = Math.min(L.length - 1, menuPick + 1); menuMark(); return; }
+      if (k === 'ArrowLeft' && e.target.selectionStart === 0) { e.preventDefault(); menuPick = Math.max(0, menuPick - 1); menuMark(); return; }
+      if (k === 'Escape') { if (e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; menuPick = 0; renderMenuGrid(); } return; }
+      if (k === 'Enter') {
+        e.preventDefault(); const b = L[menuPick]; if (!b || !(e.target.value || '').trim()) return;
+        const id = b.dataset.id, qty = menuQtyQuery().qty, it = MENU_ITEMS.find(x => x.id === id); if (!it) return;
+        if (it.unit) { addItemToCart(id); e.target.value = ''; menuPick = 0; renderMenuGrid(); return; }   // sold by weight: the weight window asks
+        for (let i = 0; i < qty; i++) addItemToCart(id);
+        e.target.value = ''; menuPick = 0; renderMenuGrid(); e.target.focus();
+        showToast(`${qty} × ${it.name} added.`);
+      }
     }
 
     // Who ordered each piece and when (kept with the item, so a parked tab and a room folio can show it).
@@ -7297,6 +7505,8 @@ const eynsPush = (() => {
       setTimeout(prefetchNumbers, 400);
     }
 
+    // The Bill Out button: on a new bill it opens the pop-up; once the full pane is open ("More"), it bills from the pane as before.
+    function billOutButton() { if (!billingStep && !noPayStep() && currentOrder.items.length) openBillOut(); else finalizeOrderSlip(); }
     async function finalizeOrderSlip() {
       if (!billingStep && !noPayStep() && currentOrder.items.length > 0) { setBillingStep(true); showToast('Choose how the guest pays, then press the button again to bill out.'); return; }
       if (!tapLock('finalize', 2000)) return;
