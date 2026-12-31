@@ -14008,7 +14008,7 @@ const eynsPush = (() => {
             const isVoid = Boolean(t.voided);
             return `
             <tr class="${isVoid ? 'bg-rose-50/60 text-slate-400' : 'hover:bg-stone-50'}">
-              <td class="py-2.5 px-4 font-mono font-bold ${isVoid ? 'line-through text-rose-700' : 'text-emerald-900'}">${t.id}</td>
+              <td class="py-2.5 px-4 font-mono font-bold ${isVoid ? 'line-through text-rose-700' : 'text-emerald-900'}">${docHtml(t)}</td>
               <td class="py-2.5 px-4 font-mono text-slate-500">${t.time}</td>
               <td class="py-2.5 px-4">
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
@@ -17023,7 +17023,7 @@ const eynsPush = (() => {
             <p class="text-[11px] font-extrabold mt-1 border${customer ? '-2 border-slate-800' : ' border-slate-700'} rounded py-0.5">${customer ? "CUSTOMER'S COPY" : "OWNER'S COPY · keep for our records"}</p>
           </div>
           <div class="text-[11px] space-y-0.5 border-b border-dashed border-slate-400 pb-2">
-            <div class="flex justify-between"><span>Doc #:</span><span class="font-bold">${tx.id}</span></div>
+            <div class="flex justify-between"><span>${tx.osNumber && !/^OS-/i.test(String(tx.id || '')) ? 'OS #:' : 'Doc #:'}</span><span class="font-bold">${escHtml(tx.osNumber && !/^OS-/i.test(String(tx.id || '')) ? tx.osNumber : tx.id)}</span></div>${tx.osNumber && !/^OS-/i.test(String(tx.id || '')) ? `<div class="flex justify-between"><span>Quotation:</span><span>${escHtml(tx.id)}</span></div>` : ''}
             <div class="flex justify-between"><span>Date/Time:</span><span>${tx.date} ${tx.time}</span></div>
             <div class="flex justify-between"><span>Channel:</span><span class="font-bold">${tx.subType} (${tx.detail})</span></div>
             <div class="flex justify-between"><span>Cashier:</span><span>${tx.cashier}</span></div>
@@ -17490,7 +17490,7 @@ const eynsPush = (() => {
 
       // 4. Every transaction
       const txRows = live.slice().sort((a, b) => String(a.time).localeCompare(String(b.time))).map(t =>
-        `<tr${t.voided ? ' style="text-decoration:line-through;color:#64748b"' : ''}><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.time)}</td><td class="${td}">${escHtml(srcLabel(t))}</td><td class="${td}">${escHtml(t.detail || t.subType || '')}</td><td class="${td}">${escHtml(t.paymentMethod)}${t.refNumber ? ' #' + escHtml(t.refNumber) : ''}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.cashier)}</td></tr>`);
+        `<tr${t.voided ? ' style="text-decoration:line-through;color:#64748b"' : ''}><td class="${td} font-mono">${docHtml(t)}</td><td class="${td}">${escHtml(t.time)}</td><td class="${td}">${escHtml(srcLabel(t))}</td><td class="${td}">${escHtml(t.detail || t.subType || '')}</td><td class="${td}">${escHtml(t.paymentMethod)}${t.refNumber ? ' #' + escHtml(t.refNumber) : ''}</td><td class="${tdr}">${P(t.netAmount)}</td><td class="${td}">${escHtml(t.cashier)}</td></tr>`);
       const txHtml = sect(`7. All Transactions (${live.length})`, table(['No.', 'Time', 'Source', 'Detail', 'Payment', 'Net', 'Cashier'], txRows, 'No transactions on this date.'));
 
       // 5. Voids
@@ -17507,7 +17507,7 @@ const eynsPush = (() => {
 
       // 7. A/R
       const arCharges = live.filter(t => t.paymentMethod === 'Charge / A/R');
-      const arRows = arCharges.map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.arAccount || t.detail)}</td><td class="${tdr}">${P(t.netAmount)}</td></tr>`)
+      const arRows = arCharges.map(t => `<tr><td class="${td} font-mono">${docHtml(t)}</td><td class="${td}">${escHtml(t.arAccount || t.detail)}</td><td class="${tdr}">${P(t.netAmount)}</td></tr>`)
         .concat(live.filter(t => t.source === 'A/R Collection').map(t => `<tr><td class="${td} font-mono">${escHtml(t.id)}</td><td class="${td}">${escHtml(t.detail)} ${Number(t.netAmount) < 0 ? '(payment reversed)' : '(payment received)'}</td><td class="${tdr}">${Number(t.netAmount) < 0 ? '+' + P(-t.netAmount) : '-' + P(t.netAmount)}</td></tr>`));
       const arHtml = sect('10. Charged to A/R and A/R Payments Received', table(['No.', 'Account', 'Amount'], arRows, 'None.'));
 
