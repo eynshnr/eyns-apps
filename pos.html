@@ -1956,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-223</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-224</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -5091,33 +5091,79 @@ const eynsPush = (() => {
     }
     /** Asks for the booklet number. Resolves { si: 'SI-123' }, { skip: true } (Order Slip only, invoice later) or null (cancelled). */
     // Asks HOW an A/R payment was received: cash (drawer), bank payment or check (not in the drawer). Returns { method, ref, label } or null.
-    function askArPayMethod(o) {
+
+    // ===== One "Receive payment" window for the whole POS (pr-224) =====
+    // Same look as the Bill Out pop-up: dark green top with the amount, big method buttons with number keys, Enter to record, Esc to cancel.
+    // Used by: room folio "+ Payment received", Pay room now, reservation deposits, Change payment method, and A/R payments (one slip,
+    // settle all, past entries). Nothing is typed to choose the method, so "check" can no longer be read as Cash.
+    const RP_LABEL = { Cash: ['Cash', 'Goes in the drawer'], GCash: ['Bank Payment', 'GCash, Maya, bank transfer'], Check: ['Check', 'Not in the drawer'], Card: ['Card', 'Credit or debit card'] };
+    function askPay(o) {
       o = o || {};
       return new Promise(resolve => {
-        const m = document.getElementById('pm-modal'), f = document.getElementById('pm-form'), sel = document.getElementById('pm-method'), ref = document.getElementById('pm-ref'), msg = document.getElementById('pm-msg');
-        document.getElementById('pm-title').textContent = o.title || 'How was it paid?';
-        document.getElementById('pm-text').textContent = o.text || '';
-        sel.value = 'Cash'; ref.value = ''; msg.className = 'hidden'; msg.textContent = '';
-        const amtWrap = document.getElementById('pm-amt-wrap'), amtIn = document.getElementById('pm-amt'); amtWrap.classList.toggle('hidden', !o.askAmount); amtIn.value = o.askAmount && o.askAmount.def ? o.askAmount.def : '';
-        const sync = () => { const c = sel.value !== 'Cash'; document.getElementById('pm-ref-wrap').classList.toggle('hidden', !c); document.getElementById('pm-ref-lbl').textContent = sel.value === 'Check' ? 'Check number and bank' : 'Bank and reference number'; };
-        sel.onchange = sync; sync();
-        m.classList.remove('hidden'); setTimeout(() => sel.focus(), 60);
-        const done = v => { m.classList.add('hidden'); f.onsubmit = null; sel.onchange = null; document.getElementById('pm-cancel').onclick = null; resolve(v); };
-        document.getElementById('pm-cancel').onclick = () => done(null);
-        f.onsubmit = e => {
-          e.preventDefault();
-          const method = sel.value, r = ref.value.trim();
-          let amount;
-          if (o.askAmount) {
-            amount = Math.round((Number(amtIn.value) || 0) * 100) / 100;
-            const bad = m => { msg.textContent = m; msg.className = 'text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800'; };
-            if (!(amount > 0)) { bad('Type the amount the client paid.'); return; }
-            if (amount > o.askAmount.max + 0.004) { bad('That is more than the client owes (' + formatPHP(o.askAmount.max) + '). Type the amount actually paid, up to the open balance.'); return; }
-          }
-          if (method !== 'Cash' && r.length < 4) { msg.textContent = method === 'Check' ? 'Type the check number and bank.' : 'Type the bank and reference number.'; msg.className = 'text-xs font-bold rounded-lg px-3 py-2 bg-rose-100 text-rose-800'; return; }
-          done({ method, ref: method === 'Cash' ? '' : r, label: method === 'GCash' ? 'Bank Payment' : method, amount });
+        const methods = (o.methods || ['Cash', 'GCash']).filter(m => RP_LABEL[m]);
+        let method = methods.indexOf(o.def) !== -1 ? o.def : '';
+        const old = document.getElementById('rp-pop'); if (old) old.remove();
+        const m = document.createElement('div'); m.id = 'rp-pop'; m.className = 'fixed inset-0 z-[275] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 no-print';
+        const amt = o.askAmount, showAmt = o.amount !== undefined && !amt;
+        m.innerHTML = `<form id="rp-form" role="dialog" aria-modal="true" aria-labelledby="rp-h" autocomplete="off" class="bg-white rounded-2xl shadow-2xl w-full max-w-[560px] flex flex-col overflow-hidden" style="max-height:calc(100dvh - 2rem)">
+          <div class="bg-emerald-950 text-white px-6 pt-4 pb-3"><div class="flex items-baseline justify-between gap-3"><span class="text-sm font-semibold text-emerald-200 truncate">${escHtml(o.kicker || 'Receive payment')}</span><span id="rp-amt-top" class="text-3xl font-extrabold font-mono shrink-0">${showAmt ? formatPHP(o.amount) : ''}</span></div>
+            ${o.sub ? `<p class="text-xs text-emerald-300 mt-1.5">${escHtml(o.sub)}</p>` : ''}</div>
+          <div class="px-6 py-5 space-y-4 text-sm overflow-y-auto">
+            <h2 id="rp-h" class="text-2xl font-extrabold text-slate-900">${escHtml(o.title || 'How was it paid?')}</h2>
+            ${amt ? `<label class="block font-bold text-slate-700">${escHtml(amt.label || 'Amount received')} ₱<input id="rp-amt" type="number" step="0.01" min="0" inputmode="decimal" value="${amt.def ? escHtml(String(amt.def)) : ''}" class="mt-1 w-full border-2 border-stone-300 rounded-xl px-3 py-2.5 font-mono font-extrabold text-2xl"><span class="block text-xs font-normal text-slate-500 mt-1">Then press <kbd class="kbd">Enter</kbd> and pick how it was paid.</span></label>` : ''}
+            <div class="grid ${methods.length > 2 ? 'grid-cols-2' : 'grid-cols-2'} gap-2.5">${methods.map((k, i) => `<button type="button" data-m="${k}" data-testid="rp-m-${k}" class="rp-m text-left min-h-[70px] rounded-xl border-2 px-3.5 py-2.5 flex items-center gap-3"><kbd class="kbd text-sm">${i + 1}</kbd><span><span class="block text-lg font-extrabold text-slate-900">${RP_LABEL[k][0]}</span><span class="block text-xs text-slate-500">${RP_LABEL[k][1]}</span></span></button>`).join('')}</div>
+            <label id="rp-ref-wrap" class="hidden block font-bold text-slate-700"><span id="rp-ref-lbl">Bank and reference number</span><input id="rp-ref" maxlength="30" class="mt-1 w-full border-2 border-stone-300 rounded-xl px-3 py-2.5 text-base font-semibold"></label>
+            <p id="rp-msg" role="alert" class="hidden text-xs font-bold rounded-lg px-3 py-2 bg-rose-50 border border-rose-200 text-rose-800"></p>
+          </div>
+          <div class="px-6 py-3.5 border-t border-stone-200 flex gap-2.5"><button type="button" id="rp-cancel" class="px-4 py-3 rounded-xl border border-stone-300 font-bold text-slate-700 flex items-center gap-2"><kbd class="kbd">Esc</kbd>Cancel</button>
+            <button type="submit" id="rp-ok" class="flex-1 py-3 rounded-xl font-extrabold text-base flex items-center justify-center gap-2.5"><span>${escHtml(o.okText || 'Record payment')}</span><kbd class="kbd">Enter</kbd></button></div></form>`;
+        document.body.appendChild(m);
+        const g = id => document.getElementById(id), ref = g('rp-ref'), msg = g('rp-msg');
+        const paint = () => {
+          m.querySelectorAll('.rp-m').forEach(b => { const on = b.dataset.m === method; b.className = 'rp-m text-left min-h-[70px] rounded-xl border-2 px-3.5 py-2.5 flex items-center gap-3 ' + (on ? 'border-emerald-800 bg-emerald-50' : 'border-stone-200 hover:border-emerald-700'); });
+          const needRef = method && method !== 'Cash'; g('rp-ref-wrap').classList.toggle('hidden', !needRef);
+          g('rp-ref-lbl').textContent = method === 'Check' ? 'Check number and bank' : method === 'Card' ? 'Card approval or slip number' : 'Bank and reference number';
+          ref.placeholder = method === 'Check' ? 'e.g. LBP 0012345' : method === 'Card' ? 'e.g. 004512' : 'e.g. GCash 1234567890';
+          const okNow = !!method && (!needRef || ref.value.trim().length >= 4) && (!amt || (Number((g('rp-amt') || {}).value) || 0) > 0);
+          const b = g('rp-ok'); b.disabled = !okNow; b.className = 'flex-1 py-3 rounded-xl font-extrabold text-base flex items-center justify-center gap-2.5 ' + (okNow ? 'bg-emerald-700 hover:bg-emerald-600 text-white' : 'bg-stone-200 text-slate-600 cursor-not-allowed');
+          if (amt && g('rp-amt')) g('rp-amt-top').textContent = (Number(g('rp-amt').value) || 0) > 0 ? formatPHP(Number(g('rp-amt').value)) : '';
         };
+        const choose = k => { method = k; msg.classList.add('hidden'); paint(); if (k !== 'Cash') setTimeout(() => ref.focus(), 20); };
+        const done = v => { m.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+        const bad = t => { msg.textContent = t; msg.classList.remove('hidden'); };
+        const submit = () => {
+          if (!method) { bad('Choose how it was paid.'); return; }
+          let amount;
+          if (amt) { amount = Math.round((Number(g('rp-amt').value) || 0) * 100) / 100; if (!(amount > 0)) { bad('Type the amount received.'); g('rp-amt').focus(); return; } if (amt.max !== undefined && amount > amt.max + 0.004) { bad(amt.maxMsg || ('That is more than ' + formatPHP(amt.max) + '.')); return; } }
+          const r = ref.value.trim();
+          if (method !== 'Cash' && r.length < 4) { bad(method === 'Check' ? 'Type the check number and bank.' : method === 'Card' ? 'Type the card approval or slip number.' : 'Type the bank and reference number.'); ref.focus(); return; }
+          if (method !== 'Cash' && refBad(r)) { bad('Only the number goes here (like GCash 1234567890). Words and reasons go elsewhere.'); ref.focus(); return; }
+          done({ method, ref: method === 'Cash' ? '' : r, label: RP_LABEL[method][0], amount });
+        };
+        const onKey = e => {
+          if (!document.getElementById('rp-pop')) return;
+          if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(null); return; }
+          // Enter in the amount box moves on to the method buttons (numbers typed there are the amount, not a method).
+          if (e.key === 'Enter' && e.target && e.target.id === 'rp-amt' && !method) { e.preventDefault(); e.stopImmediatePropagation(); if (!((Number(e.target.value) || 0) > 0)) { bad('Type the amount received.'); return; } msg.classList.add('hidden'); const b = m.querySelector('.rp-m'); if (b) b.focus(); return; }
+          // Enter on a method button records with the method already picked (a number key picks it without moving the focus).
+          if (e.key === 'Enter' && e.target && e.target.classList && e.target.classList.contains('rp-m')) { e.preventDefault(); e.stopImmediatePropagation(); if (!method) choose(e.target.dataset.m); else submit(); return; }
+          const inField = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+          if (!inField && /^[1-9]$/.test(e.key) && methods[+e.key - 1]) { e.preventDefault(); e.stopImmediatePropagation(); choose(methods[+e.key - 1]); }
+        };
+        document.addEventListener('keydown', onKey, true);
+        m.querySelectorAll('.rp-m').forEach(b => b.addEventListener('click', () => choose(b.dataset.m)));
+        g('rp-cancel').onclick = () => done(null);
+        g('rp-form').onsubmit = e => { e.preventDefault(); submit(); };
+        g('rp-form').addEventListener('input', paint);
+        m.addEventListener('mousedown', e => { if (e.target === m) e.preventDefault(); });
+        paint(); setTimeout(() => { if (!document.body.contains(m)) return; const a = g('rp-amt'); if (a) { a.focus(); a.select(); } else if (method && method !== 'Cash') ref.focus(); else g('rp-form').querySelector('.rp-m').focus(); }, 40);
       });
+    }
+    function askArPayMethod(o) {
+      o = o || {};
+      return askPay({ kicker: 'Receive payment', title: o.title || 'How was it paid?', sub: o.text || '', methods: ['Cash', 'GCash', 'Check'],
+        askAmount: o.askAmount ? { def: o.askAmount.def, max: o.askAmount.max, label: 'Amount the client paid', maxMsg: 'That is more than the client owes (' + formatPHP(o.askAmount.max) + '). Type the amount actually paid, up to the open balance.' } : null })
+        .then(v => v ? { method: v.method, ref: v.ref, label: v.method === 'GCash' ? 'Bank Payment' : v.method, amount: v.amount } : null);
     }
     function askSiNumber(o) {
       o = o || {};
@@ -6653,7 +6699,7 @@ const eynsPush = (() => {
     // keyboard: the pop-up first, then the POS screen
     document.addEventListener('keydown', e => {
       const k = e.key, inField = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
-      const above = [...document.querySelectorAll('#si-modal,#pm-modal,#confirm-modal,#cred-overlay,#weight-modal')].some(x => !x.classList.contains('hidden'));
+      const above = [...document.querySelectorAll('#si-modal,#pm-modal,#confirm-modal,#cred-overlay,#weight-modal,#rp-pop')].some(x => !x.classList.contains('hidden'));
       if (boOpenNow()) {
         if (above) return;
         if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); boBack(); return; }
@@ -7341,17 +7387,10 @@ const eynsPush = (() => {
       return `${bank} ${ref}`;
     }
     /** Room, deposit and other quick payments: asks Cash / Bank Payment / Card, and the bank details for a Bank Payment. Returns { method, ref } or null. */
-    function askPayMethod(question, def, withCard) {
-      const m = (window.prompt(question + `\n\nType: Cash, Bank${withCard ? ' or Card' : ''}.\n(Bank = Bank Payment: GCash, Maya, BPI...)`, def === 'GCash' ? 'Bank' : (def || 'Cash')) || '').trim().toLowerCase();
-      if (!m) return null;
-      const method = /^(b|g|m|p)/.test(m) ? 'GCash' : (withCard && /^ca?r/.test(m)) ? 'Card' : /^c/.test(m) ? 'Cash' : '';
-      if (!method) { showToast(`Payment method must be Cash, Bank Payment${withCard ? ' or Card' : ''}. Nothing was recorded.`, 'warning'); return null; }
-      let ref = '';
-      if (method === 'GCash') {
-        ref = (window.prompt('Bank Payment details, to confirm the payment.\nType the bank or e-wallet and the reference number.\nExample: GCash 1234567890') || '').trim();
-        if (ref.length < 5) { showToast('A Bank Payment needs the bank or e-wallet and the reference number. Nothing was recorded.', 'warning'); return null; }
-      }
-      return { method, ref };
+    // How a payment was made: the same "Receive payment" window as everywhere else (returns a promise).
+    function askPayMethod(question, def, withCard, extra) {
+      return askPay(Object.assign({ kicker: 'Receive payment', title: String(question || 'How was it paid?').split('\n\n').pop() || 'How was it paid?', sub: String(question || '').includes('\n\n') ? String(question).split('\n\n')[0] : '', methods: withCard ? ['Cash', 'GCash', 'Card'] : ['Cash', 'GCash'] }, extra || {}))
+        .then(v => v ? { method: v.method, ref: v.ref, amount: v.amount } : null);
     }
     function houseTypeChanged() {
       const rep_ = (document.getElementById('house-type') || {}).value === 'Representation';
@@ -10656,13 +10695,12 @@ const eynsPush = (() => {
       rsvAttachEntry(rec, entry);
       return entry;
     }
-    function addReservationDeposit(resId) {
+    async function addReservationDeposit(resId) {
       if (!requireTill()) return;
       const rec = rsvFind(resId); if (!rec || !RSV_ACTIVE.includes(rec.status)) return;
       if (evrDoc(rec)) { showToast(`This room is part of event ${evrDoc(rec)}. Take event money on the Events board, not as a room deposit.`, 'warning'); return; }
-      const a = parseFloat(window.prompt(`Deposit received from ${rec.name} (Room ${rec.roomNumber}). Amount in pesos:`) || '');
-      if (!(a > 0)) return;
-      const pm = askPayMethod('Paid by?', rec.depositMethod === 'GCash' ? 'GCash' : 'Cash', false); if (!pm) return;
+      const pm = await askPayMethod(`Deposit from ${rec.name}, Room ${rec.roomNumber}\n\nHow was the deposit paid?`, '', false, { askAmount: { label: 'Deposit received' }, okText: 'Record deposit' }); if (!pm) return;
+      const a = pm.amount; if (!(a > 0)) return;
       const method = pm.method;
       holdReservationDeposit(rec, a, method, `Reservation deposit, Room ${rec.roomNumber}, arriving ${rec.checkInDate}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
       saveAppState(); renderRoomRack(); renderCollectionsTable();
@@ -12235,11 +12273,9 @@ const eynsPush = (() => {
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room || !room.guest) return;
       const g = room.guest;
-      const amtRaw = window.prompt(`Amount received from ${g.name} (Room ${room.number}) today:`, '');
-      if (amtRaw === null) return;
-      const amount = Math.round((parseFloat(String(amtRaw).replace(/,/g, '')) || 0) * 100) / 100;
+      const pm = await askPayMethod(`${g.name}, Room ${room.number}. It is held on the folio and taken off at check-out.\n\nHow was it paid?`, '', true, { askAmount: { label: 'Amount received today' } }); if (!pm) return;
+      const amount = Math.round((Number(pm.amount) || 0) * 100) / 100;
       if (!(amount > 0)) { showToast('Enter the amount received.', 'warning'); return; }
-      const pm = askPayMethod('Paid by?', 'Cash', true); if (!pm) return;
       const method = pm.method;
       if (!tapLock('roompay', 2500)) return;
       holdRoomPayment(room, amount, method, `Payment received before check-out, Room ${room.number}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
@@ -12270,7 +12306,7 @@ const eynsPush = (() => {
       const due = Math.round((amount - credit) * 100) / 100;
       let method = '', bankRef = '';
       if (due > 0.004) {
-        const pm = askPayMethod(`Room ${room.number}: ${formatPHP(amount)}${credit > 0.004 ? ` (${formatPHP(credit)} comes from money already held, so the guest pays ${formatPHP(due)})` : ''}.\n\nPaid by?`, 'Cash', true);
+        const pm = await askPayMethod(`Room ${room.number}: ${formatPHP(amount)}${credit > 0.004 ? ` (${formatPHP(credit)} comes from money already held, so the guest pays ${formatPHP(due)})` : ''}.\n\nPaid by?`, 'Cash', true);
         if (!pm) return;
         method = pm.method; bankRef = pm.ref;
       } else method = ['Cash', 'GCash', 'Card'].includes(g.depositMethod) ? g.depositMethod : 'Cash';
@@ -15503,7 +15539,7 @@ const eynsPush = (() => {
     function payFixable(tx) { return !!(tx && !tx.voided && PAYFIX_METHODS.includes(String(tx.paymentMethod || '')) && (Number(tx.netAmount) > 0 || Number(tx.foodSettled) > 0 || /^PAY-R/.test(String(tx.id)))); }
     async function changePayMethod(id) {
       const tx = findTx(id); if (!payFixable(tx)) { showToast('Only a slip paid in cash, Bank Payment or card can have its payment method changed.', 'warning'); return; }
-      const pick = askPayMethod(`${tx.id} was recorded as ${payName(tx.paymentMethod)}. How was it really paid?`, tx.paymentMethod === 'Cash' ? 'GCash' : 'Cash', true);
+      const pick = await askPayMethod(`${tx.id} was recorded as ${payName(tx.paymentMethod)}. How was it really paid?`, tx.paymentMethod === 'Cash' ? 'GCash' : 'Cash', true);
       if (!pick) return;
       if (pick.method === tx.paymentMethod && !pick.ref) { showToast(`It is already ${payName(tx.paymentMethod)}. Nothing changed.`, 'warning'); return; }
       const reason = (window.prompt('Why is the payment method changed? (required)', `Entered as ${payName(tx.paymentMethod)} by mistake`) || '').trim();
@@ -15518,6 +15554,13 @@ const eynsPush = (() => {
         const day = tx.date && tx.date !== getTodayDateStr() ? ` The cash box of ${prettyDay(tx.date)} changes, not today's.` : '';
         showToast(`${tx.id} is now ${payName(pick.method)}. Amount and OS unchanged.${day}`, 'success');
         return;
+      }
+      if (out && out.offline) {   // no answer: it may have been saved. Read the sheet and say what really happened (go-live stress test)
+        const t0 = Date.now(); try { await syncFromGoogleSheets(true); } catch (x) {}
+        const t2 = findTx(id), fresh = window.__syncOkAt >= t0;
+        if (fresh && t2 && t2.paymentMethod === pick.method) { showToast(`${id} is now ${payName(pick.method)} (the sheet has it). Amount and OS unchanged.`, 'success'); try { renderSalesSummary(); } catch (x) {} return; }
+        if (fresh) { showToast(`Not changed (the sheet still has ${payName(t2 ? t2.paymentMethod : tx.paymentMethod)}). Try again.`, 'warning'); return; }
+        showToast('No answer from the sheet. Press Sync, then check this slip before changing it again.', 'warning'); return;
       }
       showToast((out && out.error) || 'The change was not saved.', 'error');
     }

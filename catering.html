@@ -2527,7 +2527,7 @@
       const [bkTick, setBkTick] = useState(0);
       const justSentRef = useRef({});   // quotes this device just sent, so a sync that was already in flight cannot put the older shared copy back
       const bookingBusyRef = useRef(false);
-      const bookingRetryRef = useRef(0);
+      const bookingRetryRef = useRef(0), bookingWarnRef = useRef(0);
       useEffect(() => {
         const onKey = e => { if (e.key === 'Escape') setHomeOpen(false); };
         window.addEventListener('keydown', onKey);
@@ -4610,6 +4610,15 @@
             if (clashed.length || roomMsgs.length) showToast([clashed.length ? `Venue clash: ${clashed[0]}` : '', roomMsgs.length ? `Room not reserved. ${roomMsgs[0]}` : ''].filter(Boolean).join('  '));
           } catch (e) {
             bookingRetryRef.current = Date.now() + 60000;
+            // The POS refused: say so (once every 10 minutes) instead of retrying in silence. A cashier may confirm a quotation, but only the
+            // owner, a manager or sales may send it to the POS Events board.
+            const denied = e && (e.code === 'FORBIDDEN' || /not allowed|permission|denied/i.test(String(e.message || '')));
+            if (denied && Date.now() - (bookingWarnRef.current || 0) > 600000) {
+              bookingWarnRef.current = Date.now();
+              showToast(`Not sent to the POS Events board: ${authUser ? authUser.name + ' is signed in as ' + (authUser.role || 'staff') : 'this account'} and cannot send bookings. Ask the owner or a manager to open the Events Builder (or sign in as one) so confirmed events reach the POS for billing.`);
+            } else if (e && e.code === 'LOGIN_REQUIRED' && Date.now() - (bookingWarnRef.current || 0) > 600000) {
+              bookingWarnRef.current = Date.now(); showToast('Not sent to the POS Events board: please sign in again.');
+            }
           } finally {
             bookingBusyRef.current = false;
             setBkTick(t => t + 1);
