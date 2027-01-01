@@ -1956,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-228</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-229</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -12015,6 +12015,7 @@ const eynsPush = (() => {
       { const hl = document.getElementById('folio-held-list'); const held = roomHeldPayments(room);
         if (hl) { hl.classList.toggle('hidden', !held.length); hl.innerHTML = held.map(c => `<div class="flex items-center justify-between gap-2 bg-stone-50 border border-stone-200 rounded-lg px-2 py-1"><span>${escHtml(c.id)} · ${formatPHP(c.amount)} ${escHtml(c.method || '')}${c.notes ? ' · ' + escHtml(String(c.notes).slice(0, 40)) : ''}</span>${isOwnerRole() ? `<button type="button" onclick="voidRoomPayment('${escHtml(c.id)}')" class="text-rose-700 hover:text-rose-900 font-bold underline">Void / refund</button>` : ''}</div>`).join(''); } }
       document.getElementById('folio-balance-due').textContent = formatPHP(balanceDue);
+      window._folioDue = { room: room.number, due: scR2(balanceDue) };   // Receive payment takes at most this (extra money would only have to be refunded at check-out)
 
       document.getElementById('folio-payment-method').value = 'Cash';
       document.getElementById('folio-ar-box').classList.add('hidden');
@@ -12274,7 +12275,9 @@ const eynsPush = (() => {
       const room = appState.rooms.find(r => r.number === roomNum);
       if (!room || !room.guest) return;
       const g = room.guest;
-      const pm = await askPayMethod(`${g.name}, Room ${room.number}. It is held on the folio and taken off at check-out.\n\nHow was it paid?`, '', true, { askAmount: { label: 'Amount received today' } }); if (!pm) return;
+      const due = window._folioDue && window._folioDue.room === room.number ? window._folioDue.due : null;
+      if (due !== null && due < 0.5) { showToast(`Room ${room.number} owes nothing right now, so there is nothing to receive. Money taken now would only have to be refunded at check-out.`, 'warning'); return; }
+      const pm = await askPayMethod(`${g.name}, Room ${room.number}. Owed now: ${due !== null ? formatPHP(due) : 'see the folio'}. It is held on the folio and taken off at check-out.\n\nHow was it paid?`, '', true, { askAmount: Object.assign({ label: 'Amount received today' }, due !== null ? { max: due, maxMsg: `Room ${room.number} owes ${formatPHP(due)}. Take at most that: anything more would only have to be refunded at check-out.` } : {}) }); if (!pm) return;
       const amount = Math.round((Number(pm.amount) || 0) * 100) / 100;
       if (!(amount > 0)) { showToast('Enter the amount received.', 'warning'); return; }
       const method = pm.method;
@@ -15612,7 +15615,7 @@ const eynsPush = (() => {
     const rntMgmt = () => currentRole === 'owner' || currentRole === 'manager';
     async function openNewRental() {
       const t = getTodayDateStr();
-      Object.assign(rnt, { id: rntNewId(), req: 'RQ-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lines: [], q: '', hit: 0, client: '', contact: '', from: t, back: addDaysStr(t, 1), days: 1, deposit: '', place: '', notes: '', busy: false, err: '' });
+      Object.assign(rnt, { unsure: false, id: rntNewId(), req: 'RQ-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lines: [], q: '', hit: 0, client: '', contact: '', from: t, back: addDaysStr(t, 1), days: 1, deposit: '', place: '', notes: '', busy: false, err: '' });
       const old = document.getElementById('rnt-pop'); if (old) old.remove();
       const m = document.createElement('div'); m.id = 'rnt-pop'; m.className = 'fixed inset-0 z-[90] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 no-print';
       m.innerHTML = `<form id="rnt-form" role="dialog" aria-modal="true" aria-labelledby="rnt-h" autocomplete="off" class="bg-white rounded-2xl shadow-2xl w-full max-w-[860px] flex flex-col overflow-hidden" style="max-height:calc(100dvh - 2rem)">
@@ -15635,7 +15638,16 @@ const eynsPush = (() => {
         rntRender();
       }
     }
-    function rntClose() { const m = document.getElementById('rnt-pop'); if (m) m.remove(); }
+    function rntClose() {
+      const m = document.getElementById('rnt-pop'); if (m) m.remove();
+      // Closed after "No answer": the rental may or may not be on the sheet. Look, and say which, so nobody books it a second time.
+      if (rnt.unsure) { const id = rnt.id; rnt.unsure = false;
+        (async () => { const t0 = Date.now(); try { await syncFromGoogleSheets(false); } catch (x) {}
+          if (evbFind(id)) { showToast(`${id} WAS saved after all. It is under Rentals. Do not book it again.`, 'warning'); try { evb.kind = 'rental'; renderEventsBoard(); } catch (x) {} }
+          else if (window.__syncOkAt >= t0) showToast('The rental was NOT saved. Nothing was made. Book it again when the connection is back.', 'warning');
+          else showToast('Still no answer from the sheet, so it is not known yet if the rental was saved. Press Sync later and look under Rentals before booking it again.', 'warning'); })();
+      }
+    }
     function rntTotal() { const d = Math.max(1, Math.floor(Number(rnt.days) || 1)); return scR2(rnt.lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0) * d, 0)); }
     function rntMatches() { const q = String(rnt.q || '').trim().toLowerCase(); return (rnt.cat || []).filter(c => !q || c.name.toLowerCase().includes(q)).slice(0, 8); }
     function rntAdd(sid) { const c = (rnt.cat || []).find(x => x.service_id === sid); if (!c) return; const l = rnt.lines.find(x => x.sid === sid); if (l) l.qty += 1; else rnt.lines.push({ sid, name: c.name, qty: 1, price: c.price, list: c.price, eq: !!c.equipment_item_id }); rnt.q = ''; rnt.hit = 0; rntRender(); setTimeout(() => { const i = document.querySelector(`[data-rnt-qty="${sid}"]`); if (i) { i.focus(); i.select(); } }, 20); }
@@ -15715,14 +15727,14 @@ const eynsPush = (() => {
       const out = await postPlain('Rental_Create', payload);
       rnt.busy = false; if (b) { b.disabled = false; b.classList.remove('opacity-60'); }
       if (out && out.ok) {
-        rntClose();
+        rnt.unsure = false; rntClose();
         showToast(`${out.id} saved: ${formatPHP(out.total)} for ${payload.client}.${dep > 0 ? ' Next: take the deposit.' : ''}`, 'success');
         try { await syncFromGoogleSheets(true); } catch (x) {}
         try { evb.kind = 'rental'; renderEventsBoard(); } catch (x) {}
         if (evbFind(out.id)) openRent(out.id);
         return;
       }
-      if (out && out.offline) { bad('No answer from the sheet. Press Save again: it will not make a second rental.'); return; }
+      if (out && out.offline) { rnt.unsure = true; bad('No answer from the sheet. Press Save again: it will not make a second rental.'); return; }
       if (out && out.code === 'ID_TAKEN') { rnt.id = rntNewId(); }
       bad((out && out.error) || 'Not saved. Try again.');
     }
