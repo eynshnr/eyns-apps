@@ -3335,6 +3335,12 @@
       };
 
       const handleBookingCategoryChange = nextCat => {
+        // Rentals are booked at the POS (Events board → Rentals → New rental), like advance orders. A quotation already made as a rental
+        // can still be opened and finished here; a new one cannot be started.
+        if (nextCat === 'rental' && bookingCategory !== 'rental') {
+          if (window.confirm('Rentals are now booked in the POS, not here:\nPOS → Events board → Rentals → New rental.\n\nOpen the POS now?')) window.location.href = 'pos.html';
+          return;
+        }
         setBookingCategory(nextCat);
         if (nextCat === 'rental') {
           if (/^eyns/i.test(String(eventVenue || '').trim())) setEventVenue('');   // our own venue is not where rented items go
@@ -7528,7 +7534,7 @@
                       { id: 'celebration', num: '1', title: 'Celebrations', sub: 'Weddings, Debut, Party', icon: 'fa-champagne-glasses' },
                       { id: 'seminar', num: '2', title: 'Multi-Events', sub: 'Several sessions or days, LGU / PO', icon: 'fa-chalkboard-user' },
                       { id: 'packed_meals', num: '3', title: 'Packed Meals', sub: 'Multi-Day Meal Packs', icon: 'fa-box-open' },
-                      { id: 'rental', num: '4', title: 'Rentals', sub: 'Rental Items Only', icon: 'fa-truck-ramp-box' }
+                      { id: 'rental', num: '4', title: 'Rentals', sub: bookingCategory === 'rental' ? 'Rental Items Only' : 'Booked in the POS now', icon: 'fa-truck-ramp-box' }
                     ].map(cat => (
                       <button
                         key={cat.id}
