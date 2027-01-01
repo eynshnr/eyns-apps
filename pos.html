@@ -1956,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-224</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-225</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2553,6 +2553,9 @@
       </div>
       <div class="p-4 space-y-3 text-xs flex-1 min-h-0 flex flex-col">
         <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex rounded-xl overflow-hidden border-2 border-emerald-900 font-extrabold text-sm" role="group" aria-label="Events or rentals">
+            <button type="button" id="evb-k-event" data-testid="evb-k-event" onclick="evbKind('event')" class="px-4 py-2"></button><button type="button" id="evb-k-rental" data-testid="evb-k-rental" onclick="evbKind('rental')" class="px-4 py-2 border-l-2 border-emerald-900"></button>
+          </span>
           <span class="inline-flex rounded-lg overflow-hidden border border-stone-300 font-bold">
             <button type="button" id="evb-m-list" onclick="evbMode('list')" class="px-3 py-2">List</button><button type="button" id="evb-m-cal" onclick="evbMode('cal')" class="px-3 py-2 border-l border-stone-300">Calendar</button>
           </span>
@@ -14806,7 +14809,10 @@ const eynsPush = (() => {
     setInterval(floorPoll, 15000); setTimeout(floorPoll, 4000); setTimeout(() => { try { floorBadge(); } catch (e) {} }, 3000);
 
     // ---- EVENTS BOARD (read-only): events confirmed in the Events Builder. Edit them there. ----
-    let evb = { mode: 'list', month: '', day: '' };
+    let evb = { mode: 'list', month: '', day: '', kind: 'event' };
+    // Equipment rentals (a quotation made as "Rental" in the Events Builder) are kept apart from events on the board.
+    const evbIsRental = e => !!(e && e.eq && e.eq.rental);
+    function evbKind(k) { evb.kind = k === 'rental' ? 'rental' : 'event'; evb.day = ''; renderEventsBoard(); }
     const EVB_ACTIVE = ['Confirmed', 'Fully Paid'];
     // A collection belongs to an event when its notes carry the quote number as a whole word (Q-1 must not match Q-12).
     const evbTagged = (c, e) => { const id = String(e.id || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return !!id && new RegExp('(^|[^A-Za-z0-9-])' + id + '(?![A-Za-z0-9-])').test(String(c.notes || '')); };
@@ -14827,8 +14833,9 @@ const eynsPush = (() => {
     }
     const evbBilled = e => Boolean(e.billed) || (typeof findTx === 'function' && Boolean(findTx(e.id)));
     function evbClashesOf(e, all) {
-      if (!e.venueKey || EVB_ACTIVE.indexOf(e.status) === -1) return [];
-      return (all || []).filter(o => o.id !== e.id && EVB_ACTIVE.indexOf(o.status) !== -1 && o.venueKey === e.venueKey && o.dateFrom <= e.dateTo && o.dateTo >= e.dateFrom
+      // A rental goes out to the client's place, so it never blocks one of our venues.
+      if (!e.venueKey || EVB_ACTIVE.indexOf(e.status) === -1 || evbIsRental(e)) return [];
+      return (all || []).filter(o => o.id !== e.id && EVB_ACTIVE.indexOf(o.status) !== -1 && !evbIsRental(o) && o.venueKey === e.venueKey && o.dateFrom <= e.dateTo && o.dateTo >= e.dateFrom
         && !(o.dateFrom === o.dateTo && e.dateFrom === e.dateTo && e.startMin >= 0 && o.startMin >= 0 && o.endMin > o.startMin && e.endMin > e.startMin && !(e.startMin < o.endMin && o.startMin < e.endMin)));
     }
     function evbBadge() {
@@ -14903,7 +14910,7 @@ const eynsPush = (() => {
       const when = e.dateFrom === e.dateTo ? prettyDay(e.dateFrom) : prettyDay(e.dateFrom) + ' to ' + prettyDay(e.dateTo);
       return `<div class="px-3 py-2.5 ${clash.length ? 'bg-rose-50/60' : ''}">
         <div class="flex items-start justify-between gap-2"><div class="min-w-0">
-          <p class="font-bold text-slate-800">${escHtml(e.occasion || 'Event')} · ${escHtml(e.org || e.client || 'Client')}${e.org && e.client ? ` <span class="font-normal text-slate-500">(${escHtml(e.client)})</span>` : ''}</p>
+          <p class="font-bold text-slate-800">${evbIsRental(e) ? `<span class="mr-1 px-1.5 py-0.5 rounded bg-orange-100 text-orange-900 text-[10px] font-extrabold align-middle" data-testid="evb-rental-tag">Rental${e.eq.returnDate ? ' · back by ' + escHtml(prettyDay(e.eq.returnDate)) : ''}</span>` : ''}${escHtml(e.occasion || (evbIsRental(e) ? 'Rental' : 'Event'))} · ${escHtml(e.org || e.client || 'Client')}${e.org && e.client ? ` <span class="font-normal text-slate-500">(${escHtml(e.client)})</span>` : ''}</p>
           <p class="text-[10px] text-slate-500">${escHtml(when)}${e.timeText ? ' · ' + escHtml(e.timeText) : ''} · ${escHtml(e.venue || 'No venue')}${e.pax ? ' · ' + e.pax + ' pax' : ''} · ${escHtml(e.id)}${e.contact ? ' · ' + escHtml(e.contact) : ''}</p></div>
           <span class="shrink-0 px-1.5 py-0.5 rounded font-bold text-[10px] ${st[1]}">${st[0]}</span></div>
         <div class="flex flex-wrap gap-1 mt-1 text-[10px]">
@@ -14926,7 +14933,14 @@ const eynsPush = (() => {
       const on = 'px-3 py-2 bg-emerald-900 text-white', off = 'px-3 py-2 bg-white text-slate-700';
       lb.className = evb.mode === 'list' ? on : off; cb.className = (evb.mode === 'cal' ? on : off) + ' border-l border-stone-300';
       document.getElementById('evb-filter').classList.toggle('hidden', evb.mode === 'cal');
-      const match = e => !q || [e.client, e.org, e.occasion, e.venue, e.id, e.contact].join(' ').toLowerCase().includes(q);
+      const match0 = e => !q || [e.client, e.org, e.occasion, e.venue, e.id, e.contact].join(' ').toLowerCase().includes(q);
+      const rentMode = evb.kind === 'rental', ofKind = e => evbIsRental(e) === rentMode, match = e => ofKind(e) && match0(e);
+      { const upN = r => all.filter(e => evbIsRental(e) === r && EVB_ACTIVE.includes(e.status) && !e.closed && (e.dateTo >= t || (!e.billed && e.status !== 'Fully Paid'))).length;
+        const kOn = 'px-4 py-2 bg-emerald-900 text-white', kOff = 'px-4 py-2 bg-white text-emerald-950 hover:bg-emerald-50';
+        const ke = document.getElementById('evb-k-event'), kr = document.getElementById('evb-k-rental');
+        if (ke) { ke.className = rentMode ? kOff : kOn; ke.setAttribute('aria-pressed', String(!rentMode)); ke.innerHTML = `<i class="fa-solid fa-champagne-glasses mr-1.5"></i>Events <span class="ml-1 px-1.5 rounded bg-black/10 font-mono">${upN(false)}</span>`; }
+        if (kr) { kr.className = (rentMode ? kOn : kOff) + ' border-l-2 border-emerald-900'; kr.setAttribute('aria-pressed', String(rentMode)); kr.innerHTML = `<i class="fa-solid fa-boxes-stacked mr-1.5"></i>Rentals <span class="ml-1 px-1.5 rounded bg-black/10 font-mono">${upN(true)}</span>`; } }
+      const word = n => rentMode ? (n === 1 ? 'rental' : 'rentals') : (n === 1 ? 'event' : 'events');
       const act = all.filter(e => EVB_ACTIVE.includes(e.status));
       if (evb.mode === 'cal') {
         const [y, m] = evb.month.split('-').map(Number), dim = new Date(y, m, 0).getDate(), lead = new Date(y, m - 1, 1).getDay();
@@ -14934,7 +14948,7 @@ const eynsPush = (() => {
         const inMonth = act.filter(e => e.dateTo >= evb.month + '-01' && e.dateFrom <= monthEnd && match(e));
         const onDay = iso => inMonth.filter(e => e.dateFrom <= iso && e.dateTo >= iso);
         const clashIds = new Set(); act.forEach(e => evbClashesOf(e, act).forEach(o => { clashIds.add(e.id); clashIds.add(o.id); }));
-        sum.innerHTML = `<span>${inMonth.length} event${inMonth.length === 1 ? '' : 's'} this month</span><span class="font-mono text-rose-700">${inMonth.some(e => clashIds.has(e.id)) ? 'Venue clash: check the red days' : ''}</span>`;
+        sum.innerHTML = `<span>${inMonth.length} ${word(inMonth.length)} this month</span><span class="font-mono text-rose-700">${inMonth.some(e => clashIds.has(e.id)) ? 'Venue clash: check the red days' : ''}</span>`;
         let cells = ''; for (let i = 0; i < lead; i++) cells += '<div></div>';
         for (let d = 1; d <= dim; d++) {
           const iso = evb.month + '-' + String(d).padStart(2, '0'), list = onDay(iso), red = list.some(e => clashIds.has(e.id));
@@ -14949,7 +14963,7 @@ const eynsPush = (() => {
         body.innerHTML = `<div class="flex items-center justify-between mb-2"><button type="button" onclick="evbShift(-1)" class="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold" aria-label="Previous month">&lsaquo;</button><span class="font-extrabold text-sm text-slate-800">${escHtml(monthName)}</span><button type="button" onclick="evbShift(1)" class="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold" aria-label="Next month">&rsaquo;</button></div>
           <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-500 mb-1">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(w => `<div>${w}</div>`).join('')}</div>
           <div class="grid grid-cols-7 gap-1">${cells}</div>
-          ${evb.day ? `<div class="mt-3 border border-stone-200 rounded-xl divide-y divide-stone-100"><div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600">${escHtml(prettyDay(evb.day))}</div>${shown.length ? shown.map(e => evbCard(e, act)).join('') : '<p class="p-4 text-center text-slate-400">No events on this day.</p>'}</div>` : '<p class="mt-2 text-center text-[11px] text-slate-400">Tap a day to see its events.</p>'}`;
+          ${evb.day ? `<div class="mt-3 border border-stone-200 rounded-xl divide-y divide-stone-100"><div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600">${escHtml(prettyDay(evb.day))}</div>${shown.length ? shown.map(e => evbCard(e, act)).join('') : '<p class="p-4 text-center text-slate-400">No ${word(2)} on this day.</p>'}</div>` : '<p class="mt-2 text-center text-[11px] text-slate-400">Tap a day to see its events.</p>'}`;
         return;
       }
       let rows = all.filter(e => match(e) && (f === 'cancelled' ? e.status === 'Cancelled' : f === 'all' ? true : EVB_ACTIVE.includes(e.status)
@@ -14957,8 +14971,8 @@ const eynsPush = (() => {
       rows.sort((a, b) => f === 'past' || f === 'all' ? (b.dateFrom + b.startMin).localeCompare(a.dateFrom + a.startMin) : (a.dateFrom + String(a.startMin).padStart(5, '0')).localeCompare(b.dateFrom + String(b.startMin).padStart(5, '0')));
       const live = rows.filter(e => EVB_ACTIVE.includes(e.status));
       const tot = live.reduce((x, e) => x + e.total, 0), hold = live.reduce((x, e) => x + evbHeld(e), 0);
-      sum.innerHTML = `<span>${rows.length} event${rows.length === 1 ? '' : 's'}${live.length ? ' · ' + formatPHP(tot) + ' booked' : ''}</span><span class="font-mono text-sky-800">${hold > 0 ? formatPHP(hold) + ' collected' : ''}</span>`;
-      if (!rows.length) { body.innerHTML = `<p class="p-6 text-center text-slate-400 border border-stone-200 rounded-xl">${all.length ? 'No events match.' : 'No events yet. They appear here once a quotation is confirmed in the Events Builder.'}</p>`; evbBadge(); return; }
+      sum.innerHTML = `<span>${rows.length} ${word(rows.length)}${live.length ? ' · ' + formatPHP(tot) + ' booked' : ''}</span><span class="font-mono text-sky-800">${hold > 0 ? formatPHP(hold) + ' collected' : ''}</span>`;
+      if (!rows.length) { body.innerHTML = `<p class="p-6 text-center text-slate-400 border border-stone-200 rounded-xl">${all.some(ofKind) ? `No ${word(2)} match.` : rentMode ? 'No rentals yet. They appear here once a rental quotation is confirmed in the Events Builder.' : 'No events yet. They appear here once a quotation is confirmed in the Events Builder.'}</p>`; evbBadge(); return; }
       let last = '';
       body.innerHTML = `<div class="flex-1 min-h-0 overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl">${rows.map(e => {
         const head = e.dateFrom !== last ? `<div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600 sticky top-0">${escHtml(new Date(e.dateFrom + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</div>` : '';
