@@ -1956,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-230</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-231</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -14978,12 +14978,14 @@ const eynsPush = (() => {
           ${clash.length ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">Venue clash with ${escHtml(clash.map(c => c.id).join(', '))}</span>` : ''}
         </div>
         ${evbCollectionsHtml(e)}
+        ${evbIsRental(e) && !cancelled ? rentCardSimple(e) + evbUnbillHtml(e) : ''}${evbIsRental(e) && !cancelled ? '' : `
         ${evtExtrasHtml(e, cancelled)}
         ${rentCardHtml(e, cancelled)}
+        ${evbUnbillHtml(e)}`}${evbIsRental(e) && !cancelled ? '' : `
         ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="openConfSlip('event','${String(e.id).replace(/'/g, "\\'")}')" data-testid="evb-conf" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-[10px] font-bold text-white">Confirmation slip</button> ${/^RNT-/.test(e.id) ? '' : `<button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button>`}</div>`}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
           : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Settle</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Receive payment (downpayment)</button></div>`}
-        </div>`;
+        `}</div>`;
     }
     function renderEventsBoard() {
       const body = document.getElementById('evb-body'), sum = document.getElementById('evb-summary'); if (!body || !sum) return;
@@ -15096,7 +15098,10 @@ const eynsPush = (() => {
       const a = String(e.dateFrom || '').slice(0, 10), b = String(e.dateTo || e.dateFrom || '').slice(0, 10), lo = a ? addDaysStr(a, -1) : '', hi = b ? addDaysStr(b, 1) : '';
       const linked = new Set(evtPosted(e).map(t => t.id));
       return getClientConsolidatedSummary(acct.name).txs.filter(t => arRemaining(t) > 0.004 && t.subType !== evtTag(e) + ' (Bill Out)' && String(t.eventDoc || '') !== e.id)
-        .map(t => { const onSi = siActiveFor(t.id), ev = linked.has(t.id), during = !!lo && t.date >= lo && t.date <= hi; return { t, ev, during, onSi, pre: !onSi && (ev || during), owed: arRemaining(t) }; })
+        .map(t => { const onSi = siActiveFor(t.id), ev = linked.has(t.id), during = !!lo && t.date >= lo && t.date <= hi;
+          // Another event's or rental's own bill is never ticked by itself: it is listed, and only paid here if someone ticks it on purpose.
+          const otherBill = t.source === 'Collection Settlement' || !!evbFind(t.id);
+          return { t, ev, during, onSi, otherBill, pre: !onSi && !otherBill && (ev || during), owed: arRemaining(t) }; })
         .sort((x, y) => (y.pre - x.pre) || String(x.t.date).localeCompare(String(y.t.date)));
     }
     function evbXsTicked(e) { return evbExtras(e).filter(x => !x.onSi && evbb.xs && evbb.xs.has(x.t.id)); }
@@ -15794,6 +15799,47 @@ const eynsPush = (() => {
       if (out && out.offline) { rnt.unsure = true; bad('No answer from the sheet. Press Save again: it will not make a second rental.'); return; }
       if (out && out.code === 'ID_TAKEN') { rnt.id = rntNewId(); }
       bad((out && out.error) || 'Not saved. Try again.');
+    }
+    // A rental on the board: where it is, and ONE button for the next step (the rental window opens on that step). Everything else is under More.
+    function rentNextLabel(e) {
+      const q = rentEq(e), held = sdHeldOf(e), refunded = sdList(e).length && !held;
+      const out = (appState.equipmentOut || []).filter(j => j.doc_number === e.id).reduce((a, j) => a + (j.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0), 0);
+      if (q.deposit > 0.004 && !held && !refunded) return ['Next: take the deposit', 'Deposit not taken'];
+      if (out > 0 && !e.billed) return ['Next: settle the rental', out + ' item(s) out'];
+      if (out > 0) return ['Next: take the items back', out + ' item(s) out'];
+      if (!e.billed) return ['Next: release the items, then settle', 'Nothing out yet'];
+      if (held) return ['Next: refund the deposit', 'All back'];
+      return ['Open: all done', 'Finished'];
+    }
+    function rentCardSimple(e) {
+      const q = rentEq(e), held = sdHeldOf(e), [next, where] = rentNextLabel(e), done = /all done/.test(next);
+      const chips = [where, q.deposit > 0.004 ? (held ? `Deposit ${formatPHP(held.amount)} held` : sdList(e).length ? 'Deposit refunded' : `Deposit ${formatPHP(q.deposit)} to take`) : 'No deposit', e.billed ? 'Settled' : 'Not settled yet'];
+      const id = rentQ(e.id);
+      return `<div class="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">${chips.map(c => `<span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-900 font-semibold">${escHtml(c)}</span>`).join('')}</div>
+        <div class="mt-2 flex flex-wrap items-center gap-2"><button type="button" onclick="openRent('${id}')" data-testid="rent-next-btn" class="px-4 py-2 rounded-xl font-extrabold text-sm ${done ? 'border border-violet-300 text-violet-900 bg-white' : 'bg-violet-800 hover:bg-violet-700 text-white'}">${escHtml(next)} ▶</button>
+          <details class="relative"><summary class="list-none cursor-pointer px-3 py-2 rounded-xl border border-stone-300 bg-white text-[11px] font-bold text-slate-700">More ▾</summary>
+            <div class="absolute z-10 mt-1 w-56 rounded-xl border border-stone-200 bg-white shadow-lg p-1.5 flex flex-col text-[11px] font-bold">
+              <button type="button" onclick="printEventSOA('${id}')" class="text-left px-2.5 py-1.5 rounded-lg hover:bg-stone-50">Statement of account</button>
+              <button type="button" onclick="openConfSlip('event','${id}')" class="text-left px-2.5 py-1.5 rounded-lg hover:bg-stone-50">Confirmation slip</button>
+              ${evbAccount(e) ? `<button type="button" onclick="evtOpenAtPos('${id}')" class="text-left px-2.5 py-1.5 rounded-lg hover:bg-stone-50">Add extras at the POS</button>` : ''}
+              ${/^RNT-/.test(e.id) ? '' : `<button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="text-left px-2.5 py-1.5 rounded-lg hover:bg-stone-50">Open quotation</button>`}
+            </div></details></div>`;
+    }
+    // "Billed" on the board but no bill for it in the POS (the go-live reset cleared it): the owner or a manager can open it for billing again.
+    function evbUnbillHtml(e) {
+      if (!e.billed || !isOwnerRole()) return '';
+      if ((appState.transactions || []).some(t => t.id === e.id)) return '';
+      return `<div class="mt-1.5 p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2" data-testid="evb-unbill-box"><span><b>Marked billed, but this POS has no bill for it.</b> If the bill was cleared by the go-live reset, open it for billing again. The sheet checks first, so it cannot be billed twice.</span>
+        <button type="button" onclick="evbUnbill('${rentQ(e.id)}')" data-testid="evb-unbill" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-extrabold">Not billed in the POS: bill again</button></div>`;
+    }
+    async function evbUnbill(id) {
+      const e = evbFind(id); if (!e) return;
+      const reason = (window.prompt(`Open ${e.id} (${e.client || e.org || ''}) for billing again?\n\nWhy? (required)`, 'Bill cleared by the go-live reset') || '').trim();
+      if (reason.length < 4) { showToast('A reason is needed. Nothing changed.', 'warning'); return; }
+      const out = await postWithApproval('Event_Unbill', { doc_number: e.id, reason }, `Open ${e.id} for billing again`);
+      if (out && out.cancelled) return;
+      if (out && out.ok) { e.billed = false; e.billedState = 'reopened'; saveAppState(); renderEventsBoard(); showToast(`${e.id} can be settled again. Press Settle on it.`); try { syncFromGoogleSheets(false); } catch (x) {} return; }
+      showToast((out && out.error) || 'Nothing changed.', 'error');
     }
     function rentCardHtml(e, cancelled) {
       const q = rentEq(e); if (cancelled || (!q.rental && !(q.needs || []).length)) return '';
