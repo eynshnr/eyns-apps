@@ -1956,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-229</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-230</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -3705,6 +3705,8 @@ const eynsPush = (() => {
       const refreshIcon = document.getElementById('sheets-refresh-icon');
       const menuBadge = document.getElementById('menu-source-badge');
       if (refreshIcon) refreshIcon.classList.add('fa-spin');
+      // A pressed Sync, or the first load after the POS opens, shows a bar so staff wait for the latest before they work. Background refreshes stay quiet.
+      const loudSync = showToastOnComplete || !window.__syncOkAt; if (loudSync) loadBar(true);
       if (menuBadge) {
         menuBadge.textContent = 'Syncing Sheet...';
         menuBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
@@ -4074,7 +4076,19 @@ const eynsPush = (() => {
         }
       } finally {
         if (refreshIcon) refreshIcon.classList.remove('fa-spin');
+        if (loudSync) loadBar(false);
       }
+    }
+    let _loadBarN = 0, _loadBarT = null;
+    function loadBar(on) {
+      _loadBarN = Math.max(0, _loadBarN + (on ? 1 : -1));
+      if (on && _loadBarN === 1) { clearTimeout(_loadBarT); _loadBarT = setTimeout(() => {
+        if (!_loadBarN || document.getElementById('load-bar')) return;
+        const b = document.createElement('div'); b.id = 'load-bar'; b.setAttribute('role', 'status'); b.dataset.testid = 'load-bar';
+        b.className = 'fixed top-0 inset-x-0 z-[390] bg-amber-400 text-emerald-950 text-center text-sm font-extrabold py-2 shadow-lg no-print';
+        b.innerHTML = '<i class="fa-solid fa-arrows-rotate fa-spin mr-2"></i>Loading the latest from the sheet… please wait before you bill or take payments.';
+        document.body.appendChild(b); }, 400); }
+      if (!_loadBarN) { clearTimeout(_loadBarT); const b = document.getElementById('load-bar'); if (b) b.remove(); }
     }
 
     // ---- One sign-in for every EYNS app. The Apps page (or any app) saves it; each app picks it up. Owners stay in this browser tab only, unless they ticked "Keep me signed in on this device". ----
@@ -4661,7 +4675,50 @@ const eynsPush = (() => {
       el.className = 'no-print bg-slate-800 text-white text-[11px] font-bold px-4 py-1 text-center';
       el.innerHTML = `ADMIN MODE: this is not the till${control.posDeviceName ? ' (' + escHtml(control.posDeviceName) + ')' : ''}. Sales and cash entries are off here.${isOwnerRole() ? ' <button type="button" onclick="claimTill()" class="ml-2 px-2 py-0.5 rounded bg-amber-500 text-emerald-950 font-extrabold" title="Only if the till cannot be used, e.g. the PC is down. Switch back on the PC when it works again.">Emergency: use this device as the till</button>' : ''}`;
     }
+    // ===== "Saving… please wait" (pr-230). Saves that must reach the sheet before the POS can go on (settle, receive payment, rentals,
+    // refunds, fixes, approvals) cover the screen with a wait card, so nobody presses again or walks away while the sheet answers.
+    // Background work (heartbeat, phone notices, reading settings) never shows it. Orders saved on this device first use the pill instead.
+    const BUSY_QUIET = /^(Device_Heartbeat|Push_Subscribe|Push_Unsubscribe|Push_Test|OS_Series_Info)$/;
+    const BUSY_LABEL = { Event_Charge: 'Settling', Rental_Create: 'Saving the rental', Rental_Cancel: 'Cancelling the rental', Deposit_Hold: 'Saving the deposit', Deposit_Refund: 'Giving back the deposit',
+      Equipment_Move: 'Saving the items out / back', Pay_Method_Fix: 'Changing the payment method', Sale_Refund: 'Saving the refund', AR_Refund: 'Saving the refund', Collection_Void: 'Voiding',
+      Client_Save: 'Saving the client', WHT_Ref_Set: 'Saving the 2307 reference', Confirmation_Email: 'Sending the confirmation', Approval_Verify: 'Checking the approval', Approval_Password: 'Saving the approval password',
+      Start_Fresh: 'Resetting (this can take a minute)', Set_Business_Date: 'Changing the business date', OS_Series_Set: 'Setting the OS series', Device_Claim_POS: 'Making this the till' };
+    const busy = { n: 0, t0: 0, timer: null, tick: null, label: '' };
+    function busyStart(sheet, data) {
+      if (BUSY_QUIET.test(sheet) || (sheet === 'Approval_Password' && data && data.action === 'status')) return false;
+      busy.n++; if (busy.n > 1) return true;
+      busy.t0 = Date.now(); busy.label = BUSY_LABEL[sheet] || 'Saving to the sheet';
+      clearTimeout(busy.timer); busy.timer = setTimeout(busyShow, 300);   // quick answers never flash the screen
+      return true;
+    }
+    function busyShow() {
+      if (!busy.n) return;
+      let v = document.getElementById('busy-veil');
+      if (!v) { v = document.createElement('div'); v.id = 'busy-veil'; v.setAttribute('role', 'alertdialog'); v.setAttribute('aria-live', 'assertive'); v.className = 'fixed inset-0 z-[400] bg-slate-900/55 flex items-center justify-center no-print'; document.body.appendChild(v); }
+      const paint = () => { const sec = Math.floor((Date.now() - busy.t0) / 1000), slow = sec >= 8;
+        v.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl px-7 py-6 w-[min(92vw,420px)] text-center" data-testid="busy-card">
+          <i class="fa-solid fa-arrows-rotate fa-spin text-3xl text-emerald-700"></i>
+          <p class="mt-3 text-xl font-extrabold text-slate-900">${escHtml(busy.label)}…</p>
+          <p class="mt-1 text-sm font-bold ${slow ? 'text-amber-800' : 'text-slate-600'}">${slow ? 'The sheet is slow. Keep waiting: do not press again and do not close the POS.' : 'Please wait for the sheet to answer.'}</p>
+          <p class="mt-2 text-xs font-mono text-slate-500">${sec}s</p></div>`; };
+      paint(); clearInterval(busy.tick); busy.tick = setInterval(paint, 1000);
+    }
+    function busyEnd(ok) {
+      if (busy.n <= 0) return; busy.n--; if (busy.n) return;
+      clearTimeout(busy.timer); clearInterval(busy.tick);
+      const v = document.getElementById('busy-veil'); if (!v) return;
+      if (ok) { v.innerHTML = `<div class="bg-white rounded-2xl shadow-2xl px-7 py-6 w-[min(92vw,420px)] text-center" data-testid="busy-done"><i class="fa-solid fa-circle-check text-4xl text-emerald-600"></i><p class="mt-3 text-xl font-extrabold text-slate-900">Saved</p></div>`; setTimeout(() => { if (!busy.n) v.remove(); }, 650); }
+      else v.remove();
+    }
+    // While it shows, the keyboard does nothing (no second Enter), and the page warns before it is closed.
+    document.addEventListener('keydown', e => { if (busy.n && document.getElementById('busy-veil')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    window.addEventListener('beforeunload', e => { if (busy.n) { e.preventDefault(); e.returnValue = ''; } });
     async function directPost(sheet, data) {
+      const shown = busyStart(sheet, data); let okRes = false;
+      try { const out = await directPostRaw(sheet, data); okRes = !!(out && out.ok); return out; }
+      finally { if (shown) busyEnd(okRes); }
+    }
+    async function directPostRaw(sheet, data) {
       const sess = authSession.get();
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
       try {
