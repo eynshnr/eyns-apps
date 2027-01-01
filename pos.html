@@ -1956,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-225</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-226</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2556,6 +2556,7 @@
           <span class="inline-flex rounded-xl overflow-hidden border-2 border-emerald-900 font-extrabold text-sm" role="group" aria-label="Events or rentals">
             <button type="button" id="evb-k-event" data-testid="evb-k-event" onclick="evbKind('event')" class="px-4 py-2"></button><button type="button" id="evb-k-rental" data-testid="evb-k-rental" onclick="evbKind('rental')" class="px-4 py-2 border-l-2 border-emerald-900"></button>
           </span>
+          <button type="button" id="evb-new-rental" data-testid="evb-new-rental" onclick="openNewRental()" class="hidden px-4 py-2 rounded-xl bg-violet-800 hover:bg-violet-700 text-white font-extrabold text-sm"><i class="fa-solid fa-plus mr-1.5"></i>New rental</button>
           <span class="inline-flex rounded-lg overflow-hidden border border-stone-300 font-bold">
             <button type="button" id="evb-m-list" onclick="evbMode('list')" class="px-3 py-2">List</button><button type="button" id="evb-m-cal" onclick="evbMode('cal')" class="px-3 py-2 border-l border-stone-300">Calendar</button>
           </span>
@@ -2825,12 +2826,12 @@
     </div>
   </div>
   <div id="rent-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[72] hidden items-center justify-center p-3 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[94vh] flex flex-col border border-stone-200">
-      <div class="bg-violet-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 shrink-0">
-        <div class="min-w-0"><h3 class="text-base font-extrabold">Rental: deposit, pick-up and return</h3><p id="rent-sub" class="text-[11px] text-violet-200 truncate"></p></div>
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[94vh] flex flex-col border border-stone-200">
+      <div class="bg-violet-950 text-white px-6 pt-4 pb-3 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0"><h3 class="text-xl font-extrabold">Rental</h3><p id="rent-sub" class="text-xs text-violet-200 truncate"></p><p id="rent-next" data-testid="rent-next" class="mt-1 text-sm font-extrabold text-amber-300"></p></div>
         <button type="button" data-close onclick="closeModal('rent-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-violet-800 hover:bg-violet-700 text-xs font-bold">Close</button>
       </div>
-      <div id="rent-body" class="p-4 space-y-3 text-xs overflow-y-auto"></div>
+      <div id="rent-body" class="p-5 space-y-3 text-sm overflow-y-auto"></div>
     </div>
   </div>
   <div id="refunds-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-3 no-print">
@@ -2861,10 +2862,10 @@
 
   <!-- Events board: pull up an event's itemised bill and post it as a sale -->
   <div id="evb-bill-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-stone-200">
-      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3 sticky top-0">
-        <div class="min-w-0"><h3 class="text-base font-extrabold">Bill this event</h3><p id="evbb-sub" class="text-[11px] text-emerald-300 truncate"></p></div>
-        <button type="button" data-close onclick="closeModal('evb-bill-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[94vh] overflow-y-auto border border-stone-200">
+      <div class="bg-emerald-950 text-white px-6 pt-4 pb-3 sticky top-0 z-10">
+        <div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="text-xl font-extrabold">Bill out</h3><p id="evbb-sub" class="text-xs text-emerald-300 truncate"></p></div>
+          <div class="text-right shrink-0"><span id="evbb-amt-lbl" class="block text-[11px] font-semibold text-emerald-300"></span><span id="evbb-amt" data-testid="evbb-amt" class="block text-3xl font-extrabold font-mono"></span></div></div>
       </div>
       <div id="evbb-body" class="p-4 space-y-3 text-xs"></div>
     </div>
@@ -5550,6 +5551,7 @@ const eynsPush = (() => {
         cleanup();
         onConfirm();
       };
+      setTimeout(() => { if (!modal.classList.contains('hidden')) document.getElementById('confirm-ok-btn').focus(); }, 30);   // Enter confirms, Esc cancels (PC)
     }
 
     // ---------- INSIGHTS (owner) ----------
@@ -14866,7 +14868,7 @@ const eynsPush = (() => {
       return `<div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
         ${posted.length ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Extras charged ${formatPHP(pt)}</span>` : ''}
         ${pend.length ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 font-semibold">Open tab ${formatPHP(pp)}</span>` : ''}
-        ${acct ? `<button type="button" onclick="evtOpenAtPos('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-amber-400 text-amber-900 hover:bg-amber-50 font-bold">${pend.length ? 'Open the extras tab' : 'Add extras at the POS'}</button>` : '<span class="text-slate-400">Link a client in the Events Builder to add extras at the POS</span>'}</div>`;
+        ${acct ? `<button type="button" onclick="evtOpenAtPos('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-amber-400 text-amber-900 hover:bg-amber-50 font-bold">${pend.length ? 'Open the extras tab' : 'Add extras at the POS'}</button>` : (/^RNT-/.test(e.id) ? '' : '<span class="text-slate-400">Link a client in the Events Builder to add extras at the POS</span>')}</div>`;
     }
     // Extras at the quotation's own prices: the lines of the confirmed event, each with its rate. Pick a line and how many more.
     function evqLines(ev) { return ((ev && ev.bill && ev.bill.lines) || []).map((l, i) => ({ i, name: String(l.name || ''), price: Number(l.price) || 0, qty: Number(l.qty) || 0 })).filter(l => l.name && l.price > 0); }
@@ -14920,7 +14922,7 @@ const eynsPush = (() => {
         ${evbCollectionsHtml(e)}
         ${evtExtrasHtml(e, cancelled)}
         ${rentCardHtml(e, cancelled)}
-        ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="openConfSlip('event','${String(e.id).replace(/'/g, "\\'")}')" data-testid="evb-conf" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-[10px] font-bold text-white">Confirmation slip</button> <button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button></div>`}
+        ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="openConfSlip('event','${String(e.id).replace(/'/g, "\\'")}')" data-testid="evb-conf" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-[10px] font-bold text-white">Confirmation slip</button> ${/^RNT-/.test(e.id) ? '' : `<button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button>`}</div>`}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
           : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
         </div>`;
@@ -14939,6 +14941,7 @@ const eynsPush = (() => {
         const kOn = 'px-4 py-2 bg-emerald-900 text-white', kOff = 'px-4 py-2 bg-white text-emerald-950 hover:bg-emerald-50';
         const ke = document.getElementById('evb-k-event'), kr = document.getElementById('evb-k-rental');
         if (ke) { ke.className = rentMode ? kOff : kOn; ke.setAttribute('aria-pressed', String(!rentMode)); ke.innerHTML = `<i class="fa-solid fa-champagne-glasses mr-1.5"></i>Events <span class="ml-1 px-1.5 rounded bg-black/10 font-mono">${upN(false)}</span>`; }
+        { const nr = document.getElementById('evb-new-rental'); if (nr) nr.classList.toggle('hidden', !rentMode); }
         if (kr) { kr.className = (rentMode ? kOn : kOff) + ' border-l-2 border-emerald-900'; kr.setAttribute('aria-pressed', String(rentMode)); kr.innerHTML = `<i class="fa-solid fa-boxes-stacked mr-1.5"></i>Rentals <span class="ml-1 px-1.5 rounded bg-black/10 font-mono">${upN(true)}</span>`; } }
       const word = n => rentMode ? (n === 1 ? 'rental' : 'rentals') : (n === 1 ? 'event' : 'events');
       const act = all.filter(e => EVB_ACTIVE.includes(e.status));
@@ -14972,7 +14975,7 @@ const eynsPush = (() => {
       const live = rows.filter(e => EVB_ACTIVE.includes(e.status));
       const tot = live.reduce((x, e) => x + e.total, 0), hold = live.reduce((x, e) => x + evbHeld(e), 0);
       sum.innerHTML = `<span>${rows.length} ${word(rows.length)}${live.length ? ' · ' + formatPHP(tot) + ' booked' : ''}</span><span class="font-mono text-sky-800">${hold > 0 ? formatPHP(hold) + ' collected' : ''}</span>`;
-      if (!rows.length) { body.innerHTML = `<p class="p-6 text-center text-slate-400 border border-stone-200 rounded-xl">${all.some(ofKind) ? `No ${word(2)} match.` : rentMode ? 'No rentals yet. They appear here once a rental quotation is confirmed in the Events Builder.' : 'No events yet. They appear here once a quotation is confirmed in the Events Builder.'}</p>`; evbBadge(); return; }
+      if (!rows.length) { body.innerHTML = `<p class="p-6 text-center text-slate-400 border border-stone-200 rounded-xl">${all.some(ofKind) ? `No ${word(2)} match.` : rentMode ? 'No rentals yet. Press New rental to book one.' : 'No events yet. They appear here once a quotation is confirmed in the Events Builder.'}</p>`; evbBadge(); return; }
       let last = '';
       body.innerHTML = `<div class="flex-1 min-h-0 overflow-y-auto divide-y divide-stone-100 border border-stone-200 rounded-xl">${rows.map(e => {
         const head = e.dateFrom !== last ? `<div class="px-3 py-1.5 bg-stone-50 font-extrabold text-slate-600 sticky top-0">${escHtml(new Date(e.dateFrom + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}</div>` : '';
@@ -15121,6 +15124,16 @@ const eynsPush = (() => {
       } catch (x) { showToast('No connection. Adding a client needs the internet; try again in a moment.', 'error'); }
       finally { evbNewBusy = false; }
     }
+    // The same payment buttons as Bill Out: 1 Cash, 2 Bank Payment, 3 Check / LGU ADA, 4 Charge to A/R.
+    const EVBB_METHODS = [{ k: 'Cash', t: 'Cash', s: 'Goes in the drawer' }, { k: 'GCash / Bank Transfer', t: 'Bank Payment', s: 'GCash, Maya, bank transfer' }, { k: 'Check / LGU ADA', t: 'Check / LGU ADA', s: 'Not in the drawer' }, { k: 'AR', t: 'Charge to A/R', s: 'Agreed clients only' }];
+    function evbMethodKey() { return evbb.mode === 'charge_ar' ? 'AR' : evbb.method; }
+    function evbPickMethod(k) { if (k === 'AR') evbb.mode = 'charge_ar'; else { evbb.mode = 'fully_paid'; evbb.method = k; } renderEvbBill(); }
+    document.addEventListener('keydown', ev => {
+      const m = document.getElementById('evb-bill-modal'); if (!m || m.classList.contains('hidden') || document.getElementById('rp-pop') || document.querySelector('#approval-modal:not(.hidden),#cred-overlay:not(.hidden),#si-modal:not(.hidden),#confirm-modal:not(.hidden)')) return;
+      const t = ev.target, inField = t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName);
+      if (!inField && /^[1-4]$/.test(ev.key) && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { ev.preventDefault(); evbPickMethod(EVBB_METHODS[+ev.key - 1].k); return; }
+      if (ev.key === 'Enter' && !inField && !(t && t.tagName === 'BUTTON')) { ev.preventDefault(); evbPost(); }
+    });
     function renderEvbBill() {
       const e = evbFind(evbb.id), box = document.getElementById('evbb-body'); if (!e || !box) return;
       const acct = evbAccount(e), who = acct ? acct.name : (e.client || (e.bill && e.bill.accountName) || e.org || 'Walk-in');
@@ -15149,15 +15162,19 @@ const eynsPush = (() => {
           <div class="flex justify-between font-extrabold text-sm"><span>${evbb.mode === 'fully_paid' ? 'Event: still to collect' : 'Event: left on the client\'s A/R'}</span><span class="font-mono text-emerald-900">${formatPHP(bal)}</span></div>
           ${xsAmt > 0 ? `<div class="flex justify-between font-bold"><span>+ Extra charges ticked</span><span class="font-mono">${formatPHP(xsAmt)}</span></div><div class="flex justify-between font-extrabold text-base border-t border-stone-300 mt-1 pt-1" data-testid="evbb-grand"><span>${evbb.mode === 'fully_paid' ? 'Collect now in all' : 'Owed by the client in all'}</span><span class="font-mono text-emerald-900">${formatPHP(scR2(bal + xsAmt))}</span></div>` : ''}</div>
         ${evbSdHtml(e)}
-        <div class="flex gap-2">${modeBtn('fully_paid', 'Fully paid now')}${modeBtn('charge_ar', 'Charge to A/R')}</div>
+        <div data-testid="evbb-methods"><p class="text-lg font-extrabold text-slate-900 mb-2">How is it paid?</p>
+          <div class="grid grid-cols-2 gap-2.5">${EVBB_METHODS.map((m, i) => { const on = evbMethodKey() === m.k; return `<button type="button" onclick="evbPickMethod('${m.k}')" data-testid="evbb-m-${i + 1}" class="text-left min-h-[64px] rounded-xl border-2 px-3.5 py-2 flex items-center gap-3 ${on ? 'border-emerald-800 bg-emerald-50' : 'border-stone-200 hover:border-emerald-700'}"><kbd class="kbd text-sm">${i + 1}</kbd><span><span class="block text-base font-extrabold text-slate-900">${m.t}</span><span class="block text-[11px] text-slate-500">${m.s}</span></span></button>`; }).join('')}</div></div>
         <div class="grid grid-cols-2 gap-2">
           <label class="block"><span class="block font-bold text-slate-700 mb-1">Sale date</span><input type="date" value="${escHtml(evbb.date)}" max="${getTodayDateStr()}" onchange="evbb.date=this.value;renderEvbBill()" data-testid="evbb-date" class="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono" />${evbb.mode === 'fully_paid' && evbb.date !== getTodayDateStr() ? `<span class="block mt-1 text-[11px] font-bold text-amber-800" data-testid="evbb-date-warn">The cash box of ${escHtml(prettyDay(evbb.date))} will count this money, not today's.</span>` : ''}</label>
-          ${evbb.mode === 'fully_paid' ? `<label class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><select onchange="evbb.method=this.value" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white">${['Cash', 'GCash / Bank Transfer', 'Check / LGU ADA'].map(m => `<option ${evbb.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+          ${evbb.mode === 'fully_paid' ? `<div class="block"><span class="block font-bold text-slate-700 mb-1">Paid by</span><div class="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 font-bold">${escHtml(evbb.method === 'GCash / Bank Transfer' ? 'Bank Payment (GCash / bank transfer)' : evbb.method)}</div></div>
           <label class="block col-span-2"><span class="block font-bold text-slate-700 mb-1">Official receipt no. (optional)</span><input type="text" id="evbb-or" value="${escHtml(evbb.or)}" oninput="evbb.or=this.value" placeholder="Optional" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>`
           : `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2" data-testid="evbb-billto"><span class="block font-bold text-slate-700">Bill to</span>${acct ? `${escHtml(acct.name)}${acct.picked && evbSquash(acct.name) !== evbSquash(e.client) && e.client ? `<span class="block text-[11px] text-slate-500">Chosen in the Events Builder (client on the quotation: ${escHtml(e.client)})</span>` : ''}` : evbNoAcctHtml(e)}</div>`}
         </div>
         <p class="text-[11px] text-slate-500">${evbb.mode === 'fully_paid' ? 'Next you can type the Service Invoice number, or press Skip and issue it later. ' : 'The Service Invoice can be issued later. '}${currentRole === 'owner' ? '' : 'Billing an event needs the approval password.'}</p>
-        <button type="button" onclick="evbPost()" class="w-full px-4 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-extrabold text-sm active:scale-95 transition">${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</button>`;
+        <div class="sticky bottom-0 -mx-4 -mb-4 px-4 py-3 bg-white border-t border-stone-200 flex gap-2.5"><button type="button" onclick="closeModal('evb-bill-modal')" class="px-4 py-3 rounded-xl border border-stone-300 font-bold text-slate-700 flex items-center gap-2"><kbd class="kbd">Esc</kbd>Cancel</button>
+          <button type="button" onclick="evbPost()" data-testid="evbb-post" class="flex-1 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold text-base flex items-center justify-center gap-2.5 active:scale-95 transition"><span>${evbb.mode === 'fully_paid' ? 'Post as fully paid sale' : 'Post as charge to A/R'}</span><kbd class="kbd">Enter</kbd></button></div>`;
+      { const lbl = document.getElementById('evbb-amt-lbl'), amt = document.getElementById('evbb-amt'), grand = scR2(bal + xsAmt);
+        if (lbl) lbl.textContent = evbb.mode === 'fully_paid' ? 'Collect now' : 'Goes on the client\'s A/R'; if (amt) amt.textContent = formatPHP(grand); }
     }
     function evbOpenTab(tabId) { closeModal('evb-bill-modal'); closeModal('evb-modal'); switchTab('pos'); loadParkedTabToPos(tabId, false); }
     function evbToggleDep(id) { if (evbb.dep.has(id)) evbb.dep.delete(id); else evbb.dep.add(id); renderEvbBill(); }
@@ -15406,7 +15423,7 @@ const eynsPush = (() => {
     }
     function openRent(id) {
       const e = evbFind(id); if (!e) { showToast('This booking is no longer on the board.', 'warning'); return; }
-      Object.assign(rent, { id, eq: null, rel: {}, back: {}, chg: {}, who: '', cond: '', note: '', idBack: false, sd: { method: 'Cash', kind: '', name: '' }, batch: rentBatchId() });
+      Object.assign(rent, { id, view: '', eq: null, rel: {}, back: {}, chg: {}, who: '', cond: '', note: '', idBack: false, sd: { method: 'Cash', kind: '', name: '' }, batch: rentBatchId() });
       openModal('rent-modal'); rentLoadEq();
     }
     function rentFlow(itemId) { return ((rent.eq && rent.eq.flow) || []).find(f => f.doc_number === rent.id && f.item_id === itemId) || { released: 0, good: 0, damaged: 0, lost: 0 }; }
@@ -15431,17 +15448,17 @@ const eynsPush = (() => {
           <label class="block"><span class="block font-bold text-slate-700 mb-1">Name on the ID</span><input type="text" value="${escHtml(rent.sd.name)}" oninput="rent.sd.name=this.value" data-testid="rent-sd-name" maxlength="80" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label></div>
         <button type="button" onclick="rentTakeDeposit()" data-testid="rent-sd-take" class="w-full py-2.5 rounded-xl bg-violet-800 hover:bg-violet-700 text-white font-extrabold">Take the deposit: ${formatPHP(q.deposit)}</button>`;
       // 2. items
-      let items = '';
+      let items = '', relH = '', retH = '', needsN = 0, releasedN = 0, toGoN = 0;
       if (rent.loading) items = '<p class="text-slate-500" role="status">Getting the equipment list…</p>';
       else if (rent.err) items = `<p class="text-rose-700 font-semibold">${escHtml(rent.err)}</p><button type="button" onclick="rentLoadEq()" class="px-3 py-1.5 rounded-lg border border-stone-300 font-bold">Try again</button>`;
       else if (rent.eq) {
         const needs = (q.needs || []).map(n => { const f = rentFlow(n.item_id), it = rentItem(n.item_id) || {}; return { n, f, left: Math.max(0, n.qty - f.released), avail: Number(it.available) || 0 }; });
-        const toGo = needs.filter(x => x.left > 0);
+        const toGo = needs.filter(x => x.left > 0); needsN = needs.length; toGoN = toGo.length; releasedN = needs.reduce((a, x) => a + x.f.released, 0);
         items = needs.length ? `<table class="w-full text-[11px]"><thead><tr class="text-left text-slate-500"><th class="py-1">Item</th><th class="text-right">Needed</th><th class="text-right">Released</th><th class="text-right">Out now</th><th class="text-right">Back</th></tr></thead><tbody>${needs.map(x => `<tr class="border-t border-stone-100"><td class="py-1">${escHtml(x.n.name)}</td><td class="text-right font-mono">${x.n.qty}</td><td class="text-right font-mono">${x.f.released}</td><td class="text-right font-mono">${Math.max(0, x.f.released - x.f.good - x.f.damaged - x.f.lost)}</td><td class="text-right font-mono">${x.f.good}${x.f.damaged ? ` <span class="text-amber-700">+${x.f.damaged} dmg</span>` : ''}${x.f.lost ? ` <span class="text-rose-700">+${x.f.lost} lost</span>` : ''}</td></tr>`).join('')}</tbody></table>`
           : '<p class="text-slate-500">No item on this quotation matches the equipment list. Check the item names (or the service link) in the Events Builder.</p>';
         if (toGo.length) {
           const blocked = !!(q.rental && q.deposit > 0.004 && !held && !done.length);
-          items += `<div class="rounded-lg bg-stone-50 border border-stone-200 p-2.5 space-y-2" data-testid="rent-release"><div class="font-bold text-slate-800">Release (pick-up)</div>
+          relH = `<div class="rounded-lg bg-stone-50 border border-stone-200 p-2.5 space-y-2" data-testid="rent-release"><div class="font-bold text-slate-800">Release (pick-up)</div>
             ${toGo.map(x => `<label class="flex items-center justify-between gap-2"><span>${escHtml(x.n.name)} <span class="text-slate-500">(${x.left} to go, ${x.avail} in stock)</span></span><input type="number" min="0" max="${Math.min(x.left, x.avail)}" value="${rent.rel[x.n.item_id] === undefined ? Math.min(x.left, x.avail) : rent.rel[x.n.item_id]}" onchange="rentSet('rel','${rentQ(x.n.item_id)}','',this.value)" data-testid="rent-rel-qty" class="w-20 px-2 py-1 rounded-lg border border-stone-300 font-mono text-right" /></label>`).join('')}
             <div class="grid grid-cols-2 gap-2"><input type="text" value="${escHtml(rent.who)}" oninput="rent.who=this.value" placeholder="Who takes the items *" data-testid="rent-who" maxlength="60" class="px-3 py-2 rounded-xl border border-stone-300" /><input type="text" value="${escHtml(rent.cond)}" oninput="rent.cond=this.value" placeholder="Condition when released (optional)" maxlength="120" class="px-3 py-2 rounded-xl border border-stone-300" /></div>
             ${blocked ? '<p class="text-[11px] font-bold text-amber-800">Take the security deposit first.</p>' : ''}
@@ -15449,7 +15466,7 @@ const eynsPush = (() => {
         }
         if (open.length) {
           const chg = open.reduce((a, o) => a + rentChargeOf(o), 0);
-          items += `<div class="rounded-lg bg-emerald-50/50 border border-emerald-200 p-2.5 space-y-2" data-testid="rent-return"><div class="font-bold text-slate-800">Take back and count (${outN} out)</div>
+          retH = `<div class="rounded-lg bg-emerald-50/50 border border-emerald-200 p-2.5 space-y-2" data-testid="rent-return"><div class="font-bold text-slate-800">Take back and count (${outN} out)</div>
             ${open.map(o => { const b = rent.back[o.item_id] || { good: o.qty, damaged: 0, lost: 0 }; if (!rent.back[o.item_id]) rent.back[o.item_id] = b; return `<div class="border-t border-emerald-100 pt-1.5"><div class="font-semibold">${escHtml(o.item_name)} <span class="text-slate-500">(${o.qty} out)</span></div>
               <div class="grid grid-cols-3 gap-1.5 mt-1">${[['good', 'Good'], ['damaged', 'Damaged'], ['lost', 'Lost']].map(([k, t]) => `<label class="block"><span class="block text-[10px] font-bold text-slate-600">${t}</span><input type="number" min="0" max="${o.qty}" value="${b[k]}" onchange="rentSet('back','${rentQ(o.item_id)}','${k}',this.value)" data-testid="rent-back-${k}" class="w-full px-2 py-1 rounded-lg border border-stone-300 font-mono text-right" /></label>`).join('')}</div>
               ${b.damaged + b.lost > 0 ? `<label class="block mt-1"><span class="block text-[10px] font-bold text-slate-600">Damage / loss charge for this line (₱)</span><input type="number" min="0" step="0.01" value="${rent.chg[o.item_id] === undefined ? '' : rent.chg[o.item_id]}" placeholder="${(Number((rentItem(o.item_id) || {}).unit_value) || 0) > 0 ? 'Replacement value ' + formatPHP((b.damaged + b.lost) * Number(rentItem(o.item_id).unit_value)) : '0 if no charge'}" oninput="rent.chg['${rentQ(o.item_id)}']=this.value" onchange="renderRent()" data-testid="rent-chg" class="w-full px-2 py-1 rounded-lg border border-stone-300 font-mono text-right" /></label>` : ''}</div>`; }).join('')}
@@ -15466,7 +15483,54 @@ const eynsPush = (() => {
           ${!rent.eq ? '' : outN ? `<p class="text-[11px] font-bold text-amber-800">${outN} item(s) are still out. Take them back first.</p>` : ''}
           <button type="button" onclick="rentRefund()" ${canItems && rent.idBack ? '' : 'disabled'} data-testid="rent-refund-btn" class="w-full py-2.5 rounded-xl bg-violet-800 hover:bg-violet-700 disabled:opacity-40 text-white font-extrabold">Refund the deposit: ${formatPHP(held.amount)} (${escHtml(held.method || 'Cash')})</button>`;
       }
-      box.innerHTML = card('Security deposit', dep, 'border-violet-200') + card('Items', items) + (ref ? card('Give back the deposit', ref, 'border-violet-200') : '');
+      // Steps, in the order they usually happen. Each shows only its own part; the next step to do is opened first.
+      const hasDep = q.deposit > 0.004 || !!held || done.length > 0, loaded = !!rent.eq && !rent.loading && !rent.err;
+      const steps = [
+        hasDep && { k: 'dep', t: 'Deposit', done: !!held || done.length > 0 },
+        { k: 'rel', t: 'Release', done: loaded && needsN > 0 && toGoN === 0, na: loaded && !needsN },
+        { k: 'bill', t: 'Bill', done: !!e.billed },
+        { k: 'ret', t: 'Return', done: loaded && needsN > 0 && toGoN === 0 && outN === 0 && releasedN > 0, na: loaded && !needsN },
+        hasDep && { k: 'ref', t: 'Refund deposit', done: done.length > 0 && !held }
+      ].filter(Boolean);
+      const next = steps.find(x => !x.done && !x.na);
+      // While the equipment list is loading the steps are not known yet: pick the next step only once it is in.
+      if (rent.view && !steps.some(x => x.k === rent.view)) rent.view = '';
+      if (!rent.view && loaded) rent.view = next ? next.k : steps[steps.length - 1].k;
+      const view = rent.view || (next ? next.k : steps[0].k);
+      rent.steps = steps.map(x => x.k);
+      const nb = document.getElementById('rent-next'); if (nb) nb.textContent = next ? 'Next: ' + next.t : 'All done';
+      const billH = e.billed ? `<p class="text-sm"><b>Billed</b>${e.billedDate ? ' on ' + escHtml(prettyDay(e.billedDate)) : ''}. Damage or extra items go on an order slip with their own OS.</p>`
+        : `<div class="flex items-baseline justify-between"><span class="text-slate-600">Rental fee</span><span class="text-2xl font-extrabold font-mono">${formatPHP(e.total)}</span></div>
+           <p class="text-[11px] text-slate-600">Bill it when the client pays, or charge it to A/R for an agreed client. The deposit is held money: it is not taken off the bill.</p>
+           <button type="button" onclick="closeModal('rent-modal');evbPull('${rentQ(e.id)}')" data-testid="rent-bill-btn" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold text-sm">Bill out the rental: ${formatPHP(e.total)}</button>`;
+      const itemsTbl = items;
+      const body = {
+        dep: card('Security deposit', dep, 'border-violet-200'),
+        rel: card('Release (pick-up)', (rent.loading || rent.err || !needsN) ? items : itemsTbl + (relH || '<p class="font-bold text-emerald-800">Everything on the list has been released.</p>')),
+        bill: card('Bill', billH, 'border-emerald-300'),
+        ret: card('Return and count', (rent.loading || rent.err || !needsN) ? items : itemsTbl + (retH || (releasedN ? '<p class="font-bold text-emerald-800">Everything is back.</p>' : '<p class="text-slate-500">Nothing has been released yet.</p>'))),
+        ref: card('Give back the deposit', ref || (done.length ? dep : '<p class="text-slate-500">No deposit is held.</p>'), 'border-violet-200')
+      };
+      const cancelOk = /^RNT-/.test(e.id) && !e.billed && !held && loaded && outN === 0 && releasedN === 0;
+      box.innerHTML = `<div class="flex gap-1.5 flex-wrap" role="tablist" data-testid="rent-steps">${steps.map((x, i) => { const on = x.k === view, nx = next && next.k === x.k;
+          return `<button type="button" role="tab" aria-selected="${on}" onclick="rent.view='${x.k}';renderRent()" data-testid="rent-step-${x.k}" class="flex-1 min-w-[96px] px-2.5 py-2 rounded-xl border-2 text-left ${on ? 'border-violet-800 bg-violet-50' : 'border-stone-200 hover:border-violet-400'}"><span class="flex items-center gap-1.5"><kbd class="kbd">${i + 1}</kbd><span class="font-extrabold text-slate-900">${x.t}</span></span><span class="block text-[10px] font-bold mt-0.5 ${x.done ? 'text-emerald-700' : x.na ? 'text-slate-400' : nx ? 'text-violet-800' : 'text-slate-500'}">${x.done ? '✓ Done' : x.na ? 'Not needed' : nx ? 'Do this next' : 'Waiting'}</span></button>`; }).join('')}</div>
+        ${body[view]}
+        ${cancelOk ? `<button type="button" onclick="rentCancel()" data-testid="rent-cancel" class="text-[11px] font-bold text-rose-700 underline">Cancel this rental</button>` : ''}`;
+    }
+    document.addEventListener('keydown', ev => {
+      const m = document.getElementById('rent-modal'); if (!m || m.classList.contains('hidden') || document.getElementById('rp-pop')) return;
+      const t = ev.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+      if (/^[1-5]$/.test(ev.key) && rent.steps && rent.steps[+ev.key - 1] && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); rent.view = rent.steps[+ev.key - 1]; renderRent(); }
+    });
+    async function rentCancel() {
+      const e = evbFind(rent.id); if (!e) return;
+      const reason = (window.prompt(`Cancel rental ${e.id} for ${e.client || 'the client'}? Nothing was released, billed or held.\n\nWhy is it cancelled? (required)`, '') || '').trim();
+      if (reason.length < 4) { showToast('A reason is needed. Nothing changed.', 'warning'); return; }
+      if (!tapLock('rnt-cancel', 3000)) return;
+      const out = await postWithApproval('Rental_Cancel', { doc_number: e.id, reason }, `Cancel rental ${e.id}`);
+      if (out && out.cancelled) return;
+      if (out && out.ok) { e.status = 'Cancelled'; saveAppState(); closeModal('rent-modal'); try { renderEventsBoard(); } catch (x) {} showToast(`${e.id} is cancelled.`); try { syncFromGoogleSheets(false); } catch (x) {} return; }
+      showToast((out && out.error) || 'Not cancelled.', 'error');
     }
     // One id per release or return. It is kept until the sheet confirms, so pressing again after a lost answer is recognised as the same move.
     function rentBatchId() { return 'EQB-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -15476,7 +15540,7 @@ const eynsPush = (() => {
       if (!rent.sd.kind || String(rent.sd.name || '').trim().length < 2) { showToast('Write down the ID left with us: the kind of ID and the name on it.', 'warning'); return; }
       if (!requireTill()) return; if (!tapLock('sd-take', 3000)) return;
       const c = await sdHoldPost(e, rent.sd);
-      if (c) { showToast(`Deposit ${c.id} held: ${formatPHP(c.amount)}. Keep the ID safe.`); try { renderEventsBoard(); } catch (x) {} }
+      if (c) { rent.view = ''; showToast(`Deposit ${c.id} held: ${formatPHP(c.amount)}. Keep the ID safe.`); try { renderEventsBoard(); } catch (x) {} }
       renderRent();
     }
     async function rentRelease() {
@@ -15489,7 +15553,7 @@ const eynsPush = (() => {
       if (!tapLock('rent-rel', 3000)) return;
       const acct = evbAccount(e);
       const out = await postPlain('Equipment_Move', { batch_id: rent.batch || (rent.batch = rentBatchId()), doc_number: e.id, client: acct ? acct.name : (e.client || e.org || ''), assigned_to: String(rent.who).trim(), business_date: getTodayDateStr(), moves });
-      if (out && out.ok) { rent.batch = rentBatchId(); showToast(out.duplicate ? 'That release was already saved. The list below shows what is out.' : `${moves.reduce((a, m) => a + m.qty, 0)} item(s) released to ${String(rent.who).trim()}.`); rent.rel = {}; try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {} await rentLoadEq(); return; }
+      if (out && out.ok) { rent.view = ''; rent.batch = rentBatchId(); showToast(out.duplicate ? 'That release was already saved. The list below shows what is out.' : `${moves.reduce((a, m) => a + m.qty, 0)} item(s) released to ${String(rent.who).trim()}.`); rent.rel = {}; try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {} await rentLoadEq(); return; }
       showToast((out && out.error) || 'The release was not saved.', 'error');
     }
     async function rentTakeBack() {
@@ -15513,7 +15577,7 @@ const eynsPush = (() => {
       if (!(out && out.ok)) { showToast((out && out.error) || 'The return was not saved.', 'error'); return; }
       rent.batch = rentBatchId();
       if (out.duplicate) { showToast('That return was already saved. Check the list, and the damage slip if any.', 'warning'); rent.back = {}; rent.chg = {}; await rentLoadEq(); return; }
-      rent.back = {}; rent.chg = {}; rent.note = '';
+      rent.back = {}; rent.chg = {}; rent.note = ''; rent.view = '';
       try { syncFromGoogleSheets(false).then(() => dueCheck()); } catch (x) {}
       await rentLoadEq();
       if (lines.length) {   // the damage is its own charge: an order slip with its own OS, paid now or to A/R for an agreed client
@@ -15540,6 +15604,128 @@ const eynsPush = (() => {
         renderRent(); return;
       }
       showToast((out && out.error) || 'The deposit was not refunded.', 'error');
+    }
+
+    // ===== New rental, booked in the POS by the cashier (v84). Same look as Bill Out. Prices come from the services catalog (Rental);
+    // only the owner or a manager can change a price. It lands on the Events board under Rentals, where deposit, release, bill and return are done.
+    const rnt = { cat: null, lines: [], q: '', hit: 0 };
+    function rntNewId() { const d = getTodayDateStr().replace(/-/g, '').slice(2), c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r = ''; for (let i = 0; i < 4; i++) r += c[Math.floor(Math.random() * c.length)]; return 'RNT-' + d + '-' + r; }
+    const rntMgmt = () => currentRole === 'owner' || currentRole === 'manager';
+    async function openNewRental() {
+      const t = getTodayDateStr();
+      Object.assign(rnt, { id: rntNewId(), req: 'RQ-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lines: [], q: '', hit: 0, client: '', contact: '', from: t, back: addDaysStr(t, 1), days: 1, deposit: '', place: '', notes: '', busy: false, err: '' });
+      const old = document.getElementById('rnt-pop'); if (old) old.remove();
+      const m = document.createElement('div'); m.id = 'rnt-pop'; m.className = 'fixed inset-0 z-[90] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 no-print';
+      m.innerHTML = `<form id="rnt-form" role="dialog" aria-modal="true" aria-labelledby="rnt-h" autocomplete="off" class="bg-white rounded-2xl shadow-2xl w-full max-w-[860px] flex flex-col overflow-hidden" style="max-height:calc(100dvh - 2rem)">
+        <div class="bg-violet-950 text-white px-6 pt-4 pb-3 flex items-start justify-between gap-3"><div><h2 id="rnt-h" class="text-2xl font-extrabold">New rental</h2><p class="text-xs text-violet-200">Equipment the client takes out. Saved on the Events board under Rentals.</p></div>
+          <div class="text-right"><span class="block text-[11px] font-semibold text-violet-300">Rental fee</span><span id="rnt-total" data-testid="rnt-total" class="block text-3xl font-extrabold font-mono">₱0.00</span></div></div>
+        <div id="rnt-body" class="px-6 py-4 overflow-y-auto text-sm space-y-4"></div>
+        <div class="px-6 py-3.5 border-t border-stone-200 flex gap-2.5"><button type="button" id="rnt-cancel" class="px-4 py-3 rounded-xl border border-stone-300 font-bold text-slate-700 flex items-center gap-2"><kbd class="kbd">Esc</kbd>Cancel</button>
+          <button type="submit" id="rnt-save" data-testid="rnt-save" class="flex-1 py-3 rounded-xl font-extrabold text-base flex items-center justify-center gap-2.5 bg-violet-800 hover:bg-violet-700 text-white"><span>Save rental</span><kbd class="kbd">Enter</kbd></button></div></form>`;
+      document.body.appendChild(m);
+      document.getElementById('rnt-cancel').onclick = rntClose;
+      document.getElementById('rnt-form').onsubmit = ev => { ev.preventDefault(); rntSave(); };
+      m.addEventListener('mousedown', ev => { if (ev.target === m) ev.preventDefault(); });
+      rntRender(true);
+      if (!rnt.cat) {
+        try {
+          const r = await fetchT(`${DEFAULT_WEBHOOK_URL}${DEFAULT_WEBHOOK_URL.includes('?') ? '&' : '?'}action=catalog${authTokenParam()}&_t=${Date.now()}`, { method: 'GET', redirect: 'follow' }, 20000);
+          const d = r.json(); if (!d || d.ok === false) throw new Error('x');
+          rnt.cat = (d.items || []).filter(c => c.active !== false && c.category === 'Rental');
+        } catch (x) { rnt.err = 'Could not load the rental list (no connection). Close and try again.'; }
+        rntRender();
+      }
+    }
+    function rntClose() { const m = document.getElementById('rnt-pop'); if (m) m.remove(); }
+    function rntTotal() { const d = Math.max(1, Math.floor(Number(rnt.days) || 1)); return scR2(rnt.lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0) * d, 0)); }
+    function rntMatches() { const q = String(rnt.q || '').trim().toLowerCase(); return (rnt.cat || []).filter(c => !q || c.name.toLowerCase().includes(q)).slice(0, 8); }
+    function rntAdd(sid) { const c = (rnt.cat || []).find(x => x.service_id === sid); if (!c) return; const l = rnt.lines.find(x => x.sid === sid); if (l) l.qty += 1; else rnt.lines.push({ sid, name: c.name, qty: 1, price: c.price, list: c.price, eq: !!c.equipment_item_id }); rnt.q = ''; rnt.hit = 0; rntRender(); setTimeout(() => { const i = document.querySelector(`[data-rnt-qty="${sid}"]`); if (i) { i.focus(); i.select(); } }, 20); }
+    function rntSet(i, k, v) { const l = rnt.lines[i]; if (!l) return; if (k === 'qty') l.qty = Math.max(0, Math.floor(Number(v) || 0)); else if (k === 'price' && rntMgmt()) l.price = Math.max(0, scR2(Number(v) || 0)); rntPaint(); }
+    function rntDel(i) { rnt.lines.splice(i, 1); rntRender(); }
+    function rntPaint() {
+      const d = Math.max(1, Math.floor(Number(rnt.days) || 1));
+      rnt.lines.forEach((l, i) => { const e = document.getElementById('rnt-amt-' + i); if (e) e.textContent = formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0) * d)); });
+      const t = document.getElementById('rnt-total'); if (t) t.textContent = formatPHP(rntTotal());
+    }
+    function rntRender(first) {
+      const box = document.getElementById('rnt-body'); if (!box) return;
+      const ae = document.activeElement, keepId = ae && box.contains(ae) && ae.id ? ae.id : '', keepSel = keepId && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
+      const clients = (appState.clientAccounts || []).map(c => c.name).filter(Boolean);
+      const inp = 'w-full px-3 py-2.5 rounded-xl border-2 border-stone-300 text-base', lab = 'block font-bold text-slate-700';
+      const hits = rntMatches();
+      box.innerHTML = `
+        <div class="grid grid-cols-2 gap-3">
+          <label class="${lab}">Client *<input id="rnt-client" list="rnt-clients" value="${escHtml(rnt.client)}" oninput="rnt.client=this.value" maxlength="120" data-testid="rnt-client" class="${inp} mt-1"><datalist id="rnt-clients">${clients.map(n => `<option value="${escHtml(n)}">`).join('')}</datalist></label>
+          <label class="${lab}">Contact number<input value="${escHtml(rnt.contact)}" oninput="rnt.contact=this.value" maxlength="40" class="${inp} mt-1"></label>
+          <label class="${lab}">Date out *<input type="date" value="${escHtml(rnt.from)}" onchange="rnt.from=this.value;if(rnt.back<rnt.from){rnt.back=addDaysStr(rnt.from,1);}rntRender()" data-testid="rnt-from" class="${inp} mt-1 font-mono"></label>
+          <label class="${lab}">Due back *<input type="date" value="${escHtml(rnt.back)}" min="${escHtml(rnt.from)}" onchange="rnt.back=this.value" data-testid="rnt-back" class="${inp} mt-1 font-mono"></label>
+        </div>
+        <div class="rounded-xl border-2 border-violet-200 p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2"><span class="font-extrabold text-slate-900">Items</span><label class="text-xs font-bold text-slate-600 flex items-center gap-1.5">Days charged <input type="number" min="1" max="60" value="${Number(rnt.days) || 1}" oninput="rnt.days=this.value;rntPaint()" data-testid="rnt-days" class="w-16 px-2 py-1 rounded-lg border border-stone-300 font-mono text-right"></label></div>
+          ${rnt.err ? `<p class="font-bold text-rose-700">${escHtml(rnt.err)}</p>` : !rnt.cat ? '<p class="text-slate-500" role="status">Getting the rental list…</p>' : `
+          <div class="relative"><input id="rnt-q" value="${escHtml(rnt.q)}" placeholder="Type an item, like chairs or table, then Enter" data-testid="rnt-q" class="${inp}" oninput="rnt.q=this.value;rnt.hit=0;rntHits()">
+            <div id="rnt-hits">${rntHitsHtml(hits)}</div></div>`}
+          ${rnt.lines.length ? `<table class="w-full text-sm"><thead><tr class="text-left text-[11px] text-slate-500"><th class="py-1">Item</th><th class="w-24 text-right">Qty</th><th class="w-28 text-right">Price each</th><th class="w-28 text-right">Amount</th><th class="w-8"></th></tr></thead><tbody>
+            ${rnt.lines.map((l, i) => `<tr class="border-t border-stone-100" data-testid="rnt-line"><td class="py-1.5 font-semibold">${escHtml(l.name)}${l.eq ? '' : ' <span class="text-[10px] font-normal text-slate-500">(not counted out and back)</span>'}</td>
+              <td class="text-right"><input type="number" min="0" value="${l.qty}" data-rnt-qty="${escHtml(l.sid)}" oninput="rntSet(${i},'qty',this.value)" class="w-20 px-2 py-1.5 rounded-lg border border-stone-300 font-mono text-right"></td>
+              <td class="text-right">${rntMgmt() ? `<input type="number" min="0" step="0.01" value="${l.price}" oninput="rntSet(${i},'price',this.value)" class="w-24 px-2 py-1.5 rounded-lg border border-stone-300 font-mono text-right">` : `<span class="font-mono">${formatPHP(l.price)}</span>`}</td>
+              <td class="text-right font-mono font-bold" id="rnt-amt-${i}"></td><td class="text-right"><button type="button" onclick="rntDel(${i})" class="text-rose-700 font-bold px-1" aria-label="Remove ${escHtml(l.name)}">✕</button></td></tr>`).join('')}</tbody></table>`
+            : '<p class="text-slate-500 text-xs">No items yet.</p>'}
+          ${rntMgmt() ? '' : '<p class="text-[11px] text-slate-500">Prices come from the services list. A different price is set by the owner or a manager.</p>'}
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="${lab}">Security deposit ₱<input type="number" min="0" step="0.01" value="${escHtml(String(rnt.deposit))}" oninput="rnt.deposit=this.value" data-testid="rnt-deposit" class="${inp} mt-1 font-mono"><span class="block text-[11px] font-normal text-slate-500 mt-1">Held, not a sale. Taken before the items go out, given back when all is returned.</span></label>
+          <label class="${lab}">Where it will be used <span class="font-normal text-slate-500">(optional)</span><input value="${escHtml(rnt.place)}" oninput="rnt.place=this.value" maxlength="160" placeholder="e.g. client's house, Brgy. Poblacion" class="${inp} mt-1"></label>
+          <label class="${lab} col-span-2">Notes <span class="font-normal text-slate-500">(optional)</span><input value="${escHtml(rnt.notes)}" oninput="rnt.notes=this.value" maxlength="300" class="${inp} mt-1"></label>
+        </div>
+        <p id="rnt-msg" role="alert" class="hidden text-sm font-bold rounded-lg px-3 py-2 bg-rose-50 border border-rose-200 text-rose-800"></p>`;
+      rntPaint();
+      if (first) setTimeout(() => { const c = document.getElementById('rnt-client'); if (c) c.focus(); }, 40);
+      else if (keepId && document.getElementById(keepId)) { const k = document.getElementById(keepId); k.focus(); if (keepSel) try { k.setSelectionRange(keepSel[0], keepSel[1]); } catch (x) {} }
+      else if (document.activeElement === document.body) { const q = document.getElementById('rnt-q'); if (q) q.focus(); }
+    }
+    function rntHitsHtml(hits) {
+      if (!String(rnt.q || '').trim()) return '';
+      if (!hits.length) return '<p class="mt-1 text-xs text-slate-500">Not on the rental list. Ask the owner or a manager to add it to the services list (category Rental).</p>';
+      return `<div class="mt-1 rounded-xl border border-stone-200 divide-y divide-stone-100 overflow-hidden" role="listbox">${hits.map((c, i) => `<button type="button" role="option" aria-selected="${i === rnt.hit}" onmousedown="event.preventDefault()" onclick="rntAdd('${String(c.service_id).replace(/'/g, "\\'")}')" data-testid="rnt-hit" class="w-full text-left px-3 py-2 flex justify-between gap-2 ${i === rnt.hit ? 'bg-violet-50' : 'hover:bg-stone-50'}"><span class="font-semibold">${escHtml(c.name)}</span><span class="font-mono text-slate-600">${formatPHP(c.price)}</span></button>`).join('')}</div>`;
+    }
+    function rntHits() { const h = document.getElementById('rnt-hits'); if (h) h.innerHTML = rntHitsHtml(rntMatches()); }
+    document.addEventListener('keydown', ev => {
+      if (!document.getElementById('rnt-pop')) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); rntClose(); return; }
+      const t = ev.target;
+      if (t && t.id === 'rnt-q') {
+        const hits = rntMatches();
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); rnt.hit = Math.max(0, Math.min(hits.length - 1, rnt.hit + (ev.key === 'ArrowDown' ? 1 : -1))); rntHits(); return; }
+        if (ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); if (String(rnt.q || '').trim() && hits[rnt.hit]) rntAdd(hits[rnt.hit].service_id); else if (!String(rnt.q || '').trim() && rnt.lines.length) rntSave(); return; }
+      }
+      if (ev.key === 'Enter' && t && t.hasAttribute && t.hasAttribute('data-rnt-qty')) { ev.preventDefault(); ev.stopImmediatePropagation(); const q = document.getElementById('rnt-q'); if (q) q.focus(); }
+    }, true);
+    async function rntSave() {
+      if (rnt.busy) return;
+      const msg = document.getElementById('rnt-msg'), bad = x => { if (msg) { msg.textContent = x; msg.classList.remove('hidden'); } };
+      const lines = rnt.lines.filter(l => (Number(l.qty) || 0) > 0);
+      if (String(rnt.client || '').trim().length < 2) { bad('Type the client name.'); const c = document.getElementById('rnt-client'); if (c) c.focus(); return; }
+      if (!lines.length) { bad('Add at least one item.'); const q = document.getElementById('rnt-q'); if (q) q.focus(); return; }
+      if (!rnt.from || !rnt.back || rnt.back < rnt.from) { bad('Check the dates: due back cannot be before the date out.'); return; }
+      const dep = scR2(Number(rnt.deposit) || 0); if (dep < 0) { bad('The deposit cannot be below zero.'); return; }
+      const acct = (appState.clientAccounts || []).find(c => normName(c.name) === normName(rnt.client));
+      const payload = { id: rnt.id, req: rnt.req, client: String(rnt.client).trim(), contact: String(rnt.contact || '').trim(), dateFrom: rnt.from, returnDate: rnt.back, days: Math.max(1, Math.floor(Number(rnt.days) || 1)),
+        deposit: dep, place: String(rnt.place || '').trim(), notes: String(rnt.notes || '').trim(), accountId: acct ? String(acct.id || '') : '', lines: lines.map(l => ({ sid: l.sid, qty: l.qty, price: rntMgmt() ? l.price : undefined })) };
+      rnt.busy = true; const b = document.getElementById('rnt-save'); if (b) { b.disabled = true; b.classList.add('opacity-60'); }
+      const out = await postPlain('Rental_Create', payload);
+      rnt.busy = false; if (b) { b.disabled = false; b.classList.remove('opacity-60'); }
+      if (out && out.ok) {
+        rntClose();
+        showToast(`${out.id} saved: ${formatPHP(out.total)} for ${payload.client}.${dep > 0 ? ' Next: take the deposit.' : ''}`, 'success');
+        try { await syncFromGoogleSheets(true); } catch (x) {}
+        try { evb.kind = 'rental'; renderEventsBoard(); } catch (x) {}
+        if (evbFind(out.id)) openRent(out.id);
+        return;
+      }
+      if (out && out.offline) { bad('No answer from the sheet. Press Save again: it will not make a second rental.'); return; }
+      if (out && out.code === 'ID_TAKEN') { rnt.id = rntNewId(); }
+      bad((out && out.error) || 'Not saved. Try again.');
     }
     function rentCardHtml(e, cancelled) {
       const q = rentEq(e); if (cancelled || (!q.rental && !(q.needs || []).length)) return '';
