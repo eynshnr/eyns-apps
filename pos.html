@@ -1735,7 +1735,7 @@
             <button type="button" id="folio-si-btn" onclick="openFolioSiModal()" class="hidden text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1" title="The guest asked for a Service Invoice for room payments already made. No sales or cash are added.">Add invoice</button>
             <button type="button" id="folio-payroom-btn" onclick="payPickOpen()" class="text-[11px] font-bold text-white bg-emerald-800 hover:bg-emerald-900 px-2.5 py-1 rounded-lg border border-emerald-900 transition mr-1" title="Choose which order slips the guest pays now (room or restaurant). They stay checked in.">Pay order slips</button>
             <button type="button" onclick="receiveRoomPayment()" class="text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition mr-1">
-              + Payment received
+              Receive payment
             </button>
             <button type="button" onclick="quickPostRoomFood()" class="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 transition">
               + Add Restaurant Order
@@ -1837,7 +1837,7 @@
             <input type="checkbox" id="folio-si-toggle" checked onchange="setFolioSi(this.checked)" class="w-4 h-4 accent-emerald-800" /> Issue SI
           </label>
           <button type="button" id="folio-checkout-btn" onclick="settleFolioAndCheckOut()" class="px-5 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm flex items-center gap-2">
-            <i class="fa-solid fa-check-double"></i> <span id="folio-checkout-label">Issue SI & Check-Out</span>
+            <i class="fa-solid fa-check-double"></i> <span id="folio-checkout-label">Settle & check out</span>
           </button>
         </div>
       </div>
@@ -1956,7 +1956,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-227</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-228</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2364,11 +2364,11 @@
           <h4 id="ca-stmt-title" class="hidden"></h4>
           <div id="ca-stmt-actions" class="hidden flex flex-wrap items-center gap-2 text-xs">
             <details class="dd" id="ca-pay-dd">
-              <summary data-testid="ca-acct-pay" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold" title="Money for the client's whole account, not for particular slips"><i class="fa-solid fa-building-columns mr-1"></i> Pay on the whole account <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
+              <summary data-testid="ca-acct-pay" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold" title="Money for the client's whole account, not for particular slips"><i class="fa-solid fa-building-columns mr-1"></i> Receive payment / Settle <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary>
               <div class="dd-panel">
-                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Full payment: clear the whole balance<small id="ca-pay-all-sub">The whole open balance</small></button>
-                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Partial payment (sulong)<small>Any amount the client gives. The POS puts it on the oldest bills first.</small></button>
-                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">Paying for particular OS slips instead? Tick them in the list below and use the green <b>Pay the ticked slips</b> button.</p>
+                <button type="button" class="dd-item" onclick="ddClose();settleAllClientAr()">Settle: clear the whole balance<small id="ca-pay-all-sub">The whole open balance</small></button>
+                <button type="button" id="ca-onacct-btn" class="dd-item" onclick="ddClose();receiveOnAccount()">Receive payment: part of it (sulong)<small>Any amount the client gives. The POS puts it on the oldest bills first.</small></button>
+                <p class="px-2.5 py-1.5 text-[10px] text-slate-500">Paying for particular OS slips instead? Tick them in the list below and use the green <b>Settle the ticked slips</b> button.</p>
               </div>
             </details>
             <button type="button" onclick="openSiIssue()" class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-slate-800 font-bold"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i> Service Invoice</button>
@@ -2545,7 +2545,7 @@
     <div class="bg-white rounded-2xl shadow-2xl max-w-[1500px] w-full overflow-hidden border border-stone-200 flex flex-col h-[96vh]">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
         <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
-          <p class="text-[11px] text-emerald-300">Confirmed events from the Events Builder. Take the reservation fee here and bill the event with Pull up. To change an event, open it in the Events Builder.</p></div>
+          <p class="text-[11px] text-emerald-300">Events from the Events Builder and rentals booked here. Receive payment takes a downpayment; Settle closes the event or rental. To change an event, open it in the Events Builder.</p></div>
         <div class="shrink-0 flex flex-wrap items-center justify-end gap-2">
           <button type="button" onclick="goToApp('catering.html')" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</button>
           <button type="button" data-close onclick="closeModal('evb-modal')" class="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
@@ -2749,7 +2749,7 @@
   <div id="evb-fee-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[92vh] overflow-y-auto border border-stone-200">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
-        <div class="min-w-0"><h3 class="text-base font-extrabold">Take reservation fee</h3><p id="evbf-sub" class="text-[11px] text-emerald-300 truncate"></p></div>
+        <div class="min-w-0"><h3 class="text-base font-extrabold">Receive payment (downpayment)</h3><p id="evbf-sub" class="text-[11px] text-emerald-300 truncate"></p></div>
         <button type="button" data-close onclick="closeModal('evb-fee-modal')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
@@ -2864,7 +2864,7 @@
   <div id="evb-bill-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[75] hidden items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[94vh] overflow-y-auto border border-stone-200">
       <div class="bg-emerald-950 text-white px-6 pt-4 pb-3 sticky top-0 z-10">
-        <div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 class="text-xl font-extrabold">Bill out</h3><p id="evbb-sub" class="text-xs text-emerald-300 truncate"></p></div>
+        <div class="flex items-start justify-between gap-3"><div class="min-w-0"><h3 id="evbb-h" class="text-xl font-extrabold">Settle</h3><p id="evbb-sub" class="text-xs text-emerald-300 truncate"></p></div>
           <div class="text-right shrink-0"><span id="evbb-amt-lbl" class="block text-[11px] font-semibold text-emerald-300"></span><span id="evbb-amt" data-testid="evbb-amt" class="block text-3xl font-extrabold font-mono"></span></div></div>
       </div>
       <div id="evbb-body" class="p-4 space-y-3 text-xs"></div>
@@ -9375,14 +9375,14 @@ const eynsPush = (() => {
           </tr>
         `;
       }).join('') : `<tr><td colspan="6" class="py-5 text-center text-slate-400">No slips match. Clear the filters above to see all ${all.length}.</td></tr>`;
-      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).${shown.some(t => arRemaining(t) > 0.004) ? ' To pay particular slips, tick them and press Pay the ticked slips. For money not tied to particular slips, use Pay on the whole account at the top.' : ''}`;
+      const cnt = document.getElementById('cs-count'); if (cnt) cnt.textContent = `Showing ${shown.length} of ${all.length} slip(s).${shown.some(t => arRemaining(t) > 0.004) ? ' To pay particular slips, tick them and press Settle the ticked slips. For money not tied to particular slips, use Pay on the whole account at the top.' : ''}`;
       const ca = document.getElementById('cs-all'); if (ca) ca.checked = shown.length > 0 && shown.every(t => csSel.has(t.id));
       const sb = document.getElementById('cs-selbar'), tk = all.filter(t => csSel.has(t.id));
       if (!tk.length) { sb.classList.add('hidden'); sb.innerHTML = ''; return; }
       const tot = tk.reduce((a, t) => a + arAmt(t), 0), owed = tk.reduce((a, t) => a + Math.max(0, arRemaining(t)), 0);
       sb.classList.remove('hidden');
       sb.innerHTML = `<span class="font-bold text-sky-900" data-testid="cs-subtotal">${tk.length} slip(s) ticked · Subtotal <span class="font-mono text-base font-extrabold">${formatPHP(tot)}</span>${owed < tot - 0.004 ? ` · still owed <span class="font-mono font-extrabold">${formatPHP(owed)}</span>` : ''}</span>
-        <button type="button" data-testid="cs-pay-ticked" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-square-check mr-1"></i>Pay the ticked slips (${tk.length})</button>
+        <button type="button" data-testid="cs-pay-ticked" onclick="csPay(csIds())" class="px-3 py-1.5 rounded-lg bg-emerald-900 text-white font-bold"><i class="fa-solid fa-square-check mr-1"></i>Settle the ticked slips (${tk.length})</button>
         <button type="button" onclick="openSiIssue(csIds())" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800"><i class="fa-solid fa-file-signature mr-1 text-sky-800"></i>Service Invoice for these</button>
         <details class="dd"><summary class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 font-bold text-slate-800">More <i class="fa-solid fa-chevron-down text-[9px] ml-1"></i></summary><div class="dd-panel">
           <button type="button" class="dd-item" onclick="ddClose();printConsolidatedClientSOA(csIds())">Print SOA of these</button>
@@ -9811,7 +9811,7 @@ const eynsPush = (() => {
       const heldN = stats.unpaidTxs.filter(t => chargeState(t) === 'held').length;
       showConfirmDialog(
         `Settle All Open A/R — ${selectedClientAccountName}`,
-        `Record consolidated payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Pay the ticked slipsnt on a billing instead.` : ''}`,
+        `Record consolidated payment of ${formatPHP(stats.openBalance)} covering ${stats.unpaidTxs.length} unpaid invoice(s)/slip(s) for ${selectedClientAccountName}?${heldN ? ` This includes ${heldN} charge(s) on hold. To pay only some, use Settle the ticked slipsnt on a billing instead.` : ''}`,
         () => settleArCharges(selectedClientAccountName, stats.unpaidTxs, null)
       );
     }
@@ -10702,9 +10702,10 @@ const eynsPush = (() => {
       const pm = await askPayMethod(`Deposit from ${rec.name}, Room ${rec.roomNumber}\n\nHow was the deposit paid?`, '', false, { askAmount: { label: 'Deposit received' }, okText: 'Record deposit' }); if (!pm) return;
       const a = pm.amount; if (!(a > 0)) return;
       const method = pm.method;
-      holdReservationDeposit(rec, a, method, `Reservation deposit, Room ${rec.roomNumber}, arriving ${rec.checkInDate}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
+      const held = holdReservationDeposit(rec, a, method, `Reservation deposit, Room ${rec.roomNumber}, arriving ${rec.checkInDate}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
       saveAppState(); renderRoomRack(); renderCollectionsTable();
       showToast(`${formatPHP(a)} deposit recorded. Reservation confirmed.`);
+      if (held && held.id) printHeldReceipt(held.id);
     }
     function rsvMarkCheckedIn(rec, saleTx) {
       if (!rec) return;
@@ -12036,7 +12037,7 @@ const eynsPush = (() => {
     let folioIssueSI = true; try { folioIssueSI = localStorage.getItem('eyns_issue_si_room') !== '0'; } catch (e) {}
     function setFolioSi(on) {
       folioIssueSI = !!on; try { localStorage.setItem('eyns_issue_si_room', on ? '1' : '0'); } catch (e) {}
-      const l = document.getElementById('folio-checkout-label'); if (l) l.textContent = on ? 'Issue SI & Check-Out' : 'Check-Out (Order Slip only)';
+      const l = document.getElementById('folio-checkout-label'); if (l) l.textContent = on ? 'Settle & check out' : 'Settle & check out (no SI now)';
     }
     // The key choice has no default: the cashier must ask for the key and pick one before the guest can be checked out.
     let _folioKeyChoice = null;
@@ -12278,11 +12279,12 @@ const eynsPush = (() => {
       if (!(amount > 0)) { showToast('Enter the amount received.', 'warning'); return; }
       const method = pm.method;
       if (!tapLock('roompay', 2500)) return;
-      holdRoomPayment(room, amount, method, `Payment received before check-out, Room ${room.number}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
+      const held = holdRoomPayment(room, amount, method, `Payment received before check-out, Room ${room.number}` + (pm.ref ? ` · Bank Payment: ${pm.ref}` : ''));
       saveAppState();
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms });
       openFolioModal(room); renderRoomRack(); renderCollectionsTable();
       showToast(`${formatPHP(amount)} received for Room ${room.number}. It is applied at check-out.`);
+      if (held && held.id) printHeldReceipt(held.id);
     }
 
     // The guest pays the room while still staying. The room sale (charged to the room at check-in) is settled now with an invoice,
@@ -12992,6 +12994,7 @@ const eynsPush = (() => {
       showToast(basis === 'Bill Later'
         ? `Reservation ${entry.id} for ${clientName} saved. Bill the event to their A/R afterwards.`
         : `Collection ${entry.id} (${formatPHP(amount)}, ${basis}) held in Cash Box!`);
+      if (basis !== 'Bill Later' && amount > 0) printHeldReceipt(entry.id);
     }
 
     function convertCollectionToSale(colId) {
@@ -13078,14 +13081,14 @@ const eynsPush = (() => {
             ${
               c.status === 'Held (Unbilled)'
                 ? `<button type="button" onclick="convertCollectionToSale('${c.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-[10px] shadow-xs transition">
-                    Issue SI & Recognize Sale
+                    Settle (issue SI)
                   </button>${colVoidable(c) ? `<button type="button" onclick="colVoid('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void / refund</button>` : ''}`
                 : /^reserved/i.test(c.status)
                   ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">Reserved — bill to A/R</span>${colVoidable(c) ? `<button type="button" onclick="colVoid('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void</button>` : ''}`
                   : /^(voided|refunded)/i.test(c.status)
                     ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">${c.status}</span>`
                     : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${c.status}</span>${keyReturnable(c) && isOwnerRole() ? `<button type="button" onclick="orphanKeyDeposit('${c.id}', true)" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Return key deposit</button>` : ''}${roomPaymentVoidable(c) && isOwnerRole() ? `<button type="button" onclick="voidRoomPayment('${c.id}')" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold text-[10px]">Void / refund</button>` : ''}`
-            }
+            }${Number(c.amount) > 0 && !/^reserved/i.test(c.status) ? `<button type="button" onclick="printHeldReceipt('${c.id}')" data-testid="col-receipt" class="block mx-auto mt-1 px-2.5 py-1 rounded-lg border border-stone-300 text-slate-700 hover:bg-stone-50 font-bold text-[10px]"><i class="fa-solid fa-receipt mr-1"></i>Receipt</button>` : ''}
           </td>
         </tr>
       `).join('');
@@ -14919,7 +14922,7 @@ const eynsPush = (() => {
         ${rentCardHtml(e, cancelled)}
         ${cancelled ? '' : `<div class="mt-1.5"><button type="button" onclick="printEventSOA('${String(e.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Statement of account</button> <button type="button" onclick="openConfSlip('event','${String(e.id).replace(/'/g, "\\'")}')" data-testid="evb-conf" class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-[10px] font-bold text-white">Confirmation slip</button> ${/^RNT-/.test(e.id) ? '' : `<button type="button" onclick="goToApp('catering.html?open=${encodeURIComponent(e.id)}')" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-[10px] font-bold text-slate-700">Open quotation</button>`}</div>`}
         ${cancelled || e.closed || billed ? '' : e.billedState === 'voided' ? '<p class="mt-1.5 text-[10px] font-semibold text-rose-700">Billing was voided. To bill this event again, save the quotation as a copy with a new number in the Events Builder.</p>'
-          : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Pull up and bill</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Take reservation fee / downpayment</button></div>`}
+          : `<div class="flex flex-wrap gap-1.5 mt-2 text-[11px]"><button type="button" onclick="evbPull('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-extrabold bg-emerald-900 hover:bg-emerald-800 text-white">Settle</button><button type="button" onclick="evbTakePayment('${String(e.id).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg font-bold bg-sky-100 hover:bg-sky-200 text-sky-900">Receive payment (downpayment)</button></div>`}
         </div>`;
     }
     function renderEventsBoard() {
@@ -15139,11 +15142,12 @@ const eynsPush = (() => {
       const xsAmt = scR2(evbXsTicked(e).reduce((t, x) => t + x.owed, 0));
       const sum = scR2(lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0));
       document.getElementById('evbb-sub').textContent = `${e.occasion || 'Event'} · ${who} · ${e.id}`;
+      { const h = document.getElementById('evbb-h'); if (h) h.textContent = evbIsRental(e) ? 'Settle the rental' : 'Settle the event'; }
       const row = l => `<div class="flex justify-between gap-3 py-1 border-b border-stone-100"><span class="min-w-0 break-words">${escHtml(l.name)}${Number(l.qty) !== 1 ? ` <span class="text-slate-400">× ${Number(l.qty)}</span>` : ''}</span><span class="font-mono shrink-0">${formatPHP(scR2((Number(l.qty) || 0) * (Number(l.price) || 0)))}</span></div>`;
       const modeBtn = (m, t) => `<button type="button" onclick="evbb.mode='${m}';renderEvbBill()" class="flex-1 px-3 py-2.5 rounded-xl font-extrabold border ${evbb.mode === m ? 'bg-emerald-900 text-white border-emerald-900' : 'bg-white text-slate-700 border-stone-300'}">${t}</button>`;
       box.innerHTML = `
         ${e.bill && e.bill.specialReason ? `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-amber-900">Special price set in the Events Builder: items ${formatPHP(Number(e.bill.listTotal) || 0)}, agreed price ${formatPHP(scR2(e.total))}. Reason: ${escHtml(e.bill.specialReason)}</div>` : ''}
-        ${itemised ? '' : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-amber-900">This quotation has not sent its itemised bill yet, so the sale will be one line. To post it itemised, open the quotation in the Events Builder and press Save &amp; sync, then pull it up again.</div>'}
+        ${itemised ? '' : '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-amber-900">This quotation has not sent its itemised bill yet, so the sale will be one line. To post it itemised, open the quotation in the Events Builder and press Save &amp; sync, then press Settle again.</div>'}
         <div class="rounded-xl border ${evbb.adj ? 'border-amber-400 bg-amber-50/40' : 'border-stone-200'} p-3"><div class="flex items-center justify-between mb-1"><span class="font-extrabold text-slate-700">${evbb.adj ? 'Bill: special price (editing)' : 'Bill'}</span>${evbb.adj ? `<button type="button" onclick="evbAdjCancel()" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold text-slate-700">Back to the quotation prices</button>` : ''}</span></div>${evbRenderBillRows(e, lines, itemised)}
           ${evbb.adj ? `<div class="flex gap-2 py-2"><button type="button" onclick="evbAdjAdd(true)" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold">+ Add a discount line</button><button type="button" onclick="evbAdjAdd(false)" class="px-2.5 py-1 rounded-lg border border-stone-300 bg-white font-bold">+ Add a charge line</button></div><p class="text-[10px] text-slate-500">For a discount line, type the price as a minus number, for example -5000.</p><label class="block mt-1"><span class="block font-bold text-slate-700 mb-1">Why the price changed (required)</span><input type="text" value="${escHtml(evbb.adj.reason)}" onchange="evbb.adj.reason=this.value" placeholder="Example: special rate agreed by the owner" class="w-full px-3 py-2 rounded-xl border border-stone-300" /></label>` : ''}
           ${evbb.adj ? `<div class="flex justify-between pt-1.5 text-slate-600"><span>Quotation total</span><span class="font-mono">${formatPHP(scR2(e.total))}</span></div><div class="flex justify-between text-amber-900 font-bold"><span>Change</span><span class="font-mono">${formatPHP(scR2(total - e.total))}</span></div>` : ''}
@@ -15152,7 +15156,7 @@ const eynsPush = (() => {
         ${(() => { const pend = evtPending(e); if (!pend.length) return ''; return `<div class="rounded-xl border-2 border-sky-300 bg-sky-50/60 p-3"><div class="font-extrabold text-sky-900 mb-1">Open extras tabs: not part of this bill</div><p class="text-[11px] text-sky-900 mb-1.5">These were ordered during the event and are still open. Bill them out too so the client gets one complete statement.</p>${pend.map(t => `<div class="flex items-center justify-between gap-2 py-1 border-t border-sky-100"><span class="min-w-0">${escHtml((t.items || []).map(i => qtyTxt(i) + ' ' + i.name).join(', ').slice(0, 110))}</span><span class="shrink-0 flex items-center gap-2"><b class="font-mono">${formatPHP(evtSum(t.items))}</b><button type="button" onclick="evbOpenTab('${String(t.id).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-sky-700 text-white font-bold">Bill out at the POS</button></span></div>`).join('')}</div>`; })()}
         ${evbXsHtml(e)}
         <div class="rounded-xl border border-stone-200 p-3"><div class="font-extrabold text-slate-700 mb-1">Money already received for this event</div>
-          ${deps.length ? deps.map(d => `<label class="flex items-center justify-between gap-2 py-1 cursor-pointer"><span class="flex items-center gap-2 min-w-0"><input type="checkbox" ${evbb.dep.has(d.id) ? 'checked' : ''} onchange="evbToggleDep('${d.id}')" class="w-4 h-4 accent-emerald-700" /><span class="min-w-0">${escHtml(d.basis)} · ${escHtml(prettyDay(d.date))}${d.method ? ' · ' + escHtml(d.method) : ''} <span class="text-slate-400">${d.id}${d.linked ? '' : ' · not tagged to this quotation'}</span></span></span><span class="font-mono font-bold shrink-0">${formatPHP(d.amount)}</span></label>`).join('') : '<p class="text-slate-500">Nothing held yet. Use Take reservation fee / downpayment on the board to record it.</p>'}
+          ${deps.length ? deps.map(d => `<label class="flex items-center justify-between gap-2 py-1 cursor-pointer"><span class="flex items-center gap-2 min-w-0"><input type="checkbox" ${evbb.dep.has(d.id) ? 'checked' : ''} onchange="evbToggleDep('${d.id}')" class="w-4 h-4 accent-emerald-700" /><span class="min-w-0">${escHtml(d.basis)} · ${escHtml(prettyDay(d.date))}${d.method ? ' · ' + escHtml(d.method) : ''} <span class="text-slate-400">${d.id}${d.linked ? '' : ' · not tagged to this quotation'}</span></span></span><span class="font-mono font-bold shrink-0">${formatPHP(d.amount)}</span></label>`).join('') : '<p class="text-slate-500">Nothing held yet. Use Receive payment (downpayment) on the board to record it.</p>'}
           <div class="flex justify-between pt-1.5 border-t border-stone-100 mt-1 font-bold"><span>Applied to this bill</span><span class="font-mono">${formatPHP(depAmt)}</span></div>
           <div class="flex justify-between font-extrabold text-sm"><span>${evbb.mode === 'fully_paid' ? 'Event: still to collect' : 'Event: left on the client\'s A/R'}</span><span class="font-mono text-emerald-900">${formatPHP(bal)}</span></div>
           ${xsAmt > 0 ? `<div class="flex justify-between font-bold"><span>+ Extra charges ticked</span><span class="font-mono">${formatPHP(xsAmt)}</span></div><div class="flex justify-between font-extrabold text-base border-t border-stone-300 mt-1 pt-1" data-testid="evbb-grand"><span>${evbb.mode === 'fully_paid' ? 'Collect now in all' : 'Owed by the client in all'}</span><span class="font-mono text-emerald-900">${formatPHP(scR2(bal + xsAmt))}</span></div>` : ''}</div>
@@ -15483,7 +15487,7 @@ const eynsPush = (() => {
       const steps = [
         hasDep && { k: 'dep', t: 'Deposit', done: !!held || done.length > 0 },
         { k: 'rel', t: 'Release', done: loaded && needsN > 0 && toGoN === 0, na: loaded && !needsN },
-        { k: 'bill', t: 'Bill', done: !!e.billed },
+        { k: 'bill', t: 'Settle', done: !!e.billed },
         { k: 'ret', t: 'Return', done: loaded && needsN > 0 && toGoN === 0 && outN === 0 && releasedN > 0, na: loaded && !needsN },
         hasDep && { k: 'ref', t: 'Refund deposit', done: done.length > 0 && !held }
       ].filter(Boolean);
@@ -15494,15 +15498,15 @@ const eynsPush = (() => {
       const view = rent.view || (next ? next.k : steps[0].k);
       rent.steps = steps.map(x => x.k);
       const nb = document.getElementById('rent-next'); if (nb) nb.textContent = next ? 'Next: ' + next.t : 'All done';
-      const billH = e.billed ? `<p class="text-sm"><b>Billed</b>${e.billedDate ? ' on ' + escHtml(prettyDay(e.billedDate)) : ''}. Damage or extra items go on an order slip with their own OS.</p>`
+      const billH = e.billed ? `<p class="text-sm"><b>Settled</b>${e.billedDate ? ' on ' + escHtml(prettyDay(e.billedDate)) : ''}. Damage or extra items go on an order slip with their own OS.</p>`
         : `<div class="flex items-baseline justify-between"><span class="text-slate-600">Rental fee</span><span class="text-2xl font-extrabold font-mono">${formatPHP(e.total)}</span></div>
            <p class="text-[11px] text-slate-600">Bill it when the client pays, or charge it to A/R for an agreed client. The deposit is held money: it is not taken off the bill.</p>
-           <button type="button" onclick="closeModal('rent-modal');evbPull('${rentQ(e.id)}')" data-testid="rent-bill-btn" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold text-sm">Bill out the rental: ${formatPHP(e.total)}</button>`;
+           <button type="button" onclick="closeModal('rent-modal');evbPull('${rentQ(e.id)}')" data-testid="rent-bill-btn" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold text-sm">Settle the rental: ${formatPHP(e.total)}</button>`;
       const itemsTbl = items;
       const body = {
         dep: card('Security deposit', dep, 'border-violet-200'),
         rel: card('Release (pick-up)', (rent.loading || rent.err || !needsN) ? items : itemsTbl + (relH || '<p class="font-bold text-emerald-800">Everything on the list has been released.</p>')),
-        bill: card('Bill', billH, 'border-emerald-300'),
+        bill: card('Settle', billH, 'border-emerald-300'),
         ret: card('Return and count', (rent.loading || rent.err || !needsN) ? items : itemsTbl + (retH || (releasedN ? '<p class="font-bold text-emerald-800">Everything is back.</p>' : '<p class="text-slate-500">Nothing has been released yet.</p>'))),
         ref: card('Give back the deposit', ref || (done.length ? dep : '<p class="text-slate-500">No deposit is held.</p>'), 'border-violet-200')
       };
@@ -15535,7 +15539,7 @@ const eynsPush = (() => {
       if (!rent.sd.kind || String(rent.sd.name || '').trim().length < 2) { showToast('Write down the ID left with us: the kind of ID and the name on it.', 'warning'); return; }
       if (!requireTill()) return; if (!tapLock('sd-take', 3000)) return;
       const c = await sdHoldPost(e, rent.sd);
-      if (c) { rent.view = ''; showToast(`Deposit ${c.id} held: ${formatPHP(c.amount)}. Keep the ID safe.`); try { renderEventsBoard(); } catch (x) {} }
+      if (c) { rent.view = ''; setTimeout(() => printHeldReceipt(c.id), 300); showToast(`Deposit ${c.id} held: ${formatPHP(c.amount)}. Keep the ID safe.`); try { renderEventsBoard(); } catch (x) {} }
       renderRent();
     }
     async function rentRelease() {
@@ -17190,6 +17194,33 @@ const eynsPush = (() => {
     // =========================================================================
     // 10. RECEIPT, FOLIO INVOICE & A4 SUMMARY PRINT ENGINE
     // =========================================================================
+
+    // ===== Receipts for money received (pr-228). The INVOICE (SI) is the tax document for a sale; these only prove that money was received.
+    // Deposit receipt: money HELD for a client (reservation fee, downpayment, room or key deposit, rental security deposit). It is not a sale.
+    const RCPT_NOTE = 'Proof of payment only. This is not an invoice. THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX.';
+    function heldReceiptHtml(c) {
+      const sd = /security deposit/i.test(String(c.type || '')), key = /key/i.test(String(c.type || '')) && /deposit/i.test(String(c.type || ''));
+      const what = sd ? 'Security deposit for rented items. Given back in full when every item is returned and the ID is given back.'
+        : key ? 'Key deposit. Given back when the key is returned.'
+        : 'Money held for this booking. It is taken off the bill when the booking is settled.';
+      return `<div class="font-mono text-xs text-slate-900 space-y-2.5" data-testid="held-receipt">
+        <div class="text-center border-b border-dashed border-slate-400 pb-2.5"><p class="font-extrabold text-sm tracking-tight">EYNS' HOTEL & RESTAURANT</p><p class="text-[10px] text-slate-600">Catanauan, Quezon</p>
+          <p class="mt-1.5 font-extrabold tracking-wide">DEPOSIT RECEIPT</p><p class="font-bold">No. ${escHtml(c.id)}</p></div>
+        <div class="space-y-0.5 text-[11px]"><div class="flex justify-between"><span>Date:</span><span>${escHtml(c.date || '')} ${escHtml(c.time || '')}</span></div>
+          <div class="flex justify-between gap-2"><span>Received from:</span><span class="font-bold text-right">${escHtml(c.clientName || '')}</span></div>
+          <div class="flex justify-between gap-2"><span>For:</span><span class="text-right">${escHtml(c.type || '')}${c.basis ? ' (' + escHtml(c.basis) + ')' : ''}</span></div>
+          ${c.notes ? `<div class="flex justify-between gap-2"><span>Ref:</span><span class="text-right">${escHtml(String(c.notes).slice(0, 120))}</span></div>` : ''}
+          <div class="flex justify-between"><span>Paid by:</span><span>${escHtml(c.method === 'GCash' ? 'Bank Payment (GCash / bank)' : (c.method || 'Cash'))}</span></div></div>
+        <div class="flex justify-between border-t border-b border-slate-800 py-1.5 text-sm font-extrabold"><span>AMOUNT HELD</span><span>${formatPHP(Number(c.amount) || 0)}</span></div>
+        <p class="text-[10px] leading-snug">${what}</p>
+        <p class="text-[10px] leading-snug">Received by: ${escHtml(c.cashier || appState.cashier || '')}</p>
+        <p class="text-[9px] text-center text-slate-600 border-t border-dashed border-slate-400 pt-1.5 leading-snug">${RCPT_NOTE}</p></div>`;
+    }
+    function printHeldReceipt(id) {
+      const c = (appState.collections || []).find(x => x.id === id); if (!c) { showToast('That deposit is not on this device yet. Press Sync and try again.', 'warning'); return; }
+      try { showPrintPreviewModal(`Deposit receipt — ${c.id}`, heldReceiptHtml(c), 'max-w-[360px]'); } catch (x) {}
+    }
+    const isPaymentDoc = tx => !!tx && (tx.source === 'A/R Collection' || tx.salesClassification === 'A/R Payment Received' || /^(CR|PAY)-/.test(String(tx.id || '')));
     function orderSlipHtml(tx, copy) {
       const customer = copy === 'customer';
       const itemsHtml = (tx.items || [])
@@ -17204,7 +17235,7 @@ const eynsPush = (() => {
         )
         .join('');
 
-      const docTitle =
+      const docTitle = isPaymentDoc(tx) ? 'PAYMENT RECEIPT (proof of payment)' :
         tx.salesClassification === 'Takeouts (OS Only)'
           ? 'ORDER SLIP (OS)'
           : 'OFFICIAL ORDER SLIP & SERVICE INVOICE';
@@ -17255,7 +17286,7 @@ const eynsPush = (() => {
             ${tx.arAccount ? `<div class="flex justify-between"><span>Charged To:</span><span>${tx.arAccount}</span></div>` : ''}
           </div>
           <div class="text-center text-[10px] pt-3 border-t border-dashed border-slate-400">
-            <p>Maraming Salamat po!</p>
+            ${isPaymentDoc(tx) ? `<p class="text-[9px] leading-snug mb-1" data-testid="pay-receipt-note">${RCPT_NOTE}${tx.siNumber ? '' : ' The Service Invoice is issued separately.'}</p>` : ''}<p>Maraming Salamat po!</p>
           </div>
         </div>
       `;
