@@ -1341,11 +1341,13 @@
       return { from, to };
     }
     /** Other active events at the same venue on overlapping dates (and overlapping times when both are known). */
+    // A rental or packed meals goes out to the client: the place is only a note, it never books one of our venues.
+    function evUsesVenue(q) { return !q || (q.bookingCategory !== 'rental' && q.bookingCategory !== 'packed_meals'); }
     function evClashes(q, all) {
-      const sp = evSpan(q), key = evVenueKey(q.eventVenue); if (!sp || !key) return [];
+      const sp = evSpan(q), key = evUsesVenue(q) ? evVenueKey(q.eventVenue) : ''; if (!sp || !key) return [];
       const t = evTimes(q.eventTime), out = [];
       (all || []).forEach(o => {
-        if (String(o.docNumber) === String(q.docNumber) || EV_ACTIVE.indexOf(o.quoteStatus) === -1 || evVenueKey(o.eventVenue) !== key) return;
+        if (String(o.docNumber) === String(q.docNumber) || EV_ACTIVE.indexOf(o.quoteStatus) === -1 || !evUsesVenue(o) || evVenueKey(o.eventVenue) !== key) return;
         const os = evSpan(o); if (!os || os.from > sp.to || os.to < sp.from) return;
         const ot = evTimes(o.eventTime);
         const bothSingle = os.from === os.to && sp.from === sp.to;
@@ -1374,7 +1376,7 @@
       return {
         rooms: EV_ACTIVE.indexOf(st) !== -1 && !q.eventClose ? evRoomHolds(q) : [],
         id: String(q.docNumber), status: statusOverride || q.quoteStatus || '', client: q.clientName || '', org: q.clientOrg || '', contact: q.clientContact || '', occasion: q.occasion || '',
-        venue: q.eventVenue || '', venueKey: evVenueKey(q.eventVenue), dateFrom: sp.from, dateTo: sp.to, timeText: q.eventTime || '', startMin: t.start, endMin: t.end,
+        venue: q.eventVenue || '', venueKey: evUsesVenue(q) ? evVenueKey(q.eventVenue) : '', dateFrom: sp.from, dateTo: sp.to, timeText: q.eventTime || '', startMin: t.start, endMin: t.end,
         pax: Number(q.paxCount) || 0, total: Math.round((Number(q.grandTotal) || 0) * 100) / 100, balance: Math.round((Number(q.balanceDue) || 0) * 100) / 100,
         accountId: q.posAccountId || '', closed: Boolean(q.eventClose), billed: Boolean(q.eventPosting), bill: q.postBill || undefined,
         // What the booking takes from the stock room, and a rental's refundable security deposit and return date. The POS releases the items,
@@ -3335,6 +3337,7 @@
       const handleBookingCategoryChange = nextCat => {
         setBookingCategory(nextCat);
         if (nextCat === 'rental') {
+          if (/^eyns/i.test(String(eventVenue || '').trim())) setEventVenue('');   // our own venue is not where rented items go
           setDocType('Rental Agreement');
           setSelectedPackageId('from_scratch');
           setCustomBaseFee(0);
@@ -7675,9 +7678,10 @@
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-espresso-900 mb-1">
-                        {bookingCategory === 'packed_meals' ? 'Delivery / Pick-Up Address' : bookingCategory === 'rental' ? 'Equipment Delivery / Event Location' : 'Event Venue'}
+                        {bookingCategory === 'packed_meals' ? 'Delivery / Pick-Up Address' : bookingCategory === 'rental' ? <>Where it will be used <span className="font-normal text-espresso-800/60">(optional)</span></> : 'Event Venue'}
                       </label>
-                      <input type="text" value={eventVenue} onChange={e => setEventVenue(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-sm" />
+                      <input type="text" value={eventVenue} onChange={e => setEventVenue(e.target.value)} placeholder={bookingCategory === 'rental' ? "e.g. client's house, Brgy. Poblacion" : ''} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-sm" />
+                      {bookingCategory === 'rental' && <p className="text-[11px] text-espresso-800/60 mt-1">A note for delivery only. A rental does not book one of our venues, so it never causes a venue clash.</p>}
                     </div>
 
                     {bookingCategory !== 'packed_meals' && bookingCategory !== 'seminar' && (
