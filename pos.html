@@ -1733,6 +1733,7 @@
             <button type="button" onclick="extendRoomStay()" class="text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1">+ Extend stay</button>
             <button type="button" onclick="shortenRoomStay()" class="text-[11px] font-bold text-rose-900 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition mr-1" title="Owner only">Leave early</button>
             <button type="button" id="folio-si-btn" onclick="openFolioSiModal()" class="hidden text-[11px] font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition mr-1" title="The guest asked for a Service Invoice for room payments already made. No sales or cash are added.">Add invoice</button>
+            <button type="button" id="folio-move-btn" data-testid="folio-move" onclick="openMoveRoom(document.getElementById('folio-move-btn').dataset.room)" class="text-[11px] font-bold text-emerald-900 bg-white hover:bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-300 transition mr-1" title="Move this guest to another free room. The stay, its order slips and the key deposit move too.">Move to another room</button>
             <button type="button" id="folio-payroom-btn" onclick="payPickOpen()" class="text-[11px] font-bold text-white bg-emerald-800 hover:bg-emerald-900 px-2.5 py-1 rounded-lg border border-emerald-900 transition mr-1" title="Choose which order slips the guest pays now (room or restaurant). They stay checked in.">Pay order slips</button>
             <button type="button" onclick="receiveRoomPayment()" class="text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition mr-1">
               Receive payment
@@ -1956,7 +1957,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-231</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-232</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -12066,7 +12067,8 @@ const eynsPush = (() => {
         document.getElementById('folio-discount-amt').textContent = '-' + formatPHP(hb.D); }
 
       try { folioSiButtons(room); } catch (e) { console.error(e); }
-      { const pb = document.getElementById('folio-payroom-btn'); if (pb) pb.classList.toggle('hidden', !payPickLines(room).length); }   // only when a room sale is still charged to the room
+      { const pb = document.getElementById('folio-payroom-btn'); if (pb) pb.classList.toggle('hidden', !payPickLines(room).length); }
+      { const mb = document.getElementById('folio-move-btn'); if (mb) mb.dataset.room = room.number; }   // only when a room sale is still charged to the room
       document.getElementById('folio-gross-total').textContent = formatPHP(grossTotal);
       document.getElementById('folio-deposit-less').textContent = `-${formatPHP(deposit)} (${g.depositMethod || 'Cash'})`;
       { const hl = document.getElementById('folio-held-list'); const held = roomHeldPayments(room);
@@ -12203,6 +12205,74 @@ const eynsPush = (() => {
     // Owner or manager only. The money goes out of the Cash Box (or back by the same method). Works while the guest is still in the room,
     // while the reservation is waiting, or after everything else on the stay was voided and the room released.
     const roomPaymentVoidable = c => !!c && c.type === 'Hotel Room Deposit' && /^Applied to Room Folio/i.test(String(c.status || '')) && (Number(c.amount) || 0) > 0;
+
+    // ===== Move a guest to another room (pr-232). Same stay, same order slips (OS), same key deposit: only the room changes.
+    // The old room becomes Dirty. Nothing is charged or refunded here; a different rate applies only to nights added after the move.
+    function moveRoomOptions(from) {
+      return (appState.rooms || []).filter(r => r.number !== from.number).map(r => ({ r, ok: r.status === 'Available' && !r.guest, why: r.guest ? 'occupied' : r.status === 'Available' ? '' : String(r.status || '').toLowerCase() }));
+    }
+    function openMoveRoom(fromNum) {
+      const from = (appState.rooms || []).find(r => r.number === fromNum); if (!from || !from.guest) return;
+      const g = from.guest, opts = moveRoomOptions(from);
+      const old = document.getElementById('rmv-pop'); if (old) old.remove();
+      const m = document.createElement('div'); m.id = 'rmv-pop'; m.className = 'fixed inset-0 z-[280] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 no-print';
+      m.innerHTML = `<form id="rmv-form" role="dialog" aria-modal="true" aria-labelledby="rmv-h" autocomplete="off" class="bg-white rounded-2xl shadow-2xl w-full max-w-[620px] flex flex-col overflow-hidden" style="max-height:calc(100dvh - 2rem)">
+        <div class="bg-emerald-950 text-white px-6 pt-4 pb-3"><h2 id="rmv-h" class="text-2xl font-extrabold">Move to another room</h2><p class="text-xs text-emerald-300">${escHtml(g.name)} · now in Room ${escHtml(from.number)} (${formatPHP(from.rate)} a night)</p></div>
+        <div class="px-6 py-4 space-y-3 text-sm overflow-y-auto">
+          <p class="font-bold text-slate-700">Pick the new room (free rooms only):</p>
+          <div class="grid grid-cols-4 gap-2">${opts.map(o => `<button type="button" ${o.ok ? '' : 'disabled'} data-rmv="${escHtml(o.r.number)}" data-testid="rmv-room-${escHtml(o.r.number)}" class="rmv-r rounded-xl border-2 px-2 py-2 text-left ${o.ok ? 'border-stone-200 hover:border-emerald-700' : 'border-stone-100 bg-stone-50 text-slate-400 cursor-not-allowed'}"><span class="block font-extrabold">Room ${escHtml(o.r.number)}</span><span class="block text-[10px]">${o.ok ? formatPHP(o.r.rate) : escHtml(o.why)}</span></button>`).join('')}</div>
+          <p id="rmv-rate" class="hidden text-xs font-bold rounded-lg px-3 py-2 bg-amber-50 border border-amber-300 text-amber-900"></p>
+          <label class="block font-bold text-slate-700">Why is the guest moving? *<input id="rmv-reason" maxlength="160" placeholder="e.g. aircon not working in Room ${escHtml(from.number)}" class="mt-1 w-full border-2 border-stone-300 rounded-xl px-3 py-2.5 text-base"></label>
+          <p class="text-[11px] text-slate-500">The stay, its order slips (OS) and the key deposit move with the guest. Room ${escHtml(from.number)} becomes Dirty. Nothing is charged or refunded here.</p>
+          <p id="rmv-msg" role="alert" class="hidden text-xs font-bold rounded-lg px-3 py-2 bg-rose-50 border border-rose-200 text-rose-800"></p>
+        </div>
+        <div class="px-6 py-3.5 border-t border-stone-200 flex gap-2.5"><button type="button" id="rmv-cancel" class="px-4 py-3 rounded-xl border border-stone-300 font-bold text-slate-700 flex items-center gap-2"><kbd class="kbd">Esc</kbd>Cancel</button>
+          <button type="submit" id="rmv-ok" data-testid="rmv-ok" class="flex-1 py-3 rounded-xl font-extrabold text-base flex items-center justify-center gap-2.5 bg-emerald-700 hover:bg-emerald-600 text-white"><span id="rmv-ok-t">Move the guest</span><kbd class="kbd">Enter</kbd></button></div></form>`;
+      document.body.appendChild(m);
+      let to = '';
+      const msg = document.getElementById('rmv-msg'), bad = t => { msg.textContent = t; msg.classList.remove('hidden'); };
+      m.querySelectorAll('.rmv-r').forEach(b => b.addEventListener('click', () => {
+        to = b.dataset.rmv; m.querySelectorAll('.rmv-r').forEach(x => { if (!x.disabled) x.className = 'rmv-r rounded-xl border-2 px-2 py-2 text-left ' + (x.dataset.rmv === to ? 'border-emerald-800 bg-emerald-50' : 'border-stone-200 hover:border-emerald-700'); });
+        const tr = (appState.rooms || []).find(r => r.number === to), rn = document.getElementById('rmv-rate');
+        if (tr && Number(tr.rate) !== Number(from.rate)) { rn.textContent = `Room ${to} is ${formatPHP(tr.rate)} a night (Room ${from.number} is ${formatPHP(from.rate)}). Nights already charged stay as they are; nights added from now on use Room ${to}'s rate. If the guest should pay the difference now, add it as an extra on the folio.`; rn.classList.remove('hidden'); } else rn.classList.add('hidden');
+        document.getElementById('rmv-ok-t').textContent = `Move to Room ${to}`; msg.classList.add('hidden'); setTimeout(() => document.getElementById('rmv-reason').focus(), 30);
+      }));
+      const close = () => { m.remove(); document.removeEventListener('keydown', onKey, true); };
+      const onKey = e => { if (!document.getElementById('rmv-pop')) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+        if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); document.getElementById('rmv-form').requestSubmit(); } };
+      document.addEventListener('keydown', onKey, true);
+      document.getElementById('rmv-cancel').onclick = close;
+      document.getElementById('rmv-form').onsubmit = async ev => {
+        ev.preventDefault();
+        const reason = document.getElementById('rmv-reason').value.trim();
+        if (!to) { bad('Pick the new room.'); return; }
+        if (reason.length < 4) { bad('Say why the guest is moving.'); document.getElementById('rmv-reason').focus(); return; }
+        const okb = document.getElementById('rmv-ok'); okb.disabled = true;
+        const r = await moveGuestRoom(from.number, to, reason); okb.disabled = false;
+        if (r.ok) close(); else bad(r.error);
+      };
+      setTimeout(() => { const f = m.querySelector('.rmv-r:not([disabled])'); if (f) f.focus(); }, 40);
+    }
+    async function moveGuestRoom(fromNum, toNum, reason) {
+      const from = (appState.rooms || []).find(r => r.number === fromNum), to = (appState.rooms || []).find(r => r.number === toNum);
+      if (!from || !from.guest) return { ok: false, error: `Room ${fromNum} has no guest.` };
+      if (!to || to.guest || to.status !== 'Available') return { ok: false, error: `Room ${toNum} is not free. Pick another room.` };
+      const g = from.guest, oldKey = `${g.name} (Room ${from.number})`;
+      // Advance payments held on the folio are filed under the room's name. Moving them is not done here yet, so refuse instead of losing their link.
+      const held = (appState.collections || []).filter(c => c.clientName === oldKey && !isKeyDep(c) && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || '')));
+      if (held.length) return { ok: false, error: `Room ${from.number} has money paid in advance (${held.map(c => c.id).join(', ')}). Moving a room with advance payments is not possible yet: settle or check out first, or ask the owner.` };
+      const today = getTodayDateStr(), left = Math.max(1, Math.round((new Date((g.checkoutDate || addDaysStr(g.checkInDate || today, g.nights || 1)) + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000));
+      if (!(await roomFreeOrStop(to, today, left, ''))) return { ok: false, error: `Room ${toNum} is reserved for those dates. Pick another room.` };
+      to.guest = g; to.status = 'Occupied';
+      from.guest = null; from.status = 'Dirty';
+      g.movedFrom = (g.movedFrom || []).concat([{ room: from.number, at: today + ' ' + getCurrentTimeStr(), by: appState.cashier || '', reason }]);
+      saveAppState(); renderRoomRack();
+      pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms, only: [from.number, to.number] });
+      try { closeModal('folio-modal'); } catch (x) {}
+      showToast(`${g.name} moved from Room ${from.number} to Room ${to.number}. Room ${from.number} is Dirty.`);
+      try { openFolioModal(to); } catch (x) {}
+      return { ok: true };
+    }
     function roomHeldPayments(room) {
       const g = room && room.guest; if (!g) return [];
       return (appState.collections || []).filter(c => roomPaymentVoidable(c) && c.clientName === `${g.name} (Room ${room.number})`);
