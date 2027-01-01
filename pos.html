@@ -1957,7 +1957,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-232</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-233</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -11091,7 +11091,7 @@ const eynsPush = (() => {
       const out = addDaysStr(g.checkInDate, g.nights || 1);
       const days = Math.round((new Date(out + 'T00:00:00') - new Date(getTodayDateStr() + 'T00:00:00')) / 86400000);
       const food = foodOpen(g).reduce((s, c) => s + c.amount, 0);
-      const roomTotal = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
+      const roomTotal = stayRoomTotal(room);
       const balance = Math.max(0, roomTotal + food - (g.paidRoom || 0) - roomDiscOf(g) - Math.max(0, (g.deposit || 0) - (g.depositUsed || 0)));
       return { out, days, balance };
     }
@@ -11840,9 +11840,12 @@ const eynsPush = (() => {
     function ciScDisc(gross) { return _ciSc && _ciSc.people.length ? scR2(hscCalc(_ciSc.people, parseInt(document.getElementById('ci-pax').value) || 1, gross)) : 0; }
     // What is still to be billed for the room, with overstay and discounts. A discount belongs to ONE order slip (OS), never to the whole folio.
     // Each line below is one OS (or the overstay). "new" lines are sold at check-out; "old" lines were already sold on an earlier OS and are only settled at check-out.
+    // The room price of the whole stay. It is the current room's rate for every night, corrected by g.rateAdj when the guest moved
+    // to a room with another rate (nights before the move keep their old rate; "no extra charge" keeps the old price for the whole stay).
+    function stayRoomTotal(room) { const g = room && room.guest; if (!g) return 0; return Math.round(((room.rate + (g.extraBeds || 0) * 400) * g.nights + (Number(g.rateAdj) || 0)) * 100) / 100; }
     function hotelBill(room, now) {
       const g = room.guest, r2 = x => Math.round((Number(x) || 0) * 100) / 100;
-      const full = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
+      const full = stayRoomTotal(room);
       const roomRevenue = Math.max(0, full - (g.billedRoom || 0));
       const pendingRoom = (g.roomSales || []).filter(x => !x.paid).reduce((a, x) => a + roomNetOf(x), 0);
       const ov = room.status === 'Occupied' ? overstayInfo(g, now) : { hours: 0, fee: 0, waived: false, day: '' };
@@ -11978,7 +11981,7 @@ const eynsPush = (() => {
       document.getElementById('folio-contact').textContent = g.contact || 'N/A';
       document.getElementById('folio-rate-display').textContent = `${formatPHP(room.rate)}/nt`;
 
-      const roomBaseTotal = room.rate * g.nights;
+      const roomBaseTotal = room.rate * g.nights, rateAdj = Math.round((Number(g.rateAdj) || 0) * 100) / 100;
       const extraBedTotal = (g.extraBeds || 0) * 400 * g.nights;
       const foodCharges = g.roomCharges || [];
       const foodTotal = foodOpen(g).reduce((sum, c) => sum + c.amount, 0);
@@ -11991,6 +11994,15 @@ const eynsPush = (() => {
         </tr>
       `;
 
+      if (Math.abs(rateAdj) > 0.004) {
+        const mv = (g.movedFrom || []).slice(-1)[0] || {};
+        rowsHtml += `
+          <tr data-testid="folio-rate-adj">
+            <td class="py-2 px-3 font-semibold text-slate-900">Room change${mv.room ? ' (from Room ' + escHtml(mv.room) + ')' : ''}</td>
+            <td class="py-2 px-3 text-slate-500 text-[11px]">${rateAdj < 0 ? 'Nights before the move, or kept at the old price' : 'Price correction'}</td>
+            <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">${rateAdj < 0 ? '-' : ''}${formatPHP(Math.abs(rateAdj))}</td>
+          </tr>`;
+      }
       if (extraBedTotal > 0) {
         rowsHtml += `
           <tr>
@@ -12208,6 +12220,8 @@ const eynsPush = (() => {
 
     // ===== Move a guest to another room (pr-232). Same stay, same order slips (OS), same key deposit: only the room changes.
     // The old room becomes Dirty. Nothing is charged or refunded here; a different rate applies only to nights added after the move.
+    // Nights still to come in the new room: from today to check-out (at least the night in progress).
+    function moveNightsLeft(g) { const today = getTodayDateStr(); return Math.max(1, Math.round((new Date((g.checkoutDate || addDaysStr(g.checkInDate || today, g.nights || 1)) + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000)); }
     function moveRoomOptions(from) {
       return (appState.rooms || []).filter(r => r.number !== from.number).map(r => ({ r, ok: r.status === 'Available' && !r.guest, why: r.guest ? 'occupied' : r.status === 'Available' ? '' : String(r.status || '').toLowerCase() }));
     }
@@ -12221,9 +12235,9 @@ const eynsPush = (() => {
         <div class="px-6 py-4 space-y-3 text-sm overflow-y-auto">
           <p class="font-bold text-slate-700">Pick the new room (free rooms only):</p>
           <div class="grid grid-cols-4 gap-2">${opts.map(o => `<button type="button" ${o.ok ? '' : 'disabled'} data-rmv="${escHtml(o.r.number)}" data-testid="rmv-room-${escHtml(o.r.number)}" class="rmv-r rounded-xl border-2 px-2 py-2 text-left ${o.ok ? 'border-stone-200 hover:border-emerald-700' : 'border-stone-100 bg-stone-50 text-slate-400 cursor-not-allowed'}"><span class="block font-extrabold">Room ${escHtml(o.r.number)}</span><span class="block text-[10px]">${o.ok ? formatPHP(o.r.rate) : escHtml(o.why)}</span></button>`).join('')}</div>
-          <p id="rmv-rate" class="hidden text-xs font-bold rounded-lg px-3 py-2 bg-amber-50 border border-amber-300 text-amber-900"></p>
+          <div id="rmv-rate" class="hidden rounded-xl px-3 py-2.5 bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-1.5"></div>
           <label class="block font-bold text-slate-700">Why is the guest moving? *<input id="rmv-reason" maxlength="160" placeholder="e.g. aircon not working in Room ${escHtml(from.number)}" class="mt-1 w-full border-2 border-stone-300 rounded-xl px-3 py-2.5 text-base"></label>
-          <p class="text-[11px] text-slate-500">The stay, its order slips (OS) and the key deposit move with the guest. Room ${escHtml(from.number)} becomes Dirty. Nothing is charged or refunded here.</p>
+          <p class="text-[11px] text-slate-500">The stay, its order slips (OS), money paid in advance and the key deposit move with the guest. Room ${escHtml(from.number)} becomes Dirty.</p>
           <p id="rmv-msg" role="alert" class="hidden text-xs font-bold rounded-lg px-3 py-2 bg-rose-50 border border-rose-200 text-rose-800"></p>
         </div>
         <div class="px-6 py-3.5 border-t border-stone-200 flex gap-2.5"><button type="button" id="rmv-cancel" class="px-4 py-3 rounded-xl border border-stone-300 font-bold text-slate-700 flex items-center gap-2"><kbd class="kbd">Esc</kbd>Cancel</button>
@@ -12234,7 +12248,13 @@ const eynsPush = (() => {
       m.querySelectorAll('.rmv-r').forEach(b => b.addEventListener('click', () => {
         to = b.dataset.rmv; m.querySelectorAll('.rmv-r').forEach(x => { if (!x.disabled) x.className = 'rmv-r rounded-xl border-2 px-2 py-2 text-left ' + (x.dataset.rmv === to ? 'border-emerald-800 bg-emerald-50' : 'border-stone-200 hover:border-emerald-700'); });
         const tr = (appState.rooms || []).find(r => r.number === to), rn = document.getElementById('rmv-rate');
-        if (tr && Number(tr.rate) !== Number(from.rate)) { rn.textContent = `Room ${to} is ${formatPHP(tr.rate)} a night (Room ${from.number} is ${formatPHP(from.rate)}). Nights already charged stay as they are; nights added from now on use Room ${to}'s rate. If the guest should pay the difference now, add it as an extra on the folio.`; rn.classList.remove('hidden'); } else rn.classList.add('hidden');
+        const d = tr ? scR2(Number(tr.rate) - Number(from.rate)) : 0, n = moveNightsLeft(g), held = scR2(Number(g.deposit || 0) - Number(g.depositUsed || 0));
+        const depLine = held > 0.004 ? `<p>The ₱ paid in advance (${formatPHP(held)}) moves with the guest and is taken off at check-out as usual.</p>` : '';
+        if (tr && d > 0.004) { rn.innerHTML = `<p class="font-bold">Room ${escHtml(to)} is ${formatPHP(tr.rate)} a night, ${formatPHP(d)} more than Room ${escHtml(from.number)}. ${n} night(s) left.</p>
+            <label class="flex items-center gap-2 font-bold"><input type="radio" name="rmv-diff" value="charge" checked data-testid="rmv-diff-charge"> Charge the difference: ${formatPHP(d * n)} (added to the room bill, paid at check-out)</label>
+            <label class="flex items-center gap-2 font-bold"><input type="radio" name="rmv-diff" value="none" data-testid="rmv-diff-none"> No extra charge (our fault, or a courtesy: say so in the reason)</label>${depLine}`; rn.classList.remove('hidden'); }
+        else if (tr && d < -0.004) { rn.innerHTML = `<p class="font-bold">Room ${escHtml(to)} is ${formatPHP(tr.rate)} a night, ${formatPHP(-d)} less. The price already charged stays. To lower it, give a special discount on the folio (owner).</p>${depLine}`; rn.classList.remove('hidden'); }
+        else if (depLine) { rn.innerHTML = depLine; rn.classList.remove('hidden'); } else rn.classList.add('hidden');
         document.getElementById('rmv-ok-t').textContent = `Move to Room ${to}`; msg.classList.add('hidden'); setTimeout(() => document.getElementById('rmv-reason').focus(), 30);
       }));
       const close = () => { m.remove(); document.removeEventListener('keydown', onKey, true); };
@@ -12248,34 +12268,39 @@ const eynsPush = (() => {
         if (!to) { bad('Pick the new room.'); return; }
         if (reason.length < 4) { bad('Say why the guest is moving.'); document.getElementById('rmv-reason').focus(); return; }
         const okb = document.getElementById('rmv-ok'); okb.disabled = true;
-        const r = await moveGuestRoom(from.number, to, reason); okb.disabled = false;
+        const dm = (m.querySelector('input[name="rmv-diff"]:checked') || {}).value || 'none';
+        const r = await moveGuestRoom(from.number, to, reason, dm); okb.disabled = false;
         if (r.ok) close(); else bad(r.error);
       };
       setTimeout(() => { const f = m.querySelector('.rmv-r:not([disabled])'); if (f) f.focus(); }, 40);
     }
-    async function moveGuestRoom(fromNum, toNum, reason) {
+    async function moveGuestRoom(fromNum, toNum, reason, diffMode) {
       const from = (appState.rooms || []).find(r => r.number === fromNum), to = (appState.rooms || []).find(r => r.number === toNum);
       if (!from || !from.guest) return { ok: false, error: `Room ${fromNum} has no guest.` };
       if (!to || to.guest || to.status !== 'Available') return { ok: false, error: `Room ${toNum} is not free. Pick another room.` };
       const g = from.guest, oldKey = `${g.name} (Room ${from.number})`;
-      // Advance payments held on the folio are filed under the room's name. Moving them is not done here yet, so refuse instead of losing their link.
-      const held = (appState.collections || []).filter(c => c.clientName === oldKey && !isKeyDep(c) && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || '')));
-      if (held.length) return { ok: false, error: `Room ${from.number} has money paid in advance (${held.map(c => c.id).join(', ')}). Moving a room with advance payments is not possible yet: settle or check out first, or ask the owner.` };
-      const today = getTodayDateStr(), left = Math.max(1, Math.round((new Date((g.checkoutDate || addDaysStr(g.checkInDate || today, g.nights || 1)) + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000));
+      const today = getTodayDateStr(), left = moveNightsLeft(g);
       if (!(await roomFreeOrStop(to, today, left, ''))) return { ok: false, error: `Room ${toNum} is reserved for those dates. Pick another room.` };
+      const diff = scR2(Number(to.rate) - Number(from.rate)), charge = diff > 0.004 && diffMode === 'charge' ? scR2(diff * left) : 0;
+      // The stay's room price after the move: what it was, plus the difference for the nights still to come if it is charged.
+      const before = stayRoomTotal(from), after = scR2(before + charge);
       to.guest = g; to.status = 'Occupied';
+      g.rateAdj = scR2(after - (to.rate + (g.extraBeds || 0) * 400) * g.nights);
       from.guest = null; from.status = 'Dirty';
-      g.movedFrom = (g.movedFrom || []).concat([{ room: from.number, at: today + ' ' + getCurrentTimeStr(), by: appState.cashier || '', reason }]);
+      g.movedFrom = (g.movedFrom || []).concat([{ room: from.number, at: today + ' ' + getCurrentTimeStr(), by: appState.cashier || '', reason, rateFrom: from.rate, rateTo: to.rate, diff: charge ? 'charged ' + charge : diff ? (diff > 0 ? 'not charged' : 'lower rate, price kept') : '' }]);
       saveAppState(); renderRoomRack();
       pushToGoogleSheets('Rooms_Master', { rooms: appState.rooms, only: [from.number, to.number] });
+
       try { closeModal('folio-modal'); } catch (x) {}
-      showToast(`${g.name} moved from Room ${from.number} to Room ${to.number}. Room ${from.number} is Dirty.`);
+      showToast(`${g.name} moved from Room ${from.number} to Room ${to.number}. Room ${from.number} is Dirty.${charge ? ` The room bill is ${formatPHP(charge)} higher (the difference for ${left} night/s), paid at check-out.` : ''}`);
       try { openFolioModal(to); } catch (x) {}
       return { ok: true };
     }
+    // Money taken for a room is filed as "Guest (Room N)". A guest who moved keeps what was filed under the rooms they moved from.
+    function roomGuestKeys(room) { const g = room && room.guest; if (!g) return []; return [room.number].concat((g.movedFrom || []).map(m => m.room)).map(n => `${g.name} (Room ${n})`); }
     function roomHeldPayments(room) {
-      const g = room && room.guest; if (!g) return [];
-      return (appState.collections || []).filter(c => roomPaymentVoidable(c) && c.clientName === `${g.name} (Room ${room.number})`);
+      const g = room && room.guest; if (!g) return []; const keys = roomGuestKeys(room);
+      return (appState.collections || []).filter(c => roomPaymentVoidable(c) && keys.includes(c.clientName));
     }
     async function voidRoomPayment(id) {
       const c = (appState.collections || []).find(x => x.id === id); if (!roomPaymentVoidable(c)) { showToast('This payment can no longer be voided here.', 'warning'); return; }
@@ -12773,7 +12798,7 @@ const eynsPush = (() => {
         } }
       const keyReturned = _folioKeyChoice === true;
       let wantSi = !!folioIssueSI; let typedSi = '';
-      const roomRevenueFull = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
+      const roomRevenueFull = stayRoomTotal(room);
       const roomRevenue = Math.max(0, roomRevenueFull - (g.billedRoom || 0)); // room already sold at check-in / extension is not billed twice
       const depositLeft = Math.max(0, (g.deposit || 0) - (g.depositUsed || 0));
       const roomFoodRevenue = foodOpen(g).reduce((sum, c) => sum + c.amount, 0);
@@ -17582,7 +17607,7 @@ const eynsPush = (() => {
       if (!room || !room.guest) return;
 
       const g = room.guest;
-      const roomRevenue = (room.rate + (g.extraBeds || 0) * 400) * g.nights;
+      const roomRevenue = stayRoomTotal(room);
       const roomFoodRevenue = foodOpen(g).reduce((sum, c) => sum + c.amount, 0);
       const hb = hotelBill(room);
       const grandTotal = roomRevenue + roomFoodRevenue - (g.paidRoom || 0) - roomDiscOf(g) + hb.ov.fee - hb.D;
@@ -17653,10 +17678,10 @@ const eynsPush = (() => {
       const roomTx = (g.roomSales || []).map(x => find(x.txId)).filter(Boolean);
       const foodTx = (g.roomCharges || []).map(c => find(c.txId || c.osNumber)).filter(Boolean);
       const legacy = (g.roomCharges || []).filter(c => !c.txId && !find(c.osNumber)).reduce((s, c) => s + c.amount, 0);
-      const nameKey = `${g.name} (Room ${room.number})`;
-      const unbilledRoom = Math.max(0, (room.rate + (g.extraBeds || 0) * 400) * g.nights - (g.billedRoom || 0));
+      const nameKey = `${g.name} (Room ${room.number})`, nameKeys = roomGuestKeys(room);
+      const unbilledRoom = Math.max(0, stayRoomTotal(room) - (g.billedRoom || 0));
       const html = buildRoomPortfolio({ inHouse: true, roomNo: room.number, guestName: g.name, contact: g.contact, checkIn: g.checkInDate, nights: g.nights, outDate: addDaysStr(g.checkInDate || getTodayDateStr(), g.nights), roomTx, foodTx, extraCharge: legacy + unbilledRoom,
-        collections: (appState.collections || []).filter(c => c.clientName === nameKey && !isKeyDep(c) && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || ''))),
+        collections: (appState.collections || []).filter(c => nameKeys.includes(c.clientName) && !isKeyDep(c) && !/Key Deposit/i.test(c.type || '') && !/void|refund/i.test(String(c.status || ''))),
         refunds: (appState.mgmtCashOuts || []).filter(m => m.recipient === g.name && String(m.notes || '').includes(`Room ${room.number}`)), checkoutTx: null });
       closeModal('folio-modal');
       showPrintPreviewModal(`Room portfolio — Room ${room.number}`, html, 'max-w-[760px]');
