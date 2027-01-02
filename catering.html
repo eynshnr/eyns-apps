@@ -3335,10 +3335,10 @@
       };
 
       const handleBookingCategoryChange = nextCat => {
-        // Rentals are booked at the POS (Events board → Rentals → New rental), like advance orders. A quotation already made as a rental
+        // Rentals are booked at the POS (More → Rentals → New rental), like advance orders. A quotation already made as a rental
         // can still be opened and finished here; a new one cannot be started.
         if (nextCat === 'rental' && bookingCategory !== 'rental') {
-          if (window.confirm('Rentals are now booked in the POS, not here:\nPOS → Events board → Rentals → New rental.\n\nOpen the POS now?')) window.location.href = 'pos.html';
+          if (window.confirm('Rentals are now booked in the POS, not here:\nPOS → More → Rentals → New rental.\n\nOpen the POS now?')) window.location.href = 'pos.html';
           return;
         }
         setBookingCategory(nextCat);
