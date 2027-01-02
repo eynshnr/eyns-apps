@@ -1958,7 +1958,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-234</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-235</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -16957,12 +16957,47 @@ const eynsPush = (() => {
       renderEditTxItems();
     }
 
+    // Amending fixes a mistake (wrong dish, quantity or price keyed). It keeps the same OS. What it must not do is move money
+    // silently: a paid sale from a closed day, a paid sale raised (the extra was never received), or an A/R slip cut below what was paid.
+    function editDraftNet() {
+      const g = editingTxDraft.items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+      let d = 0;
+      if (editingTxDraft.sc && g > 0) { const c = scCompute(editingTxDraft.items, editingTxDraft.sc.holders, editingTxDraft.sc.diners); d = scR2(c.vatLess + c.discount); }
+      else if (editingTxDraft.hasScPwdRatio && g > 0) { const ve = g / 1.12; d = (g - ve) + (ve * 0.20); }
+      return scR2(Math.max(0, g - d));
+    }
     function saveEditedTransaction() {
       if (!editingTxDraft) return;
-      if (editingTxDraft.items.length === 0) {
-        voidEntireTransaction();
+      if (editingTxDraft.items.length === 0) { voidEntireTransaction(); return; }
+      const tx = appState.transactions.find(t => t.id === editingTxDraft.id); if (!tx) return;
+      if (tx.paymentMethod === 'House Use') { saveEditedTransactionNow(); return; }
+      const P = formatPHP, oldNet = scR2(Number(tx.netAmount) || 0), newNet = editDraftNet(), diff = scR2(newNet - oldNet);
+      const charged = /^(Charge \/ A\/R|Employee Charge|Room Charge)$/.test(tx.paymentMethod || ''), paidSale = !charged, arPaid = scR2(Number(tx.arPaid) || 0);
+      const closedDay = !!tx.date && tx.date !== getTodayDateStr();
+      if (paidSale && closedDay && Math.abs(diff) > 0.004) {
+        alert(`${tx.id} was paid on ${prettyDay(tx.date)}, a day already closed.\n\nChanging its amount now would change that day's cash box after it was counted.\n\n• Money given back to the customer: use Refunds (it is recorded today).\n• Something missed on the bill: ring it on a new slip (it gets its own OS).\n\nNothing was changed.`);
         return;
       }
+      if (paidSale && diff > 0.004) {
+        alert(`${tx.id} was already paid: ${P(oldNet)}.\n\nThe new total is ${P(newNet)}, ${P(diff)} more. That ${P(diff)} was never received, so it cannot be added to this slip.\n\nRing the missing item on a new slip: it gets its own OS and is paid or charged there.\n\nNothing was changed.`);
+        return;
+      }
+      if (charged && arPaid > 0.004 && newNet < arPaid - 0.004) {
+        alert(`${tx.id} already has ${P(arPaid)} paid.\n\nThe new total (${P(newNet)}) would be less than what the client paid. Reverse that payment first (Client A/R → the slip → Reverse payment), then amend.\n\nNothing was changed.`);
+        return;
+      }
+      if (paidSale && diff < -0.004) {
+        showConfirmDialog(`Give back ${P(-diff)}?`, `${tx.id}: the customer paid ${P(oldNet)}; the corrected total is ${P(newNet)}. Give ${P(-diff)} back to the customer (${payName(tx.paymentMethod)}). If they only paid ${P(newNet)} in the first place, just save.`, () => saveEditedTransactionNow());
+        return;
+      }
+      if (closedDay && Math.abs(diff) > 0.004) {
+        showConfirmDialog('Change a slip from an earlier day?', `${tx.id} is from ${prettyDay(tx.date)}. The sales of that day change by ${diff > 0 ? '+' : '-'}${P(Math.abs(diff))}. No cash moves: it is ${charged ? 'charged to ' + (tx.arAccount || tx.detail || 'the account') : 'not paid yet'}.`, () => saveEditedTransactionNow());
+        return;
+      }
+      saveEditedTransactionNow();
+    }
+    function saveEditedTransactionNow() {
+      if (!editingTxDraft) return;
 
       const reason = document.getElementById('edit-tx-reason').value.trim() || 'Amended order items';
       const tx = appState.transactions.find(t => t.id === editingTxDraft.id);
