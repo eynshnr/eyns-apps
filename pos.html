@@ -3888,7 +3888,7 @@ const eynsPush = (() => {
         if (Array.isArray(payload.eventBookings)) {
           appState.eventBookings = payload.eventBookings.filter(r => r.doc_number && String(r.status) !== 'Removed').map(r => ({
             id: String(r.doc_number), status: String(r.status || ''), client: String(r.client || ''), org: String(r.org || ''), contact: String(r.contact || ''), occasion: String(r.occasion || ''),
-            venue: String(r.venue || ''), venueKey: String(r.venue_key || ''), dateFrom: formatAnyDate(r.date_from), dateTo: formatAnyDate(r.date_to || r.date_from), timeText: String(r.time_text || ''),
+            venue: String(r.venue || ''), venueKey: String(r.venue_key || '') ? (venueKeyOf(r.venue) || String(r.venue_key)) : '', dateFrom: formatAnyDate(r.date_from), dateTo: formatAnyDate(r.date_to || r.date_from), timeText: String(r.time_text || ''),
             startMin: r.start_min === '' || r.start_min == null ? -1 : Number(r.start_min), endMin: r.end_min === '' || r.end_min == null ? -1 : Number(r.end_min),
             pax: Number(r.pax) || 0, total: Number(r.total) || 0, balance: Number(r.balance) || 0, accountId: String(r.account_id || ''), closed: String(r.closed || '') === 'yes', billed: String(r.billed || '') === 'yes',
             notes: String(r.notes || ''), updatedAt: String(r.updated_at || ''),
@@ -15022,6 +15022,17 @@ const eynsPush = (() => {
       }).join('')}</div>`;
     }
     const evbBilled = e => Boolean(e.billed) || (typeof findTx === 'function' && Boolean(findTx(e.id)));
+    /** Which of our venues a text names (same matching as the Events Builder's evVenueKey and the POS script's venueKeyOf_). '' = not ours. */
+    function venueKeyOf(v) {
+      const s = String(v || '').toLowerCase();
+      if (!s.trim() || /^client venue:/.test(s) || /your choice/.test(s)) return '';
+      if (/function hall|air-?conditioned/.test(s)) return 'function_hall';
+      if (/lanai/.test(s)) return 'lanai';
+      if (/back garden|garden|open-?air/.test(s)) return 'back_garden';
+      if (/madulao|resort/.test(s)) return 'madulao';
+      if (/restaurant/.test(s) && !/delivery|pick-?up/.test(s)) return 'front_restaurant';
+      return '';
+    }
     function evbClashesOf(e, all) {
       // A rental goes out to the client's place, so it never blocks one of our venues.
       if (!e.venueKey || EVB_ACTIVE.indexOf(e.status) === -1 || evbIsRental(e)) return [];
