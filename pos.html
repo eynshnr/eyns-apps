@@ -1982,7 +1982,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-239</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-240</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -6522,7 +6522,7 @@ const eynsPush = (() => {
               ${ev && ac ? `<button type="button" onclick="evqOpen()" class="mt-1.5 w-full py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-extrabold">Add at the quotation price</button>` : ''}
               ${ev && !loaded ? `<p class="mt-1.5 text-[11px] font-bold text-slate-600" data-testid="evt-extras-note">${ev.billed ? 'This ' + (evbIsRental(ev) ? 'rental' : 'event') + ' is already billed. New items here go to its A/R as extras.' : 'Items here are extras: each gets its own OS and goes on the client\'s account.'}</p>
                 <button type="button" onclick="evtGoBoard('${rentQ(ev.id)}')" data-testid="evt-go-board" class="mt-1.5 w-full py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[12px] font-extrabold"><i class="fa-solid fa-arrow-right mr-1"></i>To settle this ${evbIsRental(ev) ? 'rental, open it in Rentals' : 'event, open it on the Events board'}</button>` : ''}
-              ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed event is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
+              ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed event is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">${(() => { const sl = evbStaleLink(ev); return sl ? `This quotation's bill-to number ${escHtml(sl.id)} now belongs to <b>${escHtml(sl.now)}</b>, not ${escHtml(sl.was)}. Add <b>${escHtml(sl.was)}</b> in Clients A/R (+ New client), or fix the Bill-to account in the Events Builder.` : 'This event has no client linked yet. Add the client in Clients A/R (+ New client, the same name as on the quotation), or pick the Bill-to account in the Events Builder.'; })()}</p>`) : ''}
             </div>`;
         }
       } else if (currentOrder.orderType === 'Room Charge') {
@@ -11102,7 +11102,8 @@ const eynsPush = (() => {
       showConfirmDialog(kind === 'No-show' ? 'Guest did not arrive?' : 'Cancel reservation?', msg, () => {
         const reason = (window.prompt(`Reason (optional):`, kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
         if (dep > 0) {
-          returnClientMoney(`${rec.name} (Room ${rec.roomNumber})`, dep, `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} reservation Room ${rec.roomNumber}`);
+          const paidBy = heldMethodOf((appState.collections || []).filter(c => c.clientName === `${rec.name} (Room ${rec.roomNumber})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')));
+          returnClientMoney(`${rec.name} (Room ${rec.roomNumber})`, dep, `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} reservation Room ${rec.roomNumber}`, askReturnMethod(dep, paidBy));
           (appState.collections || []).forEach(c => { if (c.clientName === `${rec.name} (Room ${rec.roomNumber})` && c.type === 'Hotel Room Deposit' && /Applied/.test(c.status || '')) c.status = 'Refunded (reservation ended)'; });
         }
         rec.status = kind; rec.refunded = dep; rec.endedReason = reason;
@@ -12234,9 +12235,16 @@ const eynsPush = (() => {
     }
     // At check-out: key returned -> the deposit goes back to the guest (a refund line, so the cash box balances). Key not returned -> it is kept.
     // Money handed back to a client (a deposit or reservation fee). It is a collection going out, so it is NOT a sale and NOT a cash-out to management.
-    function returnClientMoney(clientName, amount, notes) {
+    /** How held money came in: one method if all of it came the same way, else '' (mixed or unknown). */
+    function heldMethodOf(cols) { const ms = [...new Set((cols || []).filter(Boolean).map(c => String(c.method || 'Cash')))]; return ms.length === 1 ? ms[0] : ''; }
+    /** Ask how money goes back when it did not come in as cash. OK = the same way it was paid, Cancel = cash from the drawer. */
+    function askReturnMethod(amount, paidBy) {
+      if (!paidBy || /^cash$/i.test(paidBy)) return 'Cash';
+      return window.confirm(`Give the ${formatPHP(amount)} back the same way it was paid (${payName(paidBy)})?\n\nOK = back by ${payName(paidBy)} (the cash drawer does not change)\nCancel = cash from the drawer`) ? paidBy : 'Cash';
+    }
+    function returnClientMoney(clientName, amount, notes, method) {
       const today = getTodayDateStr();
-      const entry = { id: localId('CR'), date: today, time: getCurrentTimeStr(), clientName, type: 'Deposit Returned', amount: -Math.abs(amount), contractTotal: 0, method: 'Cash', targetDate: today, notes, status: 'Refunded', cashier: appState.cashier };
+      const entry = { id: localId('CR'), date: today, time: getCurrentTimeStr(), clientName, type: 'Deposit Returned', amount: -Math.abs(amount), contractTotal: 0, method: method || 'Cash', targetDate: today, notes, status: 'Refunded', cashier: appState.cashier };
       appState.collections.push(entry); pushToGoogleSheets('Collections_Log', entry);
       return entry;
     }
@@ -15182,12 +15190,20 @@ const eynsPush = (() => {
       const list = appState.clientAccounts || [];
       // 1) a bill-to account picked on purpose in the Events Builder (e.g. a company paying for the event)
       const byId = e.accountId ? list.find(c => String(c.id) === String(e.accountId)) : null;
-      if (byId) return { id: String(byId.id), name: byId.name, picked: true };
+      const savedAs = evbSquash(e.bill && e.bill.accountName);
+      if (byId && (!savedAs || evbSquash(byId.name) === savedAs)) return { id: String(byId.id), name: byId.name, picked: true };
+      // the number now belongs to another client (older scripts gave a deleted client's number to the next new one): not this event's client
       // 2) otherwise the client named on the confirmed quotation (same name, ignoring capitals, spaces and punctuation)
       for (const nm of [e.client, e.bill && e.bill.accountName, e.org].map(evbSquash).filter(Boolean)) {
         const c = list.find(x => x.active !== false && evbSquash(x.name) === nm); if (c) return { id: String(c.id), name: c.name };
       }
       return null;
+    }
+    /** The quotation's bill-to number points at a client with another name: that link is wrong (the old client's number was reused). */
+    function evbStaleLink(e) {
+      if (!e || !e.accountId) return null;
+      const c = (appState.clientAccounts || []).find(x => String(x.id) === String(e.accountId)), savedAs = e.bill && e.bill.accountName;
+      return c && savedAs && evbSquash(c.name) !== evbSquash(savedAs) ? { id: String(c.id), now: c.name, was: String(savedAs).trim() } : null;
     }
     // Held money that belongs to this event: tagged with the quotation number (ticked), plus other money held for the same client (not ticked).
     function evbDeposits(e) {
@@ -16412,7 +16428,7 @@ const eynsPush = (() => {
       showConfirmDialog(kind === 'No-show' ? 'Guests did not come?' : 'Cancel this booking?', `${r.table}, ${r.name}, ${prettyDay(r.date)} ${tresClock(r.time)}. ${dep > 0 ? `The ${formatPHP(dep)} deposit is given back to the client. It is recorded as money returned (Collections), not as a sale.` : 'No money is held.'}`, () => {
         const reason = (window.prompt('Reason (optional):', kind === 'No-show' ? 'Did not arrive' : '') || '').trim();
         if (dep > 0) {
-          returnClientMoney(`${r.name} (${r.table})`, dep, `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} table booking ${r.table}`);
+          returnClientMoney(`${r.name} (${r.table})`, dep, `Refund, ${kind === 'No-show' ? 'no-show' : 'cancelled'} table booking ${r.table}`, askReturnMethod(dep, heldMethodOf((r.colIds || []).map(cid => (appState.collections || []).find(x => x.id === cid)))));
           (r.colIds || []).forEach(cid => { const c = (appState.collections || []).find(x => x.id === cid); if (c) { c.status = 'Refunded (booking ended)'; pushToGoogleSheets('Collections_Update', { collection_id: cid, status: c.status }); } });
           r.refunded = scR2((r.refunded || 0) + dep);
         }
