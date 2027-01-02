@@ -1982,7 +1982,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-236</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-237</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -16900,9 +16900,16 @@ const eynsPush = (() => {
       // A room check-out or room payment only COLLECTS slips that were already sold (room nights, food charged to the room).
       // Editing its lines would count those sales a second time. Fix the original slip instead, or void this check-out and redo it.
       if (tx.source === 'Hotel' && (/A\/R settlement/.test(String(tx.subType || '')) || /^PAY-R/.test(String(tx.id || '')) || (Number(tx.foodSettled) || 0) > 0)) {
-        const msg = `${roomOsOf(tx) || tx.id} cannot be edited here.\n\nThis is a room check-out or room payment: it only collects slips that were already sold (${roomOsOf(tx) || 'the room and food slips'}). Changing its lines would count those sales twice.\n\nTo change an amount, edit the original slip. To bill it to someone else, void this check-out and check the room out again.`;
-        if (payFixable(tx)) { if (window.confirm(msg + `\n\nWas it paid another way than ${payName(tx.paymentMethod)}? Press OK to change only the payment method.`)) changePayMethod(tx.id); }
-        else alert(msg);
+        const msg = `${roomOsOf(tx) || tx.id} cannot be edited here.\n\nThis is a room check-out or room payment: it only collects slips that were already sold (${roomOsOf(tx) || 'the room and food slips'}). Changing its lines would count those sales twice.\n\nTo change an amount, edit the original slip. To undo the whole check-out or payment, void it.`;
+        if (tx.voided) { alert(`${tx.id} is already voided.`); return; }
+        if (payFixable(tx) && window.confirm(msg + `\n\nWas it paid another way than ${payName(tx.paymentMethod)}? Press OK to change only the payment method, or Cancel for more choices.`)) { changePayMethod(tx.id); return; }
+        // the Void button lives in the edit window, which stays closed for these: offer it here
+        if (!window.confirm(`Void the whole ${tx.id} (${formatPHP(tx.netAmount)})?\n\nIt stays visible as VOIDED and leaves Sales and the Cash Box. The slips it collected stay as they are: void or settle those on their own.\n\nPress OK to void it (you will be asked for the reason).`)) return;
+        const why = (window.prompt(`Reason for voiding ${tx.id}:`, '') || '').trim();
+        if (!why) { showToast('Not voided: a reason is needed.', 'warning'); return; }
+        editingTxDraft = { id: tx.id, items: JSON.parse(JSON.stringify(tx.items || [])), voidOnly: true };
+        { const rEl = document.getElementById('edit-tx-reason'); if (rEl) rEl.value = why; }
+        voidEntireTransaction();
         return;
       }
 
