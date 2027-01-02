@@ -546,7 +546,7 @@
         section: '1. ALL-INCLUSIVE CATERING & STYLING PACKAGES',
         name: 'Package Entry',
         tagline: 'Open-Air Venue, Classic Menu A, Basic Stage Backdrop & Dedicated Service Staff',
-        venue: 'Eyns Open-Air Venue',
+        venue: 'Back Garden',
         foodIncluded: true,
         tiers: [
           { pax: 50, price: 45000 },
@@ -569,7 +569,7 @@
         section: '1. ALL-INCLUSIVE CATERING & STYLING PACKAGES',
         name: 'Package Essential',
         tagline: 'Air-conditioned Venue (4 hrs), Themed Stage Setup, Prep Room & Professional Host',
-        venue: 'Eyns Air-Conditioned Venue (4 Hours)',
+        venue: 'Function Hall (4 hours)',
         foodIncluded: true,
         tiers: [
           { pax: 50, price: 60000 },
@@ -593,7 +593,7 @@
         section: '1. ALL-INCLUSIVE CATERING & STYLING PACKAGES',
         name: "Anna's Signature",
         tagline: 'Air-conditioned Venue (4 hrs), Triple-Zone Styling, Grazing Table (50 Pax) & Host',
-        venue: 'Eyns Air-Conditioned Venue (4 Hours)',
+        venue: 'Function Hall (4 hours)',
         foodIncluded: true,
         tiers: [
           { pax: 50, price: 90000 },
@@ -616,7 +616,7 @@
         section: '2. FULL EVENT STYLING & SERVICE CATERING ONLY',
         name: 'Full Event Styling & Service Package (Food Excluded)',
         tagline: 'Venue: Eyns Restaurant, Eyns Resort, or Your Choice of Venue — Triple Zone Setup',
-        venue: 'Eyns Restaurant, Eyns Resort, or Your Choice of Venue',
+        venue: '',
         foodIncluded: false,
         flatPrice: 65000,
         inclusions: [
@@ -632,7 +632,7 @@
         section: '2. CUSTOM MULTI-EVENT & A LA CARTE BUILDS',
         name: 'Multi-Event Program (Custom Per-Session Meal Build)',
         tagline: '₱0 base fee — select meals & dishes per day below',
-        venue: 'Eyns Air-Conditioned Function Hall',
+        venue: 'Function Hall',
         foodIncluded: false,
         flatPrice: 0,
         inclusions: [
@@ -646,7 +646,7 @@
         section: '2. CUSTOM MULTI-EVENT & A LA CARTE BUILDS',
         name: 'Custom / From Scratch (₱0 Base Fee)',
         tagline: 'Itemized custom food, rentals & services only — no fixed package fee',
-        venue: 'Eyns Function Hall / Client Venue',
+        venue: 'Function Hall',
         foodIncluded: false,
         flatPrice: 0,
         inclusions: [
@@ -1324,11 +1324,22 @@
       if (one) { const a = cv(one[1], one[2], one[3]); return { start: a, end: Math.min(a + 240, 1439) }; }
       return { start: -1, end: -1 };
     }
+    // Our own venues. Each has one name; a clash is checked only between events in the same one.
+    // "Custom for client" (a client's house, a church, delivery) is saved as "Client venue: …" and never clashes.
+    // The same matching is in the POS (venueKeyOf) and the POS script (venueKeyOf_), so old names still match: keep the three the same.
+    const EV_VENUES = [['function_hall', 'Function Hall'], ['front_restaurant', 'Front Restaurant'], ['back_garden', 'Back Garden'], ['lanai', 'Lanai'], ['madulao', 'Madulao Resort']];
+    const EV_CUSTOM_PREFIX = 'Client venue: ';
     function evVenueKey(v) {
-      const k = String(v || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
-      if (!k || /client location|delivery|pick-?up|off-?site|your venue|client's/.test(k)) return '';
-      return k;
+      const s = String(v || '').toLowerCase();
+      if (!s.trim() || /^client venue:/.test(s) || /your choice/.test(s)) return '';
+      if (/function hall|air-?conditioned/.test(s)) return 'function_hall';
+      if (/lanai/.test(s)) return 'lanai';
+      if (/back garden|garden|open-?air/.test(s)) return 'back_garden';
+      if (/madulao|resort/.test(s)) return 'madulao';
+      if (/restaurant/.test(s) && !/delivery|pick-?up/.test(s)) return 'front_restaurant';
+      return '';   // a client's place, delivery, pick-up, or anywhere that is not ours
     }
+    function evVenueName(key) { const v = EV_VENUES.find(x => x[0] === key); return v ? v[1] : ''; }
     function evSpan(q) {
       const from = String(q.eventDate || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return null;
@@ -2750,7 +2761,7 @@
       const [specialNotes, setSpecialNotes] = useState(() => draft.specialNotes || '');
       const [showInclusionsOnPrint, setShowInclusionsOnPrint] = useState(() => draft.showInclusionsOnPrint !== false);
       const [showPaymentTermsOnPrint, setShowPaymentTermsOnPrint] = useState(() => draft.showPaymentTermsOnPrint !== false);
-      const [eventVenue, setEventVenue] = useState(() => draft.eventVenue || 'Eyns Air-Conditioned Venue (4 Hours)');
+      const [eventVenue, setEventVenue] = useState(() => draft.eventVenue || 'Function Hall (4 hours)');
       const [eventDate, setEventDate] = useState(() => draft.eventDate || defaultEventIso);
       const [rentalReturnDate, setRentalReturnDate] = useState(() =>
         draft.rentalReturnDate || addDaysToIsoDate(defaultEventIso, 1)
@@ -3338,7 +3349,7 @@
         // Rentals are booked at the POS (More → Rentals → New rental), like advance orders. A quotation already made as a rental
         // can still be opened and finished here; a new one cannot be started.
         if (nextCat === 'rental' && bookingCategory !== 'rental') {
-          if (window.confirm('Rentals are now booked in the POS, not here:\nPOS → More → Rentals → New rental.\n\nOpen the POS now?')) window.location.href = 'pos.html';
+          if (window.confirm('Rentals are now booked in the POS, not here:\nPOS → Events & Rentals → New rental.\n\nOpen the POS now?')) window.location.href = 'pos.html';
           return;
         }
         setBookingCategory(nextCat);
@@ -3374,7 +3385,7 @@
           setOccasion('Multi-Event Program');
           setServiceSubcategoryFilter('All');
           setCustomServiceCategory('Catering');
-          setEventVenue('Eyns Air-Conditioned Function Hall');
+          setEventVenue('Function Hall');
           setDayPaxOverrides(prev => (Object.keys(prev).length > 0 ? prev : { 1: 50 }));
         } else {
           setDocType('Quotation');
@@ -3386,7 +3397,7 @@
           setOccasion('Wedding Reception');
           setServiceSubcategoryFilter('All');
           setCustomServiceCategory('Catering');
-          setEventVenue('Eyns Air-Conditioned Venue (4 Hours)');
+          setEventVenue('Function Hall (4 hours)');
         }
       };
 
@@ -7715,7 +7726,24 @@
                       <label className="block text-xs font-bold text-espresso-900 mb-1">
                         {bookingCategory === 'packed_meals' ? 'Delivery / Pick-Up Address' : bookingCategory === 'rental' ? <>Where it will be used <span className="font-normal text-espresso-800/60">(optional)</span></> : 'Event Venue'}
                       </label>
-                      <input type="text" value={eventVenue} onChange={e => setEventVenue(e.target.value)} placeholder={bookingCategory === 'rental' ? "e.g. client's house, Brgy. Poblacion" : ''} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-sm" />
+                      {(bookingCategory === 'rental' || bookingCategory === 'packed_meals') ? (
+                        <input type="text" value={eventVenue} onChange={e => setEventVenue(e.target.value)} placeholder={bookingCategory === 'rental' ? "e.g. client's house, Brgy. Poblacion" : ''} className="w-full px-3 py-2 rounded-xl border border-cream-200 text-sm" />
+                      ) : (() => {
+                        const vKey = evVenueKey(eventVenue), custom = !vKey && String(eventVenue || '').trim() !== '';
+                        const sel = vKey || (custom ? 'custom' : '');
+                        return (
+                          <div className="space-y-1.5">
+                            <select data-testid="venue-select" value={sel} onChange={e => { const v = e.target.value; if (v === 'custom') setEventVenue(EV_CUSTOM_PREFIX); else setEventVenue(evVenueName(v)); }} className={`w-full px-3 py-2 rounded-xl border text-sm bg-white ${sel ? 'border-cream-200' : 'border-rose-400'}`}>
+                              <option value="">Choose the venue…</option>
+                              {EV_VENUES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+                              <option value="custom">Custom for client (their place)</option>
+                            </select>
+                            {sel === 'custom' && <input type="text" data-testid="venue-custom" value={String(eventVenue || '').replace(/^client venue:\s*/i, '')} onChange={e => setEventVenue(EV_CUSTOM_PREFIX + e.target.value)} placeholder="Where: e.g. client's house, Brgy. Poblacion; church; resort name" className="w-full px-3 py-2 rounded-xl border border-cream-200 text-sm" />}
+                            {vKey && String(eventVenue).trim() !== evVenueName(vKey) && <p className="text-[11px] text-espresso-800/60">Saved as “{eventVenue}”: counted as the {evVenueName(vKey)} for clashes.</p>}
+                            <p className="text-[11px] text-espresso-800/60">{sel === 'custom' ? 'A client’s place never books one of our venues, so it never causes a venue clash.' : 'Two confirmed events in the same venue on overlapping dates and times get a clash warning.'}</p>
+                          </div>
+                        );
+                      })()}
                       {bookingCategory === 'rental' && <p className="text-[11px] text-espresso-800/60 mt-1">A note for delivery only. A rental does not book one of our venues, so it never causes a venue clash.</p>}
                     </div>
 
