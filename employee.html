@@ -54,6 +54,7 @@
   .covok { background:#f0fdf4; border:1px solid #bbf7d0; color:#14532d; border-radius:10px; padding:7px 12px; margin:0 0 10px; font-size:13px; font-weight:600; }
   .covnote { color:#64748b; font-size:12.5px; margin:0 0 8px; }
   .roff { color:#b6bec7; font-size:12px; padding:3px 8px; cursor:pointer; }
+  .ros tr.offrow td { background:#f6f7f9; } .rchip.offc { background:#fff; border:1px dashed #94a3b8; border-left:1px dashed #94a3b8; color:#475569; cursor:grab; }
   .rchip.dim { opacity:.18; } .rchip.chgd { outline:2px dashed #334155; outline-offset:-1px; }
   .dpill { display:inline-flex; align-items:center; gap:6px; border:1px solid #d5ddd8; background:#fff; border-radius:999px; padding:3px 11px; font-size:12.5px; font-weight:700; cursor:pointer; color:#1e293b; } .dpill i { width:11px; height:11px; border-radius:3px; background:var(--dc); } .dpill.on { background:#0f172a; color:#fff; border-color:#0f172a; }
   .mp { margin:0 0 12px; padding:10px 12px; border:1px solid #dfe7e2; border-radius:12px; background:#fbfdfc; } .mp table { border-collapse:collapse; width:100%; font-size:13px; margin-top:6px; } .mp th, .mp td { padding:4px 8px; border-bottom:1px solid #eef1ef; text-align:center; } .mp th:first-child, .mp td:first-child { text-align:left; white-space:nowrap; }
@@ -1772,10 +1773,10 @@ function renderRoster() {
       html = `<table class="ros"><tr><th class="day">Employee</th>${days.map((d, j) => th(d, onDuty(j))).join('')}<th class="day">Days</th></tr>${body}</table>`;
     }
   } else {
-    const map = {}, absent = days.map(() => []);
+    const map = {}, absent = days.map(() => []), offDay = days.map(() => []);
     Object.keys(SHIFTS).forEach(k => { map[SHIFTS[k].n] = { label: SHIFTS[k].n, s: SHIFTS[k].s, e: SHIFTS[k].e, proto: { s: k, st: '', en: '' }, cells: days.map(() => []) }; });
     eff.forEach(z => days.forEach((d, j) => {
-      const x = z.d[j]; if (x.absent) { absent[j].push({ e: z.e, x }); return; } if (!x.c) return;
+      const x = z.d[j]; if (x.absent) { absent[j].push({ e: z.e, x }); return; } if (!x.c) { offDay[j].push({ e: z.e }); return; }
       const lab = shiftLabel(x); if (!map[lab]) map[lab] = { label: lab, s: (shiftOf(x, '') || { s: 9999 }).s, e: (shiftOf(x, '') || { e: 0 }).e, proto: { s: x.s, st: x.st || '', en: x.en || '' }, cells: days.map(() => []) };
       map[lab].cells[j].push({ e: z.e, x, d });
     }));
@@ -1800,8 +1801,10 @@ function renderRoster() {
       short_.length ? `<div class="covalert"><b>Needs support</b>${days.map((d, j) => { const l = short_.filter(z => z.j === j); return l.length ? `<div>${dowS(d)} ${fmtD(d)}: ` + l.map(z => `${z.b.t === 'Morning' ? 'morning' : 'afternoon'} ${esc(z.r)} (${z.n} of ${z.need})`).join(', ') + '</div>' : ''; }).join('')}</div>` : `<div class="covok">Every shift has the staff you asked for.</div>`;
     const dutyN = k => days.map((d, j) => rows.reduce((a, r) => a + r.cells[j].filter(z => z.x.c === k).length, 0));
     const dutyRows = ['p', 'e', 's'].map(k => ({ k, n: dutyN(k) })).filter(z => z.n.some(v => v)).map(z => `<tr><td class="shl"><span class="rtag dt-${z.k}">${DUTY[z.k]}</span> staff</td>${z.n.map((v, j) => td(days[j], v || '')).join('')}</tr>`).join('');
-    const abs = absent.some(c => c.length) ? `<tr class="absrow"><td class="shl"><b>Absent (approved)</b></td>${absent.map((c, j) => td(days[j], c.map(z => `<div class="rchip abs" ${open(z.e, days[j])} title="${esc(changeNote(z.x.ch))}"><span>${esc(z.e.name)}</span><span class="rtag">${esc(z.x.ch.reason)}</span></div>`).join(''))).join('')}</tr>` : '';
-    html = alert + `<table class="ros"><tr><th class="day">Shift</th>${days.map((d, j) => th(d, onDuty(j))).join('')}</tr>` + bandHtml + abs + dutyRows + '</table>';
+    const abs = absent.some(c => c.length) ? `<tr class="absrow"><td class="shl"><b>Absent (approved)</b></td>${absent.map((c, j) => td(days[j], c.map(z => `<div class="rchip abs" draggable="true" data-drag="${esc(z.e.id)}|${days[j]}|abs" style="cursor:grab" ${open(z.e, days[j])} title="${esc(changeNote(z.x.ch))}. Drag onto a shift on this day to call them in instead."><span>${esc(z.e.name)}</span><span class="rtag">${esc(z.x.ch.reason)}</span></div>`).join(''))).join('')}</tr>` : '';
+    // people on their weekly day off: drag one onto a shift on the same day to call them in
+    const offs = offDay.some(c => c.length) ? `<tr class="offrow"><td class="shl"><b>Day off</b><div class="rsub">weekly schedule: drag onto a shift on the same day to call them in</div></td>${offDay.map((c, j) => td(days[j], c.map(z => `<div class="rchip offc" draggable="true" data-drag="${esc(z.e.id)}|${days[j]}|off" ${open(z.e, days[j])} title="Day off on the weekly schedule. Drag onto a shift on this day to call them in, or click to record a change."><span>${esc(z.e.name)}${hasRoles && !grouped ? ` <span class="rsub">${esc(roleOf(z.e))}</span>` : ''}</span><span class="rtag">Off</span></div>`).join(''))).join('')}</tr>` : '';
+    html = alert + `<table class="ros"><tr><th class="day">Shift</th>${days.map((d, j) => th(d, onDuty(j))).join('')}</tr>` + bandHtml + abs + offs + dutyRows + '</table>';
   }
   // ---- where the manpower goes: person-days by duty for each day, the week and each role
   const DK = ['r', 'p', 'e', 's'], cnt = {}, roleCnt = {}; DK.forEach(k => { cnt[k] = days.map(() => 0); });
@@ -1815,7 +1818,7 @@ function renderRoster() {
     ${DK.map(k => `<tr><td><span class="sw" style="background:${DC[k]}"></span>${DUTY[k]}</td>${cnt[k].map(v => `<td>${v ? '<b>' + n1(v) + '</b>' : '<span class="rsub">–</span>'}</td>`).join('')}<td><b>${n1(wk(k))}</b></td><td>${pct(wk(k))}</td></tr>`).join('')}
     <tr class="tot"><td>On duty</td>${days.map((d, j) => `<td>${n1(dayTot(j))}</td>`).join('')}<td>${n1(grand)}</td><td>100%</td></tr></table>
     ${hasRoles && roleList.length > 1 ? `<table style="margin-top:10px"><tr><th>By role (person-days)</th>${DK.map(k => `<th><span class="sw" style="background:${DC[k]}"></span>${DUTY[k]}</th>`).join('')}<th>Total</th></tr>${roleList.map(r => { const c = roleCnt[r] || { r: 0, p: 0, e: 0, s: 0 }, t = DK.reduce((a, k) => a + c[k], 0); return `<tr><td><span class="sw" style="background:${RC[r]}"></span>${esc(r)}</td>${DK.map(k => `<td>${c[k] ? n1(c[k]) : '<span class="rsub">–</span>'}</td>`).join('')}<td><b>${n1(t)}</b></td></tr>`; }).join('')}</table>` : ''}</div>` : '';
-  $('ros-body').innerHTML = mp + dpills + legend + html + `<p class="note" style="margin-top:8px">${byDuty ? 'Colors show the duty: green restaurant, amber event prep, purple event, pink styling. A dashed outline marks an approved change. Pick a duty above to light up only those names.' : (hasRoles ? 'Each role has its own color. ' : 'A green bar is restaurant. ') + 'A small tag shows event prep, event or styling (restaurant has no tag). An orange outline marks an approved change.'} Click a name or a day to record an absence or a change of shift. Drag a name to another day or shift to move it (you will be asked for the reason and who approved it). In the By person view, drag a name onto another person's day off to let them cover. Roles come from the Position on the Employees tab.</p>`;
+  $('ros-body').innerHTML = mp + dpills + legend + html + `<p class="note" style="margin-top:8px">${byDuty ? 'Colors show the duty: green restaurant, amber event prep, purple event, pink styling. A dashed outline marks an approved change. Pick a duty above to light up only those names.' : (hasRoles ? 'Each role has its own color. ' : 'A green bar is restaurant. ') + 'A small tag shows event prep, event or styling (restaurant has no tag). An orange outline marks an approved change.'} Click a name or a day to record an absence or a change of shift. Drag a name to another day or shift to move it (you will be asked for the reason and who approved it). To call in someone on their day off, drag their name from the Day off or Absent row onto a shift on the same day. In the By person view, drag a name onto another person's day off to let them cover. Roles come from the Position on the Employees tab.</p>`;
 }
 function printRoster() { renderRoster(); $('print-area').innerHTML = `<div style="font-family:Arial,sans-serif"><h3 style="margin:0 0 6px">EYNS Hotel &amp; Restaurant: who is on duty, ${esc(fmtRange(rosStart, addDays(rosStart, 6)))}</h3>${$('ros-body').innerHTML}</div>`; window.print(); }
 
@@ -1873,7 +1876,18 @@ async function cancelChange(id) {
 // ============================================================ drag and drop on the Schedule: move a duty to another day or shift, or hand it to someone else
 let DD = null, DRAG = null;
 function ddPlan(src, tgt) {
-  const [empId, date] = src.split('|'), e = employees.find(z => z.id === empId); if (!e) return { err: 'Employee not found.' };
+  const [empId, date, tag] = src.split('|'), e = employees.find(z => z.id === empId); if (!e) return { err: 'Employee not found.' };
+  if (tag === 'off' || tag === 'abs') {   // someone on their day off (weekly schedule, or an approved absence), called in to work a shift on that same day
+    const lb = d => dowS(d) + ' ' + fmtD(d), ox = effDay(e, date);
+    if (ox.c) return { err: `${e.name} already works on ${lb(date)}.` };
+    if (ox.absent && tag !== 'abs') return { err: `${e.name} has an approved absence on ${lb(date)}. Drag the name from the Absent row instead.` };
+    if (!tgt.p || tgt.e) return { err: 'Drop the name on a shift row, in the same day.' };
+    if (tgt.d !== date) return { err: `${e.name} is off on ${lb(date)}. Drop the name on a shift on that day.` };
+    const week = Array.from({ length: 7 }, (_, k) => schedFor(e, addDays(fridayOnOrBefore(date), k)).c).filter(Boolean);
+    const duty = week.sort((a, b) => week.filter(v => v === b).length - week.filter(v => v === a).length)[0] || 'r';
+    const was = ox.absent && ox.ch ? ` This replaces the approved absence (${esc(ox.ch.reason)}).` : '';
+    return { ops: [{ kind: 'work', empId: e.id, date, duty, shift: tgt.p.s, st: tgt.p.st || '', en: tgt.p.en || '', v: 1 }], text: `${e.name} works on their day off, <b>${lb(date)}</b> (${esc(shiftLabel(tgt.p))}, ${esc(DUTY[duty] || duty)}).${was}`, reason: `Called in on day off, ${lb(date)}` };
+  }
   const x = effDay(e, date); if (!x.c) return { err: 'That day is not a duty day.' };
   const te = tgt.e ? employees.find(z => z.id === tgt.e) : e; if (!te) return { err: 'Employee not found.' };
   const proto = tgt.p || { s: x.s, st: x.st || '', en: x.en || '' };
