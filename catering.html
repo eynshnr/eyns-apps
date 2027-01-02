@@ -5493,8 +5493,12 @@
       const pickPayKind = k => setPayForm(f => ({ ...f, kind: k, amount: String(paySuggest(k) || '') }));
       const ensureClientAccount = async () => {
         const none = { ok: true, extra: {}, note: '' };
-        if (posAccountId || !posUrl.trim()) return none;
+        if (!posUrl.trim()) return none;
         const nm = String(clientOrg || clientName || '').trim().replace(/\s+/g, ' ');
+        if (posAccountId) {   // keep a link only while its client is still on the list under the name it was saved with (a deleted client's number can belong to someone else now)
+          const live = (posData.clientAccounts || []).find(a => String(a.id) === String(posAccountId));
+          if (live && (!posAccountName || posNorm(live.name) === posNorm(posAccountName))) return none;
+        }
         if (!nm) return none;
         const found = (posData.clientAccounts || []).find(a => posNorm(a.name) === posNorm(nm));
         if (found) {
@@ -5508,7 +5512,7 @@
           const why = c => (lastDigits(clientContact) && lastDigits(c.phone) === lastDigits(clientContact) && !clientTokens(nm).some(t => clientTokens(c.name).includes(t))) ? ' (same phone number only)' : '';
           let pick = null;
           for (;;) {
-            pick = await askForm({ title: 'Is this an existing client?', cancelable: true, submit: 'Continue', note: `"${nm}" may already be on the list. Check the name before you pick it: the deposit and the bill go under that account.`, fields: [{ key: 'choice', label: 'Client account', type: 'select', value: '', options: [{ value: '', label: 'Choose one…' }, ...sims.map(c => ({ value: `use:${c.id}`, label: `Yes, it is ${c.name}${c.phone ? ' · ' + c.phone : ''}${why(c)}` })), { value: 'new', label: `No, create a new account: ${nm}` }, { value: 'skip', label: 'Not now (walk-in or pay in full)' }] }] });
+            pick = await askForm({ title: 'Is this an existing client?', cancelable: true, submit: 'Continue', note: `"${nm}" may already be on the list. Check the name before you pick it: the deposit and the bill go under that account.`, fields: [{ key: 'choice', label: 'Client account', type: 'select', value: '', options: [{ value: '', label: 'Choose one…' }, ...sims.map(c => ({ value: `use:${c.id}`, label: `Yes, it is ${c.name}${c.phone ? ' · ' + c.phone : ''}${why(c)}` })), { value: 'new', label: `No, create a new account: ${nm}` }] }] });
             if (!pick) return { ok: false };
             if (pick.choice) break;
             showToast('Choose one of the options.');
@@ -5517,11 +5521,9 @@
             const c = sims.find(x => `use:${x.id}` === pick.choice);
             if (c) { setPosAccountId(String(c.id)); setPosAccountName(c.name); return { ok: true, extra: { posAccountId: String(c.id), posAccountName: c.name }, note: `linked to client ${c.name}` }; }
           }
-          if (pick.choice === 'skip') return none;
         }
-        const v = sims.length ? { choice: 'create' } : await askForm({ title: 'Add to the Client List?', cancelable: true, submit: 'Continue', note: `${nm} becomes a client once the quotation is confirmed. This keeps deposits and billing under one exact name.`, fields: [{ key: 'choice', label: 'Client account', type: 'select', options: [{ value: 'create', label: `Create the account: ${nm}` }, { value: 'skip', label: 'Not now (walk-in or pay in full)' }] }] });
-        if (!v) return { ok: false };
-        if (v.choice === 'skip') return none;
+        // v: every confirmed event gets its client account: deposits, extras, A/R and the SOA all go under it
+        const v = { choice: 'create' };
         const type = clientOrg ? (/lgu|deped|municipal|city|barangay|provincial|gov/i.test(clientOrg) ? 'Government / LGU / DepEd' : 'Corporate / Business') : 'Event / Catering Client';
         const out = await runPosAction('Client_Save', { name: nm, type, contactPerson: clientOrg ? clientName : '', phone: clientContact || '', terms: '15 Days' }, `${nm} added to the Client List.`);
         if (out && out.ok && out.client) {
@@ -5529,6 +5531,19 @@
           return { ok: true, extra: { posAccountId: String(out.client.id), posAccountName: out.client.name }, note: `client account ${out.client.id} created` };
         }
         return { ok: false };
+      };
+      // The client account this confirmed event bills to: shown on the Overview, fixed in one press
+      const clientAcctState = (() => {
+        if (!posUrl.trim()) return { kind: 'nopos' };
+        const live = posAccountId ? (posData.clientAccounts || []).find(a => String(a.id) === String(posAccountId)) : null;
+        if (posAccountId && live && (!posAccountName || posNorm(live.name) === posNorm(posAccountName))) return { kind: 'ok', name: live.name, id: String(live.id) };
+        if (posAccountId) return { kind: 'stale', id: posAccountId, was: posAccountName || '', now: live ? live.name : '' };
+        return { kind: 'none' };
+      })();
+      const fixClientAccount = async () => {
+        if (clientAcctState.kind === 'stale') { setPosAccountId(''); setPosAccountName(''); setPosContactId(''); }
+        const acct = await ensureClientAccount();
+        if (acct.ok && acct.extra && acct.extra.posAccountId) { handleSaveCurrentQuoteToLog(acct.extra); showToast(`Bill-to set to ${acct.extra.posAccountName}. Saved and synced.`); }
       };
       const confirmFromReview = async () => {
         if (confirmBusy) return;
@@ -5544,7 +5559,7 @@
         if (!venueClashOk()) { showToast('Not confirmed. Change the date, time or venue, or confirm the double booking.'); return; }
         if (!(await ownerCode(`Confirm quotation ${docNumber}`))) { showToast('Not confirmed. The approval was cancelled or did not match.'); return; }
         const acct = await ensureClientAccount();
-        if (!acct.ok) { showToast('Not confirmed yet. Add or skip the client account first.'); return; }
+        if (!acct.ok) { showToast('Not confirmed yet. Pick the client account, or create it, first.'); return; }
         const who = agreedBy.trim() ? `agreed by ${agreedBy.trim()}` : '';
         const note = [who, acct.note].filter(Boolean).join('; ');
         setReviewMode(false); setHubTab('home'); setPreviewMode('client'); setJustConfirmed(true);
@@ -7072,6 +7087,19 @@
                     <div className="space-y-4 step-in">
                       <p className="text-xs text-espresso-800/80 px-1">This quotation is locked. From here you can make the team BEO, or record payments. They are separate. You can do either one first.</p>
                       {eq.loaded && docNumber && <EquipmentDocCard q={eqCur} eq={eq} canMove={eqCanMove} onMove={mode => setEqMove({ mode, docNumber })} onBillPending={eqBillPending} />}
+                      {clientAcctState.kind !== 'nopos' && (
+                        <div data-testid="hub-client-acct" className={`rounded-2xl p-4 border shadow-sm flex flex-wrap items-center justify-between gap-3 ${clientAcctState.kind === 'ok' ? 'bg-white border-cream-200' : 'bg-rose-50 border-rose-300'}`}>
+                          <div className="min-w-0 flex-1 basis-64">
+                            <div className="flex items-center gap-2 font-serif text-base font-bold text-espresso-950"><i className="fa-solid fa-building-user text-gold-600"></i><span>Client account</span></div>
+                            {clientAcctState.kind === 'ok' && <p className="text-[12px] text-espresso-900 mt-1">Bills to <strong>{clientAcctState.name}</strong> <span className="text-espresso-800/60">({clientAcctState.id})</span>. Downpayments, extras and any balance on A/R go to this account in the POS.</p>}
+                            {clientAcctState.kind === 'none' && <p className="text-[12px] text-rose-950 mt-1"><strong>No client account yet.</strong> The POS cannot charge extras or put a balance on A/R for this event until it has one.</p>}
+                            {clientAcctState.kind === 'stale' && <p className="text-[12px] text-rose-950 mt-1"><strong>The bill-to link is wrong.</strong> This quotation was saved for <strong>{clientAcctState.was || 'its client'}</strong> under number {clientAcctState.id}, {clientAcctState.now ? <>which now belongs to <strong>{clientAcctState.now}</strong></> : 'which is no longer on the Client List'}.</p>}
+                          </div>
+                          {clientAcctState.kind !== 'ok' && !eventPosting && (
+                            <button type="button" data-testid="hub-client-fix" onClick={fixClientAccount} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">{clientAcctState.kind === 'stale' ? 'Fix the bill-to' : 'Create the client account'}</button>
+                          )}
+                        </div>
+                      )}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
                           <div className="flex items-center gap-2 font-serif text-base font-bold text-espresso-950"><i className="fa-solid fa-clipboard-check text-gold-600"></i><span>Team BEO</span></div>
@@ -7081,7 +7109,7 @@
                         </div>
                         <div className="bg-white rounded-2xl p-4 border border-cream-200 shadow-sm flex flex-col gap-2">
                           <div className="flex items-center gap-2 font-serif text-base font-bold text-espresso-950"><i className="fa-solid fa-peso-sign text-gold-600"></i><span>Billing &amp; payments</span></div>
-                          <p className="text-[11px] text-espresso-800/75 flex-1">Record a downpayment, reservation fee or payment whenever the client pays. Post the bill to the POS when the event is done.</p>
+                          <p className="text-[11px] text-espresso-800/75 flex-1">Payments are taken in the POS (Events &amp; Rentals, Events board, Receive payment). After the event the cashier presses Settle there: one OS for this quotation.</p>
                           <div className="text-[11px] font-bold text-espresso-800">{flowPaid ? 'Paid in full' : eventPosting ? 'Billed' : hubCollected > 0 ? `${formatCurrency(hubCollected)} collected` : 'No payment yet'}</div>
                           <button type="button" onClick={() => openHub('billing')} className="px-4 py-2 rounded-xl bg-espresso-950 text-gold-300 text-xs font-extrabold active:scale-95 transition">Open billing</button>
                         </div>
@@ -7294,8 +7322,9 @@
                         )}
                         <div className="p-3 rounded-xl bg-cream-50 border border-cream-200 text-[11px] text-espresso-900 space-y-1" data-testid="pay-in-pos">
                           <div className="font-extrabold text-espresso-950">Money is taken at the POS only</div>
-                          <div><b>Before the event</b> (reservation fee or downpayment): POS, More, Events board, find this event, <b>Take reservation fee / downpayment</b>.</div>
-                          <div><b>On or after the event</b>: POS, Events board, <b>Pull up and bill</b>. The event becomes a sale and any fee or downpayment already taken is subtracted. What is left goes to the client's A/R and is paid in <b>Client A/R</b>.</div>
+                          <div><b>Before the event</b> (reservation fee or downpayment): POS, <b>Events &amp; Rentals</b>, Events board, find this event, <b>Receive payment</b>. It is held, not a sale.</div>
+                          <div><b>During the event</b>: extras go on the POS order slip, <b>Event</b> tab. Each extras slip gets its own OS on the client's account.</div>
+                          <div><b>After the event</b>: POS, Events board, <b>Settle</b>. One OS for this quotation, dated the day it is settled. Fees and downpayments already taken are subtracted; the rest is paid then or goes to the client's A/R.</div>
                         </div>
                       </section>
                 <div className="space-y-5">
@@ -7309,7 +7338,7 @@
                       <div>
                         <div className="font-serif text-base font-bold text-espresso-950">Billing &mdash; done in the POS</div>
                         <div className="text-[11px] text-espresso-800/75 max-w-xl">
-                          The <strong>full bill is posted once</strong> by the cashier in the POS, dated on the event day. Deposits, reservations and payments are recorded in the POS (Collections) and appear in the Client Ledger. Nothing is typed in twice.
+                          The <strong>full bill is settled once</strong> by the cashier on the POS Events board, with one OS dated the day it is settled. Deposits and payments are taken in the POS and appear in the Client Ledger. Nothing is typed in twice.
                         </div>
                       </div>
                       <span className="font-mono text-xs font-bold text-espresso-950">Bill: {formatCurrency(totals.grandTotal)}</span>
@@ -7356,14 +7385,14 @@
                         <div className="flex flex-wrap gap-3">
                           <button type="button" onClick={() => { setIsLedgerOpen(true); refreshPosData(true); }} className="font-bold underline">Open Client Ledger</button>
                           <button type="button" disabled={isActing} onClick={handleVoidEventPosting} className="font-bold text-red-700 underline disabled:opacity-50">Void this posting</button>
-                          <button type="button" onClick={() => { if (eventClose) { showToast('Reopen the closed event first.'); return; } if (window.confirm('Clear the posted flag on this quotation? This does NOT remove anything from the POS sheet.')) setEventPosting(null); }} className="text-espresso-800/70 underline">Clear flag (local only)</button>
+                          {/* To undo a settled bill, void it (above) or in the POS. The old "clear the posted flag" shortcut is gone: it made a billed event look unbilled. */}
                         </div>
                       </div>
                     ) : (
                       <div className="p-3 rounded-xl bg-white border border-gold-400 text-xs space-y-1.5">
                         <div className="font-extrabold text-espresso-950">Not billed yet</div>
                         {renderAnnaPanel('special-price-box')}
-                        <div className="text-[11px] text-espresso-800/80">{quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid' ? 'The cashier bills this event in the POS: More menu, Events board, find this event and press Pull up. The POS shows this itemised bill, applies the deposits already recorded, and posts the sale. This page updates by itself afterwards.' : 'Confirm the quotation first. Once it is confirmed it appears on the POS Events board, ready to pull up and bill.'}</div>
+                        <div className="text-[11px] text-espresso-800/80">{quoteStatus === 'Confirmed' || quoteStatus === 'Fully Paid' ? 'The cashier settles this event in the POS: Events &amp; Rentals, Events board, find this event and press Settle. The POS shows this itemised bill, applies the deposits already taken, and gives it one OS.' : 'Confirm the quotation first. Once it is confirmed it appears on the POS Events board, ready to pull up and bill.'}</div>
                         <div className="text-[11px] text-espresso-800/80">The itemised bill goes to the POS every time this quotation is saved. After any change, press Save &amp; sync.</div>
                       </div>
                     )}
