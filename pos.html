@@ -370,7 +370,8 @@
             <div id="app-switch" class="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-stone-200"></div>
             <div class="more-h">Clients &amp; events</div>
             <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
-            <button onclick="openEventsBoard()" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
+            <button onclick="openEventsBoard('event')" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
+            <button onclick="openRentalsBoard()" class="more-item" data-testid="more-rentals" title="Equipment rentals: New rental, deposit, release, settle, take back, refund the deposit"><i class="fa-solid fa-boxes-stacked"></i><span>Rentals</span><span id="rnt-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-700 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openTableRes()" class="more-item" title="Book a table ahead: date, time, pre-ordered dishes and a deposit"><i class="fa-solid fa-calendar-check"></i><span>Table reservations</span><span id="tres-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button onclick="openAdvOrders()" class="more-item" data-testid="more-ao" title="Party trays and food ordered ahead, for pick-up or delivery, with a downpayment"><i class="fa-solid fa-box-open"></i><span>Advance orders</span><span id="ao-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
             <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Type in a past A/R bill. Counts as a sale on its bill date; never in the cash box."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
@@ -1957,7 +1958,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-233</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-234</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -2545,16 +2546,16 @@
   <div id="evb-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[70] hidden items-center justify-center p-2 sm:p-3 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-[1500px] w-full overflow-hidden border border-stone-200 flex flex-col h-[96vh]">
       <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-start justify-between gap-3">
-        <div><h3 class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
-          <p class="text-[11px] text-emerald-300">Events from the Events Builder and rentals booked here. Receive payment takes a downpayment; Settle closes the event or rental. To change an event, open it in the Events Builder.</p></div>
+        <div><h3 id="evb-title" class="text-base font-extrabold"><i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board</h3>
+          <p id="evb-sub" class="text-[11px] text-emerald-300">Events from the Events Builder. Receive payment takes a downpayment; Settle closes the event. To change an event, open it in the Events Builder.</p></div>
         <div class="shrink-0 flex flex-wrap items-center justify-end gap-2">
-          <button type="button" onclick="goToApp('catering.html')" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</button>
+          <button type="button" id="evb-eb-btn" onclick="goToApp('catering.html')" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-emerald-950 font-extrabold text-xs">Open Events Builder</button>
           <button type="button" data-close onclick="closeModal('evb-modal')" class="px-3 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-xs font-bold">Close</button>
         </div>
       </div>
       <div class="p-4 space-y-3 text-xs flex-1 min-h-0 flex flex-col">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="inline-flex rounded-xl overflow-hidden border-2 border-emerald-900 font-extrabold text-sm" role="group" aria-label="Events or rentals">
+          <span class="hidden" role="group" aria-label="Events or rentals">
             <button type="button" id="evb-k-event" data-testid="evb-k-event" onclick="evbKind('event')" class="px-4 py-2"></button><button type="button" id="evb-k-rental" data-testid="evb-k-rental" onclick="evbKind('rental')" class="px-4 py-2 border-l-2 border-emerald-900"></button>
           </span>
           <button type="button" id="evb-new-rental" data-testid="evb-new-rental" onclick="openNewRental()" class="hidden px-4 py-2 rounded-xl bg-violet-800 hover:bg-violet-700 text-white font-extrabold text-sm"><i class="fa-solid fa-plus mr-1.5"></i>New rental</button>
@@ -6494,7 +6495,7 @@ const eynsPush = (() => {
               <select ${loaded ? 'disabled' : ''} onchange="evtPick(this.value)" class="w-full text-xs font-bold text-slate-900 bg-amber-50/60 px-2.5 py-1.5 rounded-lg border border-amber-200 focus:outline-none">${opts}</select>
               ${ev && ac ? `<button type="button" onclick="evqOpen()" class="mt-1.5 w-full py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-extrabold">Add at the quotation price</button>` : ''}
               ${ev && !loaded ? `<p class="mt-1.5 text-[11px] font-bold text-slate-600" data-testid="evt-extras-note">${ev.billed ? 'This ' + (evbIsRental(ev) ? 'rental' : 'event') + ' is already billed. New items here go to its A/R as extras.' : 'Items here are extras: each gets its own OS and goes on the client\'s account.'}</p>
-                <button type="button" onclick="evtGoBoard('${rentQ(ev.id)}')" data-testid="evt-go-board" class="mt-1.5 w-full py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[12px] font-extrabold"><i class="fa-solid fa-arrow-right mr-1"></i>To settle this ${evbIsRental(ev) ? 'rental' : 'event'}, open it on the Events board</button>` : ''}
+                <button type="button" onclick="evtGoBoard('${rentQ(ev.id)}')" data-testid="evt-go-board" class="mt-1.5 w-full py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-[12px] font-extrabold"><i class="fa-solid fa-arrow-right mr-1"></i>To settle this ${evbIsRental(ev) ? 'rental, open it in Rentals' : 'event, open it on the Events board'}</button>` : ''}
               ${ev ? (ac ? `<p class="text-[10px] mt-1 text-emerald-800 font-semibold">Goes to A/R of <b>${escHtml(ac.name)}</b>. The confirmed event is not changed. This order prints on the event's SOA as its own section.</p>` : `<p class="text-[10px] mt-1 text-rose-700 font-semibold">This event has no client linked yet. Link the client in the Events Builder first.</p>`) : ''}
             </div>`;
         }
@@ -7238,7 +7239,7 @@ const eynsPush = (() => {
       let id = ''; try { id = (new URLSearchParams(location.search).get('event') || '').trim(); } catch (e) {}
       if (!id) return;
       try { history.replaceState(null, '', location.pathname); } catch (e) {}
-      const go = () => { try { switchTab('pos'); evb.mode = 'list'; openEventsBoard(); const q = document.getElementById('evb-q'); if (q) { q.value = id; } const f = document.getElementById('evb-filter'); if (f) f.value = 'all'; renderEventsBoard(); } catch (e) { console.error(e); } };
+      const go = () => { try { switchTab('pos'); evb.mode = 'list'; { const e0 = evbFind(id); openEventsBoard(e0 && evbIsRental(e0) ? 'rental' : 'event'); } const q = document.getElementById('evb-q'); if (q) { q.value = id; } const f = document.getElementById('evb-filter'); if (f) f.value = 'all'; renderEventsBoard(); } catch (e) { console.error(e); } };
       window.addEventListener('load', () => setTimeout(go, 1200));
     })();
     function goToApp(href) {
@@ -14996,10 +14997,14 @@ const eynsPush = (() => {
     function evbBadge() {
       const b = document.getElementById('evb-badge'); if (!b) return;
       const t = getTodayDateStr(), to = addDaysStr(t, 7);
-      const n = (appState.eventBookings || []).filter(e => EVB_ACTIVE.includes(e.status) && !e.closed && e.dateTo >= t && e.dateFrom <= to).length;
-      b.textContent = n; b.classList.toggle('hidden', n === 0); b.classList.toggle('flex', n > 0);
+      const soon = (appState.eventBookings || []).filter(e => EVB_ACTIVE.includes(e.status) && !e.closed && e.dateTo >= t && e.dateFrom <= to);
+      const put = (el, n) => { if (!el) return; el.textContent = n; el.classList.toggle('hidden', n === 0); el.classList.toggle('flex', n > 0); };
+      put(b, soon.filter(e => !evbIsRental(e)).length); put(document.getElementById('rnt-badge'), soon.filter(e => evbIsRental(e)).length);
     }
-    function openEventsBoard() {
+    // Events and rentals share the same window and data, but open on their own: More → Events board (events only), More → Rentals (rentals only).
+    function openRentalsBoard() { openEventsBoard('rental'); }
+    function openEventsBoard(kind) {
+      if (kind) { evb.kind = kind === 'rental' ? 'rental' : 'event'; evb.day = ''; const q = document.getElementById('evb-q'); if (q) q.value = ''; }   // opened from the menu: start with a clear search
       try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
       if (!evb.month) evb.month = getTodayDateStr().slice(0, 7);
       openModal('evb-modal'); renderEventsBoard();
@@ -15097,6 +15102,10 @@ const eynsPush = (() => {
         const ke = document.getElementById('evb-k-event'), kr = document.getElementById('evb-k-rental');
         if (ke) { ke.className = rentMode ? kOff : kOn; ke.setAttribute('aria-pressed', String(!rentMode)); ke.innerHTML = `<i class="fa-solid fa-champagne-glasses mr-1.5"></i>Events <span class="ml-1 px-1.5 rounded bg-black/10 font-mono">${upN(false)}</span>`; }
         { const nr = document.getElementById('evb-new-rental'); if (nr) nr.classList.toggle('hidden', !rentMode); }
+        { const h = document.getElementById('evb-title'), sb = document.getElementById('evb-sub'), eb = document.getElementById('evb-eb-btn');
+          if (h) h.innerHTML = rentMode ? '<i class="fa-solid fa-boxes-stacked text-violet-300 mr-1.5"></i>Rentals' : '<i class="fa-solid fa-champagne-glasses text-amber-400 mr-1.5"></i>Events board';
+          if (sb) sb.textContent = rentMode ? 'Equipment rentals booked here. Each card shows the next step: take the deposit, release, settle, take back, refund the deposit.' : 'Events from the Events Builder. Receive payment takes a downpayment; Settle closes the event. To change an event, open it in the Events Builder.';
+          if (eb) eb.classList.toggle('hidden', rentMode); }
         if (kr) { kr.className = (rentMode ? kOn : kOff) + ' border-l-2 border-emerald-900'; kr.setAttribute('aria-pressed', String(rentMode)); kr.innerHTML = `<i class="fa-solid fa-boxes-stacked mr-1.5"></i>Rentals <span class="ml-1 px-1.5 rounded bg-black/10 font-mono">${upN(true)}</span>`; } }
       const word = n => rentMode ? (n === 1 ? 'rental' : 'rentals') : (n === 1 ? 'event' : 'events');
       const act = all.filter(e => EVB_ACTIVE.includes(e.status));
@@ -15766,7 +15775,7 @@ const eynsPush = (() => {
     }
 
     // ===== New rental, booked in the POS by the cashier (v84). Same look as Bill Out. Prices come from the services catalog (Rental);
-    // only the owner or a manager can change a price. It lands on the Events board under Rentals, where deposit, release, bill and return are done.
+    // only the owner or a manager can change a price. It lands in More → Rentals, where deposit, release, bill and return are done.
     const rnt = { cat: null, lines: [], q: '', hit: 0 };
     function rntNewId() { const d = getTodayDateStr().replace(/-/g, '').slice(2), c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r = ''; for (let i = 0; i < 4; i++) r += c[Math.floor(Math.random() * c.length)]; return 'RNT-' + d + '-' + r; }
     const rntMgmt = () => currentRole === 'owner' || currentRole === 'manager';
