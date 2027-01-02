@@ -67,6 +67,17 @@
     .more-item:hover { background: #EDF2EA; }
     .more-item i { width: 1.1rem; text-align: center; color: #2E7D57; }
     .more-item.hidden { display: none; }
+    .area-bar { background:#fff; border:1px solid #E6E2D6; border-radius:1rem; padding:.55rem .7rem; display:flex; flex-wrap:wrap; align-items:center; gap:.4rem 1rem; }
+    .area-bar-h { display:flex; flex-direction:column; line-height:1.15; min-width:9rem; } .area-bar-h b { font-size:.85rem; color:#0F2A26; } .area-bar-h span { font-size:.68rem; color:#6B7A72; }
+    .area-bar-row { display:flex; flex-wrap:wrap; gap:.35rem; } .area-bar .more-item { width:auto; border:1px solid #E6E2D6; background:#FBFAF6; padding:.45rem .75rem; }
+    .area-bar .more-item.hidden { display:none; }
+    .area-hub-head h2 { font-size:1.35rem; font-weight:800; color:#0F2A26; margin:0; } .area-hub-head p { font-size:.8rem; color:#5B6B63; margin:.15rem 0 0; max-width:60rem; }
+    .area-hub { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:.75rem; }
+    .area-hub .more-item { flex-wrap:wrap; align-content:flex-start; min-height:7.2rem; padding:1rem 1.1rem; background:#fff; border:1px solid #E6E2D6; border-radius:1rem; font-size:1rem; box-shadow:0 1px 2px rgba(15,42,38,.05); }
+    .area-hub .more-item:hover { border-color:#E8A33D; background:#FFFBF2; } .area-hub .more-item i { font-size:1.15rem; }
+    .area-hub .more-item::after { content:attr(title); flex-basis:100%; font-size:.74rem; font-weight:500; color:#5B6B63; line-height:1.3; margin-top:.25rem; }
+    .area-hub .more-item.hidden { display:none; }
+    .tab-badge.flex { display:inline-flex; }
     details.dd { position: relative; } details.dd > summary { list-style: none; cursor: pointer; } details.dd > summary::-webkit-details-marker { display: none; }
     details.dd > .dd-panel { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 15rem; background: #fff; border: 1px solid #e7e5e4; border-radius: .8rem; box-shadow: 0 10px 24px rgba(15,23,42,.14); padding: .3rem; }
     details.dd.dd-right > .dd-panel { left: auto; right: 0; }
@@ -321,15 +332,21 @@
       <!-- Main Module Tabs -->
       <nav class="flex items-center gap-1 bg-cream-100 p-0.5 rounded-xl border border-cream-200 overflow-x-auto max-w-full order-3 w-full mb-1.5">
         <button onclick="switchTab('pos')" id="tab-btn-pos" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap bg-amber-500 text-emerald-950 shadow-sm">
-          <i class="fa-solid fa-utensils"></i><span>Orders &amp; Menu</span>
+          <i class="fa-solid fa-utensils"></i><span>Restaurant</span>
         </button>
         <button onclick="switchTab('hotel')" id="tab-btn-hotel" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Hotel & Collections">
-          <i class="fa-solid fa-bed"></i><span>Hotel Rooms</span>
+          <i class="fa-solid fa-bed"></i><span>Hotel</span>
           <span id="badge-occupied-rooms" class="px-1.5 py-0.2 rounded-full text-[10px] bg-gold-300/60 text-espresso-900 font-mono">0</span>
           <span id="badge-overdue-rooms" class="hidden px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-yellow-400 text-slate-900 ring-2 ring-slate-900"></span>
         </button>
+        <button onclick="switchTab('events')" id="tab-btn-events" data-testid="tab-events" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Events from the Events Builder, equipment rentals, equipment due back">
+          <i class="fa-solid fa-champagne-glasses"></i><span>Events &amp; Rentals</span><span id="tab-badge-events" class="tab-badge hidden px-1.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">0</span>
+        </button>
+        <button onclick="switchTab('clients')" id="tab-btn-clients" data-testid="tab-clients" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Client A/R and SOA, Service Invoices, past A/R, Form 2307, royalty bills">
+          <i class="fa-solid fa-building-user"></i><span>Clients A/R</span><span id="tab-badge-clients" class="tab-badge hidden px-1.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">0</span>
+        </button>
         <button onclick="switchTab('cashout')" id="tab-btn-cashout" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="Cash Box, Daily Purchases, Bills Payment, Staff Advances">
-          <i class="fa-solid fa-vault"></i><span>Cash &amp; Expenses</span>
+          <i class="fa-solid fa-vault"></i><span>Money</span><span id="tab-badge-money" class="tab-badge hidden px-1.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">0</span>
         </button>
         <button onclick="switchTab('summary')" id="tab-btn-summary" class="tab-btn flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition whitespace-nowrap text-espresso-800 hover:bg-cream-200" title="End of day: count the drawer, print the daily summary, close the day">
           <i class="fa-solid fa-file-invoice-dollar"></i><span>End of Day</span>
@@ -368,27 +385,8 @@
           </button>
           <div id="more-menu" class="hidden absolute right-0 top-full mt-1.5 w-64 max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white border border-stone-200 rounded-2xl shadow-xl p-1.5 z-50 flex-col gap-0.5">
             <div id="app-switch" class="flex flex-col gap-0.5 pb-1.5 mb-1 border-b border-stone-200"></div>
-            <div class="more-h">Clients &amp; events</div>
-            <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button>
-            <button onclick="openEventsBoard('event')" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button onclick="openRentalsBoard()" class="more-item" data-testid="more-rentals" title="Equipment rentals: New rental, deposit, release, settle, take back, refund the deposit"><i class="fa-solid fa-boxes-stacked"></i><span>Rentals</span><span id="rnt-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-700 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button onclick="openTableRes()" class="more-item" title="Book a table ahead: date, time, pre-ordered dishes and a deposit"><i class="fa-solid fa-calendar-check"></i><span>Table reservations</span><span id="tres-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button onclick="openAdvOrders()" class="more-item" data-testid="more-ao" title="Party trays and food ordered ahead, for pick-up or delivery, with a downpayment"><i class="fa-solid fa-box-open"></i><span>Advance orders</span><span id="ao-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Type in a past A/R bill. Counts as a sale on its bill date; never in the cash box."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button>
-            <button onclick="openRoyalty()" class="more-item" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale."><i class="fa-solid fa-handshake"></i><span>Royalty bill</span></button>
-            <button onclick="openDueModal()" class="more-item" title="Equipment out with clients and when it is due back"><i class="fa-solid fa-bell"></i><span>Equipment due back</span></button>
-            <div class="more-h">Money &amp; stock</div>
-            <button onclick="openRefunds()" class="more-item" data-testid="more-refunds" title="Find anything that can be given back: deposits, security deposits, key deposits, a royalty client's share, an overpaid invoice, a paid sale"><i class="fa-solid fa-rotate-left"></i><span>Refunds</span></button>
-            <button onclick="openW2307()" class="more-item" data-testid="more-2307" title="Tax withheld by clients whose Form 2307 has not come in yet"><i class="fa-solid fa-file-invoice"></i><span>Form 2307 to collect</span><span id="w2307-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span> <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button>
-            <button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
-            <button onclick="openSuppliersModal()" class="more-item" title="Supplier's List"><i class="fa-solid fa-truck-field"></i><span>Suppliers</span></button>
-            <button id="menu-edit-btn" class="more-item" onclick="openMenuEditor()" title="Add a dish, change a price, hide a dish from the menu"><i class="fa-solid fa-utensils"></i><span>Edit menu</span></button>
-            <div class="more-h">Find &amp; reports</div>
-            <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
-            <button onclick="openNumReg()" class="more-item" data-testid="more-numreg" title="Every OS and SI number: where it was used, and any number missing, not used or used twice"><i class="fa-solid fa-list-ol"></i><span>OS &amp; SI numbers</span></button>
-            <button id="insights-btn" onclick="openInsights()" class="hidden more-item" title="Owner: occupancy, best sellers, busy hours"><i class="fa-solid fa-chart-line"></i><span>Insights</span></button>
-            <button id="fin-btn" onclick="openFinancials()" class="hidden more-item" title="Owner: monthly income statement"><i class="fa-solid fa-scale-balanced"></i><span>Financials</span></button>
+            <div class="more-h">Find</div>
+            <button onclick="openFind()" data-testid="more-find" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button>
             <div class="more-h">This tablet</div>
             <button id="push-btn" onclick="pushToggleUi()" class="hidden more-item" title="Get a notification on this device when someone needs your approval, or a void or refund is made"><i class="fa-solid fa-bell"></i><span id="push-btn-t">Turn on notifications</span></button>
             <button onclick="openSlipPrinter()" class="more-item" title="Print slips straight to the POS printer with no print window"><i class="fa-solid fa-receipt"></i><span>Slip printer</span></button>
@@ -413,6 +411,10 @@
     <!-- MODULE 1: RESTAURANT POS (PARK TABS, 2-TIER SALES, BILL OUT)          -->
     <!-- ===================================================================== -->
     <section id="view-pos" class="module-view grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="area-bar no-print lg:col-span-12" role="group" aria-label="Restaurant"><div class="area-bar-h"><b>Restaurant</b><span>Orders ahead and the menu</span></div><div class="area-bar-row">
+            <button onclick="openTableRes()" class="more-item" title="Book a table ahead: date, time, pre-ordered dishes and a deposit"><i class="fa-solid fa-calendar-check"></i><span>Table reservations</span><span id="tres-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-sky-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button><button onclick="openAdvOrders()" class="more-item" data-testid="more-ao" title="Party trays and food ordered ahead, for pick-up or delivery, with a downpayment"><i class="fa-solid fa-box-open"></i><span>Advance orders</span><span id="ao-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button><button id="menu-edit-btn" class="more-item" onclick="openMenuEditor()" title="Add a dish, change a price, hide a dish from the menu"><i class="fa-solid fa-utensils"></i><span>Edit menu</span></button>
+          </div></div>
+      
       <!-- Left Pane: Menu Categories & Item Grid -->
       <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
         <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200/90 flex flex-col gap-3">
@@ -879,7 +881,25 @@
     <!-- ===================================================================== -->
     <!-- MODULE 3: CASH BOX, PURCHASES, CASH OUT TO MGMT & EMPLOYEE ADVANCES   -->
     <!-- ===================================================================== -->
+<section id="view-events" class="module-view hidden flex-col gap-5">
+      <div class="area-hub-head"><h2>Events &amp; Rentals</h2><p>Events come from the Events Builder; settle them on the Events board. Rentals are booked here: each card shows the next step.</p></div>
+      <div class="area-hub" role="group" aria-label="Events &amp; Rentals">
+        <button onclick="openEventsBoard('event')" class="more-item" title="Confirmed events from the Events Builder, by date and venue"><i class="fa-solid fa-champagne-glasses"></i><span>Events board</span><span id="evb-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button><button onclick="openRentalsBoard()" class="more-item" data-testid="more-rentals" title="Equipment rentals: New rental, deposit, release, settle, take back, refund the deposit"><i class="fa-solid fa-boxes-stacked"></i><span>Rentals</span><span id="rnt-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-violet-700 text-white text-[10px] font-extrabold items-center justify-center">0</span></button><button onclick="openRentalsBoard(); setTimeout(() => { try { openNewRental(); } catch (e) {} }, 350)" class="more-item" data-testid="area-new-rental" title="Book equipment for a client: items, dates, security deposit"><i class="fa-solid fa-plus"></i><span>New rental</span></button><button onclick="openDueModal()" class="more-item" title="Equipment out with clients and when it is due back"><i class="fa-solid fa-bell"></i><span>Equipment due back</span></button>
+      </div>
+    </section>
+
+    <section id="view-clients" class="module-view hidden flex-col gap-5">
+      <div class="area-hub-head"><h2>Clients A/R</h2><p>Agreed clients only. Receive payments against their slips, issue Service Invoices, and track 2307 forms.</p></div>
+      <div class="area-hub" role="group" aria-label="Clients A/R">
+        <button onclick="openClientAccountsModal()" class="more-item" title="Client Accounts & Consolidated A/R"><i class="fa-solid fa-building-user"></i><span>Client A/R</span></button><button onclick="openSiIssue()" class="more-item" data-testid="area-si" title="One Service Invoice for one or more A/R slips of a client, with 2307 if tax is withheld"><i class="fa-solid fa-file-signature"></i><span>Issue a Service Invoice</span></button><button id="pastar-btn" onclick="openPastAr()" class="hidden more-item" title="Type in a past A/R bill. Counts as a sale on its bill date; never in the cash box."><i class="fa-solid fa-clock-rotate-left"></i><span>Past A/R entry</span></button><button onclick="openW2307()" class="more-item" data-testid="more-2307" title="Tax withheld by clients whose Form 2307 has not come in yet"><i class="fa-solid fa-file-invoice"></i><span>Form 2307 to collect</span><span id="w2307-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button><button onclick="openRoyalty()" class="more-item" title="Bill a client who uses our receipt. Only the agreed fee and VAT are our sale."><i class="fa-solid fa-handshake"></i><span>Royalty bill</span></button>
+      </div>
+    </section>
+
     <section id="view-cashout" class="module-view hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="area-bar no-print lg:col-span-12" role="group" aria-label="Money"><div class="area-bar-h"><b>Money</b><span>Money going back, what we owe, stock</span></div><div class="area-bar-row">
+            <button onclick="openRefunds()" class="more-item" data-testid="more-refunds" title="Find anything that can be given back: deposits, security deposits, key deposits, a royalty client's share, an overpaid invoice, a paid sale"><i class="fa-solid fa-rotate-left"></i><span>Refunds</span></button><button onclick="openPayablesModal()" class="more-item" title="Payables: what we owe suppliers"><i class="fa-solid fa-file-invoice-dollar"></i><span>Payables</span> <span id="pay-badge" class="hidden ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold items-center justify-center">0</span></button><button onclick="openSuppliersModal()" class="more-item" title="Supplier's List"><i class="fa-solid fa-truck-field"></i><span>Suppliers</span></button><button onclick="openInventory()" class="more-item" title="Products bought, stock on hand, counts"><i class="fa-solid fa-boxes-stacked"></i><span>Inventory</span></button>
+          </div></div>
+      
       <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-stone-200/70 p-1 rounded-xl">
           <button type="button" onclick="setDrawerFormMode('purchase')" id="dmode-purchase" class="dmode-btn py-2.5 px-2 rounded-lg text-xs font-bold transition bg-white text-emerald-950 shadow-xs">
@@ -1249,6 +1269,10 @@
     <!-- MODULE 4: DAILY RECONCILIATION & Z-READING                            -->
     <!-- ===================================================================== -->
     <section id="view-summary" class="module-view hidden flex-col gap-5">
+      <div class="area-bar no-print " role="group" aria-label="End of Day"><div class="area-bar-h"><b>End of Day</b><span>Find any bill, check the numbers, reports</span></div><div class="area-bar-row">
+            <button onclick="openFind()" class="more-item" title="Find any bill by OS / SI number, name, client or amount"><i class="fa-solid fa-magnifying-glass"></i><span>Find a bill</span></button><button onclick="openNumReg()" class="more-item" data-testid="more-numreg" title="Every OS and SI number: where it was used, and any number missing, not used or used twice"><i class="fa-solid fa-list-ol"></i><span>OS &amp; SI numbers</span></button><button id="insights-btn" onclick="openInsights()" class="hidden more-item" title="Owner: occupancy, best sellers, busy hours"><i class="fa-solid fa-chart-line"></i><span>Insights</span></button><button id="fin-btn" onclick="openFinancials()" class="hidden more-item" title="Owner: monthly income statement"><i class="fa-solid fa-scale-balanced"></i><span>Financials</span></button>
+          </div></div>
+      
       <div class="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-emerald-900 text-amber-400 flex items-center justify-center text-lg">
@@ -1958,7 +1982,7 @@
           <i class="fa-solid fa-table text-amber-400 text-lg"></i>
           <div>
             <h3 class="text-base font-extrabold">Google Sheets & Apps Script Bridge</h3>
-            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-235</p>
+            <p class="text-[11px] text-emerald-300">Hardcoded endpoint connected to Daily Cash Sales Catalog &bull; app build pr-236</p>
           </div>
         </div>
         <button onclick="closeModal('sheets-modal')" class="w-8 h-8 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white flex items-center justify-center">
@@ -6090,6 +6114,8 @@ const eynsPush = (() => {
         renderStaffDeductionsTable();
       }
       if (tabName === 'summary') renderSalesSummary();
+      if (tabName === 'events') { try { evbBadge(); } catch (e) {} }
+      if (tabName === 'clients') { try { w2307Badge(); } catch (e) {} }
     }
 
     function startLiveClock() {
@@ -8827,7 +8853,7 @@ const eynsPush = (() => {
       if (!el) return;
       const s = payablesSummary(), n = s.overdueN + s.dueSoonN;
       if (badge) { badge.textContent = n; badge.classList.toggle('hidden', n === 0); }
-      { const mb = document.getElementById('more-badge'); if (mb) { mb.textContent = n; mb.classList.toggle('hidden', n === 0); } }
+      { const mb = document.getElementById('tab-badge-money'); if (mb) { mb.textContent = n; mb.classList.toggle('hidden', n === 0); mb.classList.toggle('flex', n > 0); } }
       if (!n) { el.className = 'hidden'; el.textContent = ''; return; }
       el.className = `no-print cursor-pointer text-white text-xs font-bold px-4 py-2 text-center ${s.overdueN ? 'bg-rose-700' : 'bg-amber-600'}`;
       const parts = [];
@@ -10161,7 +10187,7 @@ const eynsPush = (() => {
     // ===== Form 2307 to collect: tax withheld recorded without its form number =====
     const w2307Open = () => (appState.transactions || []).filter(t => !t.voided && t.source === 'A/R Collection' && t.paymentMethod === 'Tax Withheld' && !String(t.refNumber || '').trim())
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    function w2307Badge() { const b = document.getElementById('w2307-badge'); if (!b) return; const n = w2307Open().length; b.textContent = n; b.classList.toggle('hidden', !n); b.classList.toggle('flex', !!n); }
+    function w2307Badge() { const b = document.getElementById('w2307-badge'); if (!b) return; const n = w2307Open().length; b.textContent = n; b.classList.toggle('hidden', !n); b.classList.toggle('flex', !!n); const t = document.getElementById('tab-badge-clients'); if (t) { t.textContent = n; t.classList.toggle('hidden', !n); t.classList.toggle('flex', !!n); } }
     function openW2307() {
       try { document.getElementById('more-menu').classList.add('hidden'); } catch (e) {}
       const old = document.getElementById('w2307-modal'); if (old) old.remove();
@@ -14999,7 +15025,7 @@ const eynsPush = (() => {
       const t = getTodayDateStr(), to = addDaysStr(t, 7);
       const soon = (appState.eventBookings || []).filter(e => EVB_ACTIVE.includes(e.status) && !e.closed && e.dateTo >= t && e.dateFrom <= to);
       const put = (el, n) => { if (!el) return; el.textContent = n; el.classList.toggle('hidden', n === 0); el.classList.toggle('flex', n > 0); };
-      put(b, soon.filter(e => !evbIsRental(e)).length); put(document.getElementById('rnt-badge'), soon.filter(e => evbIsRental(e)).length);
+      put(b, soon.filter(e => !evbIsRental(e)).length); put(document.getElementById('rnt-badge'), soon.filter(e => evbIsRental(e)).length); put(document.getElementById('tab-badge-events'), soon.length);
     }
     // Events and rentals share the same window and data, but open on their own: More → Events board (events only), More → Rentals (rentals only).
     function openRentalsBoard() { openEventsBoard('rental'); }
